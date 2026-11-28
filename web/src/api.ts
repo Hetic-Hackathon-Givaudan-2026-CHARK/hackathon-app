@@ -108,6 +108,9 @@ export type ProjectSummary = {
   name: string;
   status: Status;
   updatedAt: string;
+  universe?: Universe;
+  productName?: string;
+  version?: number;
 };
 
 export type Project = ProjectSummary & {

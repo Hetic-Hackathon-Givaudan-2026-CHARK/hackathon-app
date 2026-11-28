@@ -1,7 +1,7 @@
-// Parcours du prototype (ADR 0007), aligné sur les wireframes « Maquettes
-// Givaudan G10 » : un écran de connexion, puis 5 étapes dans des <section>
-// affichées une à une. Pas de framework : l'état tient dans `state`, et chaque
-// étape a une fonction qui redessine sa section.
+// Parcours du prototype haute fidélité « The flavour that takes shape »
+// (ADR 0018) : un écran de connexion, 6 étapes (univers, idée, propositions,
+// affinage, échantillon, suivi) et le tableau de bord. Pas de framework :
+// l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
 import {
   api,
@@ -20,33 +20,93 @@ import {
 import {
   DEFAULT_ADJUSTMENTS,
   EXAMPLES,
-  FREE_VERSIONS,
   formatDate,
   formatEuros,
   formatKg,
+  FREE_VERSIONS,
   levelIndex,
   ORDER_STATUS_LABELS,
+  PRODUCT_TYPES,
   PROFILE_LABELS,
   type Question,
   questionsFor,
+  sceneNotes,
   type Setting,
   settingsFor,
   STATUS_LABELS,
   synthesisLines,
   TIMELINE,
+  UNIVERSE_CARDS,
   UNIVERSE_LABELS,
   VERSION_FEE_EUR,
 } from './labels';
 
-type Step = 1 | 2 | 3 | 4 | 5;
+type Step =
+  | 'univers'
+  | 'idee'
+  | 'propositions'
+  | 'affinage'
+  | 'echantillon'
+  | 'suivi'
+  | 'tableau';
+
+const STEPS: Step[] = [
+  'univers',
+  'idee',
+  'propositions',
+  'affinage',
+  'echantillon',
+  'suivi',
+];
+
+type Message = { from: 'ai' | 'user'; text: string };
+
+// La conversation de l'étape « Votre idée » : le brief, puis le type de
+// produit, puis les 4 questions de qualification (ADR 0016), dans cet ordre
+const QUALIFICATION_ORDER: (keyof Qualification)[] = [
+  'constraint',
+  'market',
+  'volume',
+  'launch',
+];
+const LAST_STAGE = 1 + QUALIFICATION_ORDER.length;
+
+type Chat = {
+  messages: Message[];
+  // 0 : brief attendu ; 1 : type de produit ; 2 à 5 : qualification ;
+  // 6 : terminé
+  stage: number;
+  brief: string;
+  productType: string;
+  answers: Qualification;
+  // Brouillon dont on relance les propositions (sinon : nouveau projet)
+  projectId: string | null;
+};
+
+const newChat = (projectId: string | null = null): Chat => ({
+  messages: [],
+  stage: 0,
+  brief: '',
+  productType: '',
+  answers: {},
+  projectId,
+});
 
 const state = {
   client: null as Client | null,
   project: null as Project | null,
   projects: [] as ProjectSummary[],
-  step: 1 as Step,
-  // Référence affichée dans le détail de l'écran 2 (pas encore enregistrée)
+  orders: [] as Order[],
+  step: 'univers' as Step,
+  universe: null as Universe | null,
+  // Référence affichée aux propositions (pas encore enregistrée)
   viewedId: null as string | null,
+  chat: newChat(),
+  draft: '',
+  // Le petit assistant de l'écran des propositions
+  side: { open: true, log: [] as Message[], text: '' },
+  // La carte « Enregistrer mon projet » de l'écran échantillon
+  saveMode: 'idle' as 'idle' | 'editing' | 'saved',
 };
 
 // --- Petits outils DOM ---
@@ -91,15 +151,15 @@ function notify(message = '') {
 // Lance une action réseau : bouton désactivé pendant l'appel, message en cas
 // d'erreur, retour à la connexion si la session a expiré.
 async function run(
-  button: HTMLButtonElement | null,
+  target: HTMLButtonElement | null,
   busyLabel: string,
   action: () => Promise<void>,
 ) {
-  const label = button?.textContent ?? '';
-  if (button) {
-    button.disabled = true;
-    button.textContent = busyLabel;
-    button.classList.add('is-busy');
+  const label = target?.textContent ?? '';
+  if (target) {
+    target.disabled = true;
+    target.textContent = busyLabel;
+    target.classList.add('is-busy');
   }
   notify();
   try {
@@ -115,25 +175,41 @@ async function run(
       );
     }
   } finally {
-    // Si l'étape a redessiné le bouton entre-temps, on ne le touche plus
-    if (button?.classList.contains('is-busy')) {
-      button.disabled = false;
-      button.textContent = label;
-      button.classList.remove('is-busy');
+    // Si la vue a redessiné le bouton entre-temps, on ne le touche plus
+    if (target?.classList.contains('is-busy')) {
+      target.disabled = false;
+      target.textContent = label;
+      target.classList.remove('is-busy');
     }
   }
 }
 
 const clicked = (event: Event) => event.currentTarget as HTMLButtonElement;
 
-// --- Navigation ---
+const view = (step: Step) => $(`#view-${step}`);
 
-const sections = [1, 2, 3, 4, 5].map((step) => $(`#step-${step}`));
-const progressButtons = [
-  ...document.querySelectorAll<HTMLButtonElement>('#progress button'),
-];
+function button(
+  label: string,
+  onClick: (event: Event) => void,
+  className = 'primary',
+  extra: Record<string, unknown> = {},
+) {
+  return h(
+    'button',
+    { type: 'button', class: className, click: onClick, ...extra },
+    label,
+  );
+}
+
+const back = (label: string, step: Step) =>
+  button(label, () => show(step), 'link-accent');
+
+// --- Projet en cours ---
 
 const isDraft = () => state.project?.status === 'draft';
+const adjustable = () =>
+  state.project?.status === 'draft' ||
+  state.project?.status === 'brief_validated';
 const selected = (): Proposition | undefined =>
   state.project?.propositions.find(
     (proposition) =>
@@ -141,42 +217,73 @@ const selected = (): Proposition | undefined =>
   );
 const productLabel = (proposition: Proposition) =>
   `${proposition.product.name} ${proposition.product.reference}`;
+const currentVersion = (project: Project) => project.versions?.at(-1);
+const universe = (): Universe =>
+  state.project?.universe ?? state.universe ?? 'flavor';
+
+// --- Navigation ---
 
 // Une étape n'est accessible que si le projet en cours le permet
 function reachable(step: Step): boolean {
   const project = state.project;
-  if (step === 2) return project !== null;
-  if (step === 3) return selected() !== undefined;
-  if (step === 5) return project !== null && project.status !== 'draft';
-  return true;
+  switch (step) {
+    case 'idee':
+      return state.universe !== null || project !== null;
+    case 'propositions':
+      return project !== null;
+    case 'affinage':
+      return selected() !== undefined;
+    case 'echantillon':
+      return project !== null && project.status !== 'draft';
+    case 'suivi':
+      return (
+        project !== null &&
+        !['draft', 'brief_validated'].includes(project.status)
+      );
+    default:
+      return true;
+  }
 }
 
 const RENDER: Record<Step, () => void> = {
-  1: renderBrief,
-  2: renderPropositions,
-  3: renderRefine,
-  4: renderTracking,
-  5: renderNextStep,
+  univers: renderUnivers,
+  idee: renderIdee,
+  propositions: renderPropositions,
+  affinage: renderAffinage,
+  echantillon: renderEchantillon,
+  suivi: renderSuivi,
+  tableau: renderTableau,
 };
 
+const progressButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>('#progress button'),
+];
+
 function show(step: Step) {
-  state.step = reachable(step) ? step : 1;
+  state.step = reachable(step) ? step : 'univers';
   $('#login').hidden = true;
-  $('#progress').hidden = false;
-  sections.forEach((section, index) => {
-    section.hidden = index + 1 !== state.step;
-  });
-  progressButtons.forEach((button, index) => {
-    const n = (index + 1) as Step;
-    button.disabled = !reachable(n);
-    button.classList.toggle('is-done', n < state.step);
-    if (n === state.step) button.setAttribute('aria-current', 'step');
-    else button.removeAttribute('aria-current');
+  for (const name of Object.keys(RENDER) as Step[]) {
+    view(name).hidden = name !== state.step;
+  }
+  $('#progress').hidden = state.step === 'tableau';
+  const index = STEPS.indexOf(state.step);
+  progressButtons.forEach((item) => {
+    const step = item.dataset.step as Step;
+    const position = STEPS.indexOf(step);
+    item.disabled = !reachable(step);
+    item.classList.toggle('is-done', position < index);
+    item.classList.toggle('is-current', position === index);
+    if (position === index) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
   });
   remember();
   RENDER[state.step]();
   window.scrollTo({ top: 0 });
 }
+
+progressButtons.forEach((item) =>
+  item.addEventListener('click', () => show(item.dataset.step as Step)),
+);
 
 // Après un rechargement de la page, on revient sur le même projet et la même
 // étape (simple confort : l'état de référence reste côté serveur)
@@ -184,14 +291,18 @@ function remember() {
   try {
     sessionStorage.setItem(
       'parcours',
-      JSON.stringify({ id: state.project?.id, step: state.step }),
+      JSON.stringify({
+        id: state.project?.id,
+        step: state.step,
+        universe: state.universe,
+      }),
     );
   } catch {
     // Stockage indisponible : on s'en passe
   }
 }
 
-function recall(): { id?: string; step?: Step } {
+function recall(): { id?: string; step?: Step; universe?: Universe } {
   try {
     return JSON.parse(sessionStorage.getItem('parcours') ?? '{}');
   } catch {
@@ -207,6 +318,20 @@ function forget() {
   }
 }
 
+async function openProject(id: string) {
+  state.project = await api<Project>('GET', `/projects/${id}`);
+  state.universe = state.project.universe;
+  state.viewedId = null;
+  state.chat = newChat();
+  state.side = { open: true, log: [], text: '' };
+  state.saveMode = 'idle';
+  const status = state.project.status;
+  if (status === 'draft') show(selected() ? 'affinage' : 'propositions');
+  else if (status === 'brief_validated' || status === 'expert_requested')
+    show('echantillon');
+  else show('suivi');
+}
+
 // --- Connexion ---
 
 function showLogin(message = '') {
@@ -216,27 +341,28 @@ function showLogin(message = '') {
   $('#login').hidden = false;
   $('#progress').hidden = true;
   $('#account').hidden = true;
-  sections.forEach((section) => (section.hidden = true));
+  for (const name of Object.keys(RENDER) as Step[]) view(name).hidden = true;
   notify(message);
 }
 
 async function enter() {
   state.client = await api<Client>('GET', '/me');
-  state.projects = await api<ProjectSummary[]>('GET', '/projects');
   $('#account-name').textContent =
     `${state.client.name} · ${state.client.company}`;
   $('#account').hidden = false;
 }
 
-for (const button of document.querySelectorAll<HTMLButtonElement>(
+for (const item of document.querySelectorAll<HTMLButtonElement>(
   '[data-account]',
 )) {
-  button.addEventListener('click', () =>
+  item.addEventListener('click', () =>
     run(null, '', async () => {
-      await api('POST', '/session', { account: button.dataset.account });
+      await api('POST', '/session', { account: item.dataset.account });
       await enter();
       state.project = null;
-      show(1);
+      state.universe = null;
+      state.chat = newChat();
+      show('univers');
     }),
   );
 }
@@ -249,74 +375,440 @@ $('#logout').addEventListener('click', () =>
   }),
 );
 
-progressButtons.forEach((button, index) =>
-  button.addEventListener('click', () => show((index + 1) as Step)),
-);
+$('#brand').addEventListener('click', (event) => {
+  event.preventDefault();
+  if (state.client) show('tableau');
+});
+$('#to-dashboard').addEventListener('click', () => show('tableau'));
+$('#to-expert').addEventListener('click', () => {
+  if (reachable('echantillon')) show('echantillon');
+  else
+    notify(
+      'Validez d’abord votre brief : l’expert reçoit alors votre demande complète, sans rien réexpliquer.',
+    );
+});
 
-// --- Étape 1 : préciser le besoin ---
+// --- 1. Univers ---
 
-const briefField = $<HTMLTextAreaElement>('#brief');
-const briefSubmit = $<HTMLButtonElement>('#brief-submit');
-
-function renderBrief() {
-  // Sur un brouillon, « Modifier mon besoin » relance les propositions du même
-  // projet ; sinon on crée un nouveau projet.
-  const draft = isDraft() ? state.project : null;
-  briefField.value = draft?.brief ?? '';
-  briefSubmit.textContent = draft
-    ? 'Relancer les propositions →'
-    : 'Voir mes propositions →';
-  const context = $('#brief-context');
-  context.hidden = draft === null;
-  context.replaceChildren(
-    `Vous modifiez le brief du brouillon « ${draft?.name ?? ''} ». `,
+function renderUnivers() {
+  view('univers').replaceChildren(
     h(
-      'button',
-      { type: 'button', class: 'link', click: startNewProject },
-      'Démarrer un nouveau projet',
-    ),
-  );
-  $('#brief-examples').replaceChildren(
-    ...EXAMPLES.map((example) =>
+      'div',
+      { class: 'view-head center' },
+      h('h1', {}, 'Que souhaitez-vous créer ?'),
       h(
-        'button',
-        {
-          type: 'button',
-          class: 'chip',
-          title: example.brief,
-          click: () => {
-            briefField.value = example.brief;
-            briefField.focus();
+        'p',
+        { class: 'lead' },
+        'Choisissez l’univers de votre produit pour que nous vous guidions au mieux.',
+      ),
+    ),
+    h(
+      'div',
+      { class: 'universes' },
+      ...UNIVERSE_CARDS.map((card) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'universe',
+            'aria-label': `${card.division} : ${card.text}`,
+            click: () => {
+              state.universe = card.universe;
+              state.project = null;
+              state.chat = newChat();
+              state.draft = '';
+              show('idee');
+            },
           },
-        },
-        example.label,
+          h('img', { src: card.image, alt: '' }),
+          h('span', { class: 'universe-shade', 'aria-hidden': 'true' }),
+          h(
+            'span',
+            { class: 'universe-body' },
+            h('span', { class: 'universe-eyebrow' }, card.eyebrow),
+            h('span', { class: 'universe-title' }, card.division),
+            h('span', { class: 'universe-text' }, card.text),
+            h('span', { class: 'universe-cta' }, 'Commencer'),
+          ),
+        ),
       ),
     ),
   );
 }
 
-function startNewProject() {
-  state.project = null;
-  show(1);
-  briefField.focus();
+// --- 2. Votre idée : l'assistant en conversation ---
+
+type ChatQuestion = {
+  text: string;
+  options: { value: string; label: string }[];
+  free: boolean;
+};
+
+// La question posée à chaque étape de la conversation
+function chatQuestion(stage: number): ChatQuestion | null {
+  const u = universe();
+  if (stage === 1) {
+    return {
+      text:
+        u === 'flavor'
+          ? 'Bonne idée ! Dans quel produit utiliserez-vous cet arôme ?'
+          : 'Très bien. Dans quel produit utiliserez-vous ce parfum ?',
+      options: PRODUCT_TYPES[u].map((label) => ({ value: label, label })),
+      free: true,
+    };
+  }
+  const key = QUALIFICATION_ORDER[stage - 2];
+  const question = questionsFor(u).find((item) => item.key === key);
+  if (!question) return null;
+  const intro =
+    stage === 2 ? 'Quelques questions pour préparer le bon échantillon. ' : '';
+  return {
+    text: `${intro}${question.title} ${question.help}`,
+    options: question.options,
+    free: false,
+  };
 }
 
-$<HTMLFormElement>('#brief-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const brief = briefField.value.trim();
-  const draft = isDraft() ? state.project : null;
-  run(briefSubmit, 'Analyse de votre besoin…', async () => {
-    state.project = draft
-      ? await api<Project>('POST', `/projects/${draft.id}/propositions`, {
-          brief,
-        })
-      : await api<Project>('POST', '/projects', { brief });
-    state.viewedId = null;
-    show(2);
-  });
-});
+function ask(stage: number) {
+  const question = chatQuestion(stage);
+  if (question) state.chat.messages.push({ from: 'ai', text: question.text });
+}
 
-// --- Étape 2 : visualiser les propositions et comprendre ---
+function chatAnswer(value: string, label: string) {
+  const chat = state.chat;
+  chat.messages.push({ from: 'user', text: label });
+  if (chat.stage === 1) {
+    chat.productType = value;
+  } else {
+    const key = QUALIFICATION_ORDER[chat.stage - 2];
+    chat.answers = { ...chat.answers, [key]: value };
+  }
+  chat.stage += 1;
+  if (chat.stage > LAST_STAGE) {
+    chat.messages.push({
+      from: 'ai',
+      text: 'Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée.',
+    });
+  } else {
+    ask(chat.stage);
+  }
+  renderIdee();
+}
+
+function chatSend(text: string) {
+  const chat = state.chat;
+  const value = text.trim();
+  if (!value) return;
+  state.draft = '';
+  if (chat.stage === 0) {
+    if (value.length < 10) {
+      notify('Décrivez votre idée en une phrase (10 caractères au moins).');
+      return;
+    }
+    notify();
+    chat.brief = value;
+    chat.messages.push({ from: 'user', text: value });
+    chat.stage = 1;
+    ask(1);
+    renderIdee();
+    return;
+  }
+  const question = chatQuestion(chat.stage);
+  if (!question) return;
+  if (question.free) {
+    chatAnswer(value, value);
+    return;
+  }
+  // Une réponse tapée qui correspond à une réponse proposée est acceptée
+  const match = question.options.find((option) =>
+    option.label.toLowerCase().startsWith(value.toLowerCase()),
+  );
+  if (match) {
+    chatAnswer(match.value, match.label);
+  } else {
+    chat.messages.push(
+      { from: 'user', text: value },
+      {
+        from: 'ai',
+        text: 'Choisissez l’une des réponses proposées : elles m’aident à préparer le bon échantillon.',
+      },
+    );
+    renderIdee();
+  }
+}
+
+// Le brief envoyé au classement : la phrase du client et son produit
+function composedBrief(chat: Chat): string {
+  // Le produit n'est ajouté que si la phrase ne le dit pas déjà
+  const type = chat.productType.toLowerCase();
+  const product =
+    type && type !== 'autre' && !chat.brief.toLowerCase().includes(type)
+      ? ` Produit : ${type}.`
+      : '';
+  return `${chat.brief}${product}`;
+}
+
+function finishChat(event: Event) {
+  const chat = state.chat;
+  run(clicked(event), 'Analyse de votre besoin…', async () => {
+    const body = { brief: composedBrief(chat), universe: universe() };
+    let project = chat.projectId
+      ? await api<Project>(
+          'POST',
+          `/projects/${chat.projectId}/propositions`,
+          body,
+        )
+      : await api<Project>('POST', '/projects', body);
+    project = await api<Project>('PATCH', `/projects/${project.id}`, {
+      qualification: chat.answers,
+    });
+    state.project = project;
+    state.viewedId = null;
+    state.side = { open: true, log: [], text: '' };
+    state.saveMode = 'idle';
+    show('propositions');
+  });
+}
+
+function bubble(message: Message) {
+  return message.from === 'user'
+    ? h('div', { class: 'bubble user' }, message.text)
+    : h(
+        'div',
+        { class: 'bubble-row' },
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, 'IA'),
+        h('div', { class: 'bubble ai' }, message.text),
+      );
+}
+
+function renderIdee() {
+  const chat = state.chat;
+  const u = universe();
+  const resumed = state.project !== null && chat.messages.length === 0;
+  const empty = chat.messages.length === 0 && !resumed;
+  const question = chat.stage >= 1 ? chatQuestion(chat.stage) : null;
+  const done = chat.stage > LAST_STAGE;
+
+  const input = h('input', {
+    type: 'text',
+    id: 'chat-input',
+    value: state.draft,
+    disabled: done || resumed,
+    placeholder:
+      chat.stage === 0
+        ? EXAMPLES[u][0].brief
+        : done
+          ? 'C’est prêt : voyez vos propositions ci-dessus'
+          : question?.free
+            ? 'Votre réponse…'
+            : 'Choisissez une réponse ci-dessus, ou tapez-la',
+    input: (event: Event) => {
+      state.draft = (event.target as HTMLInputElement).value;
+    },
+    keydown: (event: KeyboardEvent) => {
+      if (event.key === 'Enter') chatSend(input.value);
+    },
+  });
+
+  const starters: [string, string][] = [
+    ['Partir d’un produit existant', 'Je cherche quelque chose de proche de '],
+    [
+      'Laisser l’assistant trouver les notes',
+      u === 'flavor' ? 'Je veux un arôme pour ' : 'Je veux un parfum pour ',
+    ],
+    [
+      'Découvrir de nouveaux ingrédients',
+      'Je veux découvrir de nouveaux ingrédients pour ',
+    ],
+  ];
+
+  view('idee').replaceChildren(
+    h(
+      'div',
+      { class: 'narrow' },
+      h(
+        'div',
+        { class: 'subbar' },
+        back('← Retour', 'univers'),
+        h(
+          'span',
+          { class: 'subbar-right' },
+          h('span', { class: 'muted small' }, `Parcours ${UNIVERSE_LABELS[u]}`),
+          chat.messages.length > 0
+            ? button(
+                'Nouvelle conversation',
+                () => {
+                  state.chat = newChat(isDraft() ? state.project!.id : null);
+                  renderIdee();
+                },
+                'pill',
+              )
+            : null,
+        ),
+      ),
+      empty
+        ? h(
+            'div',
+            { class: 'chat-welcome' },
+            h(
+              'h1',
+              {},
+              'Je suis l’assistant Givaudan,',
+              h('br'),
+              'je suis là pour vous guider !',
+            ),
+            h(
+              'div',
+              { class: 'starters' },
+              ...starters.map(([label, start]) =>
+                button(
+                  label,
+                  () => {
+                    state.draft = start;
+                    renderIdee();
+                    const field = $<HTMLInputElement>('#chat-input');
+                    field.focus();
+                    field.setSelectionRange(start.length, start.length);
+                  },
+                  'starter',
+                ),
+              ),
+            ),
+          )
+        : null,
+      resumed
+        ? h(
+            'div',
+            { class: 'messages' },
+            bubble({ from: 'user', text: state.project!.brief }),
+            bubble({
+              from: 'ai',
+              text: isDraft()
+                ? 'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.'
+                : 'Ce projet est déjà lancé : retrouvez-le dans le suivi.',
+            }),
+            h(
+              'div',
+              { class: 'chat-options' },
+              isDraft()
+                ? button(
+                    'Nouvelle conversation',
+                    () => {
+                      state.chat = newChat(state.project!.id);
+                      renderIdee();
+                    },
+                    'option',
+                  )
+                : null,
+              button(
+                isDraft() ? 'Voir les propositions →' : 'Voir ma demande →',
+                () => show(isDraft() ? 'propositions' : 'echantillon'),
+              ),
+            ),
+          )
+        : null,
+      chat.messages.length > 0
+        ? h(
+            'div',
+            { class: 'messages', 'aria-live': 'polite' },
+            ...chat.messages.map(bubble),
+            question && !done
+              ? h(
+                  'div',
+                  { class: 'chat-options' },
+                  ...question.options.map((option) =>
+                    button(
+                      option.label,
+                      () => chatAnswer(option.value, option.label),
+                      'option',
+                    ),
+                  ),
+                )
+              : null,
+            done
+              ? h(
+                  'div',
+                  { class: 'chat-options' },
+                  button('Voir mes propositions →', finishChat),
+                )
+              : null,
+          )
+        : null,
+      h(
+        'div',
+        { class: 'composer' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'composer-add',
+            disabled: true,
+            'aria-label': 'Ajouter un brief PDF (bientôt disponible)',
+            title: 'Ajouter un brief PDF (bientôt disponible)',
+          },
+          '+',
+        ),
+        h(
+          'label',
+          { class: 'composer-field' },
+          h('span', { class: 'visually-hidden' }, 'Décrivez votre idée'),
+          input,
+        ),
+        button('Envoyer', () => chatSend(input.value), 'primary pill-btn', {
+          disabled: done || resumed,
+        }),
+      ),
+      empty
+        ? h(
+            'div',
+            { class: 'inspiration' },
+            h('p', {}, 'Besoin d’inspiration ?'),
+            h(
+              'div',
+              { class: 'chips' },
+              ...EXAMPLES[u].map((example) =>
+                button(example.label, () => chatSend(example.brief), 'chip', {
+                  title: example.brief,
+                }),
+              ),
+            ),
+          )
+        : null,
+    ),
+  );
+}
+
+// --- La scène : les notes de la référence, sans pourcentage (ADR 0018) ---
+
+function scene(title: string, proposition?: Proposition) {
+  const notes = proposition
+    ? sceneNotes(proposition.product.profile ?? '')
+    : [];
+  return h(
+    'div',
+    { class: 'scene-wrap' },
+    h('p', { class: 'scene-title' }, title),
+    h(
+      'div',
+      { class: 'scene' },
+      ...notes.map((note) =>
+        h(
+          'div',
+          { class: 'scene-item' },
+          h('span', {
+            class: 'scene-shape',
+            style: note.style,
+            'aria-hidden': 'true',
+          }),
+          h('span', { class: 'scene-name' }, note.name),
+        ),
+      ),
+    ),
+    h('div', { class: 'scene-floor', 'aria-hidden': 'true' }),
+  );
+}
+
+// --- 3. Propositions ---
 
 // La carte affichée : celle que le client regarde, sinon la référence déjà
 // choisie, sinon la meilleure proposition
@@ -333,137 +825,161 @@ function viewed(): Proposition | undefined {
 
 function renderPropositions() {
   const project = state.project!;
-  const editable = isDraft();
   const current = viewed();
   state.viewedId = current?.product.id ?? null;
-  const other: Universe =
-    project.universe === 'flavor' ? 'fragrance' : 'flavor';
+  const word = project.universe === 'flavor' ? 'arôme' : 'parfum';
 
-  $('#brief-recap').textContent =
-    `Votre brief : ${project.brief} · ${project.propositions.length} références proposées`;
-
-  // L'univers déduit du brief reste visible et corrigeable (ADR 0010)
-  $('#universe-line').replaceChildren(
-    ...nodes([
-      `Parcours ${UNIVERSE_LABELS[project.universe]}. `,
-      editable &&
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'link',
-            click: (event: Event) =>
-              run(clicked(event), 'Nouvelle recherche…', async () => {
-                state.project = await api<Project>(
-                  'POST',
-                  `/projects/${project.id}/propositions`,
-                  { brief: project.brief, universe: other },
-                );
-                state.viewedId = null;
-                show(2);
-              }),
-          },
-          `Mon projet concerne plutôt les ${UNIVERSE_LABELS[other].toLowerCase()}`,
-        ),
-    ]),
-  );
-
-  $('#proposition-list').replaceChildren(
-    ...project.propositions.map((proposition) =>
-      pickerItem(proposition, proposition === current),
-    ),
-  );
-  $('#proposition-detail').replaceChildren(
-    ...nodes(
-      current
-        ? propositionDetail(current, editable)
-        : [h('p', { class: 'hint' }, 'Aucune proposition pour ce brief.')],
-    ),
-  );
-
-  $('#edit-brief').hidden = !editable;
-  const next = $<HTMLButtonElement>('#to-refine');
-  next.disabled = !current || (!editable && !selected());
-  next.textContent = editable
-    ? 'Affiner cette proposition →'
-    : 'Voir le profil affiné →';
-}
-
-function pickerItem(proposition: Proposition, active: boolean) {
-  return h(
-    'li',
-    {},
+  view('propositions').replaceChildren(
     h(
-      'button',
-      {
-        type: 'button',
-        class: active ? 'pick is-active' : 'pick',
-        'aria-pressed': String(active),
-        click: () => {
-          state.viewedId = proposition.product.id;
-          renderPropositions();
-        },
-      },
-      h('strong', { class: 'pick-name' }, productLabel(proposition)),
-      h('span', { class: 'pick-score' }, `${proposition.matchScore} % Match`),
-      h('span', { class: 'pick-summary' }, proposition.summary),
+      'div',
+      { class: 'subbar wide' },
+      back('← Retour', 'idee'),
+      h('p', { class: 'muted small' }, `Votre idée : ${project.brief}`),
+    ),
+    h(
+      'div',
+      { class: 'stage-layout' },
       h(
-        'span',
-        { class: 'pick-cta' },
-        active ? 'Sélectionnée' : 'Voir le détail →',
+        'section',
+        { class: 'stage' },
+        sideAssistant(),
+        scene(
+          `Votre ${word} prend forme · ${current?.product.name ?? ''}`,
+          current,
+        ),
+      ),
+      h(
+        'aside',
+        { class: 'stage-panel' },
+        h(
+          'div',
+          {},
+          h(
+            'h1',
+            {},
+            `${project.propositions.length} références proches de votre idée`,
+          ),
+          h(
+            'p',
+            { class: 'muted small' },
+            'Sélectionnez-en une pour la voir prendre forme.',
+          ),
+        ),
+        ...project.propositions.map((proposition) =>
+          propositionCard(proposition, proposition === current),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'actionbar' },
+      button('Parler à un expert', () => $('#to-expert').click(), 'secondary'),
+      button(
+        isDraft() ? 'Affiner cette proposition →' : 'Voir le profil affiné →',
+        (event) =>
+          run(clicked(event), 'Un instant…', async () => {
+            // Le choix n'est enregistré qu'ici, au passage à l'affinage
+            const id = state.viewedId;
+            if (isDraft() && id && id !== project.selectedProductId) {
+              state.project = await api<Project>(
+                'PATCH',
+                `/projects/${project.id}`,
+                { selectedProductId: id },
+              );
+            }
+            show('affinage');
+          }),
+        'primary',
+        { disabled: !isDraft() && !selected() },
       ),
     ),
   );
 }
 
-function propositionDetail(
-  proposition: Proposition,
-  editable: boolean,
-): Child[] {
+function propositionCard(proposition: Proposition, active: boolean) {
   const { product } = proposition;
   const chosen = state.project?.selectedProductId === product.id;
-  const eyebrow = editable
-    ? 'Référence sélectionnée'
-    : chosen
-      ? 'Référence retenue pour votre projet'
-      : 'Autre proposition';
-  return [
-    h('p', { class: 'eyebrow' }, eyebrow),
-    h('h2', { class: 'detail-name' }, productLabel(proposition)),
+  return h(
+    'article',
+    { class: active ? 'pick is-active' : 'pick' },
     h(
-      'p',
-      { class: 'detail-score' },
-      `${proposition.matchScore} % Match avec votre brief`,
+      'button',
+      {
+        type: 'button',
+        class: 'pick-head',
+        'aria-expanded': String(active),
+        click: () => {
+          state.viewedId = product.id;
+          renderPropositions();
+        },
+      },
+      h(
+        'span',
+        { class: 'pick-title' },
+        h('strong', {}, productLabel(proposition)),
+        h('span', { class: 'match' }, `${proposition.matchScore} %`),
+      ),
+      h('span', { class: 'muted small' }, proposition.summary),
+      chosen && !isDraft()
+        ? h('span', { class: 'tag-accent' }, 'Retenue pour votre projet')
+        : null,
     ),
+    active ? propositionDetail(proposition) : null,
+  );
+}
+
+function propositionDetail(proposition: Proposition) {
+  const { product } = proposition;
+  const notes = sceneNotes(product.profile ?? '');
+  return h(
+    'div',
+    { class: 'pick-detail' },
     h(
-      'ul',
+      'div',
       { class: 'tags' },
-      ...(product.badges ?? []).map((badge) => h('li', {}, badge)),
+      ...(product.badges ?? []).map((badge) =>
+        h('span', { class: 'tag' }, badge),
+      ),
     ),
-    h('h3', {}, PROFILE_LABELS[product.universe]),
-    h(
-      'p',
-      { class: 'highlight' },
-      proposition.profileHighlight || product.profile,
-    ),
-    factSheet(product),
     proposition.glossary?.length
       ? h(
           'div',
           { class: 'plain' },
           ...proposition.glossary.map((entry) =>
             h(
-              'div',
+              'p',
               {},
-              h('p', { class: 'plain-term' }, `En clair : ${entry.term}`),
-              h('p', { class: 'hint' }, entry.plain),
+              h('strong', {}, `En clair, « ${entry.term} » : `),
+              entry.plain,
             ),
           ),
         )
       : null,
-    h('h3', {}, 'Pourquoi cette référence ?'),
-    h('p', { class: 'reason' }, proposition.reason),
-  ];
+    h(
+      'p',
+      {},
+      h('strong', {}, 'Pourquoi cette référence ? '),
+      proposition.reason,
+    ),
+    h(
+      'div',
+      { class: 'notes' },
+      h('span', { class: 'eyebrow' }, PROFILE_LABELS[product.universe]),
+      ...notes.map((note) =>
+        h(
+          'div',
+          { class: 'note-row' },
+          h('span', {
+            class: 'note-dot',
+            style: note.style.slice(note.style.indexOf('background')),
+            'aria-hidden': 'true',
+          }),
+          note.name,
+        ),
+      ),
+    ),
+    factSheet(product),
+  );
 }
 
 // Les chiffres de la fiche catalogue (jeu de données Data) : de quoi décider
@@ -495,67 +1011,266 @@ function factSheet(product: Proposition['product']) {
   );
 }
 
-$('#edit-brief').addEventListener('click', () => show(1));
-
-$<HTMLButtonElement>('#to-refine').addEventListener('click', (event) =>
-  run(clicked(event), 'Un instant…', async () => {
-    // Le choix n'est enregistré qu'ici, au passage à l'affinage
-    const id = state.viewedId;
-    if (isDraft() && id && id !== state.project!.selectedProductId) {
-      state.project = await api<Project>(
-        'PATCH',
-        `/projects/${state.project!.id}`,
-        { selectedProductId: id },
+// Le petit assistant de l'écran des propositions : un détail ajouté relance
+// les propositions du brouillon
+function sideAssistant() {
+  const side = state.side;
+  if (!side.open) {
+    return button(
+      'Afficher l’assistant',
+      () => {
+        side.open = true;
+        renderPropositions();
+      },
+      'pill side-toggle',
+    );
+  }
+  const log: Message[] = [
+    {
+      from: 'ai',
+      text: 'Voici les références proches de votre idée. Dites-moi si vous voulez ajuster quelque chose.',
+    },
+    ...side.log,
+  ];
+  const send = (target: HTMLButtonElement | null) => {
+    const detail = side.text.trim();
+    if (!detail) return;
+    const project = state.project!;
+    if (!isDraft()) {
+      side.log.push(
+        { from: 'user', text: detail },
+        {
+          from: 'ai',
+          text: 'Votre brief est déjà validé : pour le changer, démarrez un nouveau projet depuis le tableau de bord.',
+        },
       );
+      side.text = '';
+      renderPropositions();
+      return;
     }
-    show(3);
-  }),
-);
+    run(target, 'Recherche…', async () => {
+      state.project = await api<Project>(
+        'POST',
+        `/projects/${project.id}/propositions`,
+        { brief: `${project.brief} ${detail}`, universe: project.universe },
+      );
+      side.log.push(
+        { from: 'user', text: detail },
+        {
+          from: 'ai',
+          text: 'C’est noté : voici les références revues avec ce détail.',
+        },
+      );
+      side.text = '';
+      state.viewedId = null;
+      renderPropositions();
+    });
+  };
+  const input = h('input', {
+    type: 'text',
+    value: side.text,
+    placeholder: 'Ajoutez un détail…',
+    input: (event: Event) => {
+      side.text = (event.target as HTMLInputElement).value;
+    },
+    keydown: (event: KeyboardEvent) => {
+      if (event.key === 'Enter') send(null);
+    },
+  });
+  return h(
+    'div',
+    { class: 'side-assistant' },
+    h(
+      'div',
+      { class: 'side-head' },
+      h(
+        'span',
+        { class: 'side-title' },
+        h('span', { class: 'avatar small', 'aria-hidden': 'true' }, 'IA'),
+        'Assistant',
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'icon-btn',
+          'aria-label': 'Masquer l’assistant',
+          click: () => {
+            side.open = false;
+            renderPropositions();
+          },
+        },
+        '–',
+      ),
+    ),
+    h(
+      'div',
+      { class: 'side-log' },
+      ...log.map((message) =>
+        h('p', { class: `side-msg ${message.from}` }, message.text),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'side-form' },
+      h(
+        'label',
+        { class: 'side-field' },
+        h('span', { class: 'visually-hidden' }, 'Écrire à l’assistant'),
+        input,
+      ),
+      button(
+        'Envoyer',
+        (event) => send(clicked(event)),
+        'primary pill-btn small',
+      ),
+    ),
+  );
+}
 
-// --- Étape 3 : affiner après les propositions ---
+// --- 4. Affinage ---
 
 let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
-// Réponses aux 4 questions (ADR 0016), enregistrées avec les réglages
 let answers: Qualification = {};
 let saveTimer: number | undefined;
 
-const adjustable = () =>
-  state.project?.status === 'draft' ||
-  state.project?.status === 'brief_validated';
-
-function renderRefine() {
+function renderAffinage() {
   const project = state.project!;
   const proposition = selected()!;
   const editable = adjustable();
   adjustments = { ...DEFAULT_ADJUSTMENTS, ...project.adjustments };
   answers = { ...project.qualification };
+  const word = project.universe === 'flavor' ? 'arôme' : 'parfum';
+  const maker =
+    project.universe === 'flavor' ? 'l’aromaticien' : 'le parfumeur';
+  const missing = questionsFor(project.universe).filter(
+    (question) => answers[question.key] === undefined,
+  );
 
-  $('#refine-lead').textContent =
-    `Base sélectionnée : ${productLabel(proposition)} · ${project.name}`;
-  $('#refine-hint').textContent = editable
-    ? 'Trois réglages indépendants, trois niveaux chacun.'
-    : 'La suite du projet est lancée : ces réglages sont figés.';
-  $('#questions').replaceChildren(
-    ...questionsFor(project.universe).map((question) =>
-      questionField(question, editable),
+  view('affinage').replaceChildren(
+    h(
+      'div',
+      { class: 'subbar wide' },
+      back('← Revoir les propositions', 'propositions'),
+      h(
+        'p',
+        { class: 'muted small' },
+        `Base : ${productLabel(proposition)} · ${project.name}`,
+      ),
+    ),
+    h(
+      'div',
+      { class: 'stage-layout' },
+      h(
+        'section',
+        { class: 'stage' },
+        scene(
+          `Votre ${word} prend forme · ${proposition.product.name}`,
+          proposition,
+        ),
+      ),
+      h(
+        'aside',
+        { class: 'stage-panel' },
+        h(
+          'div',
+          {},
+          h('h1', {}, `Affinez votre ${word}`),
+          h(
+            'p',
+            { class: 'muted small' },
+            editable
+              ? `Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour ${maker}, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.`
+              : 'La suite du projet est lancée : ces réglages sont figés.',
+          ),
+        ),
+        missing.length > 0 && editable
+          ? h(
+              'div',
+              { class: 'card soft' },
+              h('h2', {}, 'Il nous manque quelques réponses'),
+              h(
+                'div',
+                { class: 'questions', change: onAnswer },
+                ...missing.map((question) => questionField(question, editable)),
+              ),
+            )
+          : null,
+        h(
+          'div',
+          { class: 'sliders' },
+          ...settingsFor(project.universe).map((setting) =>
+            slider(setting, editable),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'card soft profile', 'aria-live': 'polite' },
+          h(
+            'div',
+            { class: 'profile-head' },
+            h('strong', {}, 'Votre brief ajusté'),
+            h('span', { class: 'muted small' }, 'Synthèse en direct'),
+          ),
+          h('ul', { id: 'synthesis' }, ...synthesisItems()),
+          h('p', { id: 'save-state', class: 'muted small' }),
+        ),
+        h(
+          'div',
+          { class: 'tip' },
+          h('span', { class: 'avatar', 'aria-hidden': 'true' }, 'IA'),
+          h(
+            'p',
+            {},
+            `Un petit changement suffit : ${maker} part de ces orientations. La formule finale est validée par un expert Givaudan.`,
+          ),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'actionbar' },
+      button(
+        isDraft() ? 'Valider mon brief →' : 'Voir ma demande →',
+        validateBrief,
+      ),
     ),
   );
-  $('#sliders').replaceChildren(
-    ...settingsFor(project.universe).map((setting) =>
-      slider(setting, editable),
-    ),
-  );
-  $('#save-state').textContent = '';
-  renderSynthesis();
+}
 
-  $('#validate-brief').textContent = isDraft()
-    ? 'Valider mon brief et suivre →'
-    : 'Voir le suivi →';
+const synthesisItems = () =>
+  synthesisLines(universe(), adjustments, answers).map((line) =>
+    h('li', {}, line),
+  );
+
+function renderSynthesis() {
+  $('#synthesis').replaceChildren(...synthesisItems());
 }
 
 function slider(setting: Setting, editable: boolean) {
   const index = levelIndex(setting, adjustments[setting.key]);
   const id = `slider-${setting.key}`;
+  const output = h('output', { for: id }, setting.levels[index].label);
+  const input = h('input', {
+    type: 'range',
+    id,
+    min: '0',
+    max: '2',
+    step: '1',
+    value: String(index),
+    disabled: !editable,
+    'aria-valuetext': setting.levels[index].label,
+    style: `--fill: ${index * 50}%`,
+    input: () => {
+      const level = setting.levels[Number(input.value)];
+      adjustments = { ...adjustments, [setting.key]: level.value };
+      input.setAttribute('aria-valuetext', level.label);
+      input.style.setProperty('--fill', `${Number(input.value) * 50}%`);
+      output.textContent = level.label;
+      renderSynthesis();
+      scheduleSave();
+    },
+  });
   return h(
     'div',
     { class: 'slider' },
@@ -563,24 +1278,9 @@ function slider(setting: Setting, editable: boolean) {
       'div',
       { class: 'slider-head' },
       h('label', { for: id }, setting.title),
-      h(
-        'output',
-        { for: id, id: `out-${setting.key}` },
-        setting.levels[index].label,
-      ),
+      output,
     ),
-    h('input', {
-      type: 'range',
-      id,
-      name: setting.key,
-      min: '0',
-      max: '2',
-      step: '1',
-      value: String(index),
-      disabled: !editable,
-      'aria-valuetext': setting.levels[index].label,
-      style: `--fill: ${index * 50}%`,
-    }),
+    input,
     h(
       'div',
       { class: 'slider-ends', 'aria-hidden': 'true' },
@@ -590,14 +1290,14 @@ function slider(setting: Setting, editable: boolean) {
   );
 }
 
-// Une question : des réponses en pastilles, une seule à la fois (boutons radio)
+// Une question de qualification : des réponses en pastilles (boutons radio)
 function questionField(question: Question, editable: boolean) {
   const helpId = `help-${question.key}`;
   return h(
     'fieldset',
     { class: 'question', 'aria-describedby': helpId },
     h('legend', {}, question.title),
-    h('p', { id: helpId, class: 'hint' }, question.help),
+    h('p', { id: helpId, class: 'muted small' }, question.help),
     h(
       'div',
       { class: 'chips' },
@@ -619,19 +1319,19 @@ function questionField(question: Question, editable: boolean) {
   );
 }
 
-const unanswered = () =>
-  questionsFor(state.project!.universe).filter(
-    (question) => answers[question.key] === undefined,
-  );
+function onAnswer(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (input.type !== 'radio') return;
+  answers = { ...answers, [input.name]: input.value };
+  renderSynthesis();
+  scheduleSave();
+}
 
-// La synthèse se calcule dans le navigateur, à chaque mouvement de curseur
-function renderSynthesis() {
-  $('#synthesis-base').textContent = `Base : ${productLabel(selected()!)}`;
-  $('#synthesis-lines').replaceChildren(
-    ...synthesisLines(state.project!.universe, adjustments, answers).map(
-      (line) => h('li', {}, line),
-    ),
-  );
+// Enregistrement par PATCH, regroupé pendant que le curseur bouge
+function scheduleSave() {
+  $('#save-state').textContent = 'Enregistrement…';
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => run(null, '', saveAdjustments), 400);
 }
 
 async function saveAdjustments() {
@@ -642,52 +1342,24 @@ async function saveAdjustments() {
     `/projects/${state.project!.id}`,
     { adjustments, qualification: answers },
   );
-  $('#save-state').textContent = 'Préférences enregistrées.';
+  const label = document.querySelector('#save-state');
+  if (label) label.textContent = 'Préférences enregistrées.';
 }
 
-$('#sliders').addEventListener('input', (event) => {
-  const input = event.target as HTMLInputElement;
-  const setting = settingsFor(state.project!.universe).find(
-    (candidate) => candidate.key === input.name,
-  );
-  if (!setting) return;
-  const index = Number(input.value);
-  const level = setting.levels[index];
-  adjustments = { ...adjustments, [setting.key]: level.value };
-  input.setAttribute('aria-valuetext', level.label);
-  input.style.setProperty('--fill', `${index * 50}%`);
-  $(`#out-${setting.key}`).textContent = level.label;
-  renderSynthesis();
-  scheduleSave();
-});
-
-// Enregistrement par PATCH, regroupé pendant que le curseur bouge
-function scheduleSave() {
-  $('#save-state').textContent = 'Enregistrement…';
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => run(null, '', saveAdjustments), 400);
-}
-
-$('#questions').addEventListener('change', (event) => {
-  const input = event.target as HTMLInputElement;
-  if (input.type !== 'radio') return;
-  answers = { ...answers, [input.name]: input.value };
-  renderSynthesis();
-  scheduleSave();
-});
-
-$('#back-to-propositions').addEventListener('click', () => show(2));
-
-$<HTMLButtonElement>('#validate-brief').addEventListener('click', (event) =>
+function validateBrief(event: Event) {
   run(clicked(event), 'Validation…', async () => {
     if (adjustable()) {
       // ADR 0016 : pas de brief validé sans les 4 réponses
-      const missing = unanswered();
+      const missing = questionsFor(universe()).filter(
+        (question) => answers[question.key] === undefined,
+      );
       if (missing.length > 0) {
         notify(
           `Encore ${missing.length} question${missing.length > 1 ? 's' : ''} sur votre projet : « ${missing[0].title} »`,
         );
-        $<HTMLInputElement>(`input[name="${missing[0].key}"]`).focus();
+        document
+          .querySelector<HTMLInputElement>(`input[name="${missing[0].key}"]`)
+          ?.focus();
         return;
       }
       clearTimeout(saveTimer);
@@ -702,77 +1374,341 @@ $<HTMLButtonElement>('#validate-brief').addEventListener('click', (event) =>
         },
       );
     }
-    show(4);
-  }),
-);
+    state.saveMode = 'idle';
+    show('echantillon');
+  });
+}
 
-// --- Étape 4 : suivre sa demande ---
+// --- 5. Échantillon, expert ou enregistrement ---
+
+function chooseNextStep(choice: 'sample' | 'expert', busyLabel: string) {
+  return (event: Event) =>
+    run(clicked(event), busyLabel, async () => {
+      state.project = await api<Project>(
+        'POST',
+        `/projects/${state.project!.id}/next-step`,
+        { choice },
+      );
+      if (choice === 'sample') {
+        watchShipping();
+        show('suivi');
+      } else {
+        renderEchantillon();
+      }
+    });
+}
+
+function answerLabel(key: keyof Qualification): string | null {
+  const project = state.project!;
+  const question = questionsFor(project.universe).find(
+    (item) => item.key === key,
+  );
+  return (
+    question?.options.find(
+      (option) => option.value === project.qualification?.[key],
+    )?.label ?? null
+  );
+}
+
+function summaryCard(project: Project) {
+  const proposition = selected();
+  const orientations = synthesisLines(
+    project.universe,
+    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    {},
+  ).join(' · ');
+  const facts: [string, string | null][] = [
+    ['Projet', project.name],
+    ['Référence choisie', proposition ? productLabel(proposition) : null],
+    ['Vos orientations', orientations],
+    ['Contrainte prioritaire', answerLabel('constraint')],
+    ['Premier marché', answerLabel('market')],
+    ['Volume annuel', answerLabel('volume')],
+    ['Lancement', answerLabel('launch')],
+  ];
+  return h(
+    'div',
+    { class: 'card summary' },
+    h(
+      'dl',
+      {},
+      ...facts
+        .filter((fact): fact is [string, string] => Boolean(fact[1]))
+        .map(([term, value]) =>
+          h('div', {}, h('dt', {}, term), h('dd', {}, value)),
+        ),
+    ),
+    adjustable() ? back('Modifier', 'affinage') : null,
+  );
+}
+
+function offerCopy(project: Project) {
+  const offer = project.sampleOffer;
+  if (!offer) {
+    return {
+      note: 'Répondez aux questions sur votre projet pour connaître votre offre',
+      label: 'Répondre aux questions',
+    };
+  }
+  if (offer.decision === 'free') {
+    return {
+      note: 'Échantillon offert · Sans engagement',
+      label: 'Commander mon échantillon offert',
+    };
+  }
+  if (offer.decision === 'paid') {
+    return {
+      note: 'Échantillon facturé · Déduit de votre première commande',
+      label: 'Commander mon échantillon',
+    };
+  }
+  return {
+    note: 'Un expert doit intervenir avant tout envoi',
+    label: 'Échantillon indisponible en ligne',
+  };
+}
+
+function renderEchantillon() {
+  const project = state.project!;
+  const offer = project.sampleOffer;
+  const restricted = selected()?.product.status === 'restricted';
+  const sampleOpen =
+    project.status === 'brief_validated' ||
+    project.status === 'expert_requested';
+  const copy = offerCopy(project);
+
+  // ADR 0016 : l'API décide de l'offre à partir des 4 réponses
+  const sampleCard = h(
+    'article',
+    { class: 'card choice highlight' },
+    h('span', { class: 'eyebrow' }, 'Tester'),
+    h('h2', {}, 'Recevoir mon échantillon'),
+    h(
+      'p',
+      {},
+      'Testez-le dans votre produit, puis donnez votre avis depuis le suivi : l’assistant ajuste la proposition ou prépare votre première commande.',
+    ),
+    offer
+      ? h(
+          'ul',
+          { class: 'reasons' },
+          ...offer.reasons.map((reason) => h('li', {}, reason)),
+        )
+      : null,
+    h('p', { class: 'choice-note' }, copy.note),
+    button(
+      copy.label,
+      offer
+        ? chooseNextStep('sample', 'Commande en cours…')
+        : () => show('affinage'),
+      'primary wide',
+      { disabled: offer?.decision === 'expert' },
+    ),
+  );
+
+  const expertFirst = offer?.decision === 'expert';
+  const expertCard = h(
+    'article',
+    { class: expertFirst ? 'card choice highlight' : 'card choice' },
+    h('span', { class: 'eyebrow' }, 'Être accompagné'),
+    h('h2', {}, 'Échanger avec un expert'),
+    h(
+      'p',
+      {},
+      expertFirst
+        ? 'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.'
+        : restricted
+          ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
+          : 'Un expert Givaudan reçoit ce résumé : vous n’avez rien à réexpliquer.',
+    ),
+    project.status === 'expert_requested'
+      ? h(
+          'p',
+          { class: 'choice-note' },
+          'Demande transmise · Un expert vous recontacte',
+        )
+      : button(
+          'Demander l’avis d’un expert Givaudan',
+          chooseNextStep('expert', 'Demande en cours…'),
+          'secondary wide',
+        ),
+    project.status === 'expert_requested'
+      ? h(
+          'p',
+          { class: 'muted small italic' },
+          'Démonstration : la demande est enregistrée, mais aucun expert n’est prévenu.',
+        )
+      : null,
+  );
+
+  view('echantillon').replaceChildren(
+    h(
+      'div',
+      { class: 'narrow wide-ish' },
+      h(
+        'div',
+        { class: 'subbar' },
+        back('← Retour', 'affinage'),
+        back('Tableau de bord', 'tableau'),
+      ),
+      h(
+        'div',
+        { class: 'view-head' },
+        h(
+          'h1',
+          {},
+          sampleOpen ? 'Votre demande est prête' : 'Votre demande est lancée',
+        ),
+        h(
+          'p',
+          { class: 'lead' },
+          sampleOpen
+            ? 'L’assistant a résumé votre projet. Vérifiez-le, puis choisissez la suite.'
+            : 'Votre échantillon est commandé : retrouvez son avancement dans le suivi.',
+        ),
+      ),
+      summaryCard(project),
+      sampleOpen
+        ? h(
+            'div',
+            { class: 'choices' },
+            sampleCard,
+            expertCard,
+            saveCard(project),
+          )
+        : h(
+            'div',
+            { class: 'card soft row' },
+            h('p', {}, STATUS_LABELS[project.status]),
+            button('Suivre ma demande →', () => show('suivi')),
+          ),
+      sampleOpen
+        ? h(
+            'p',
+            { class: 'muted small' },
+            'Les coordonnées et l’adresse de livraison sont confirmées à l’étape suivante.',
+          )
+        : null,
+    ),
+  );
+}
+
+// « Plus tard » : nommer le projet et le retrouver dans le tableau de bord
+function saveCard(project: Project) {
+  const field = h('input', {
+    type: 'text',
+    id: 'project-name',
+    value: project.name,
+  });
+  return h(
+    'article',
+    { class: 'card choice' },
+    h('span', { class: 'eyebrow' }, 'Plus tard'),
+    h('h2', {}, 'Enregistrer mon projet'),
+    h(
+      'p',
+      {},
+      'Gardez-le dans votre tableau de bord et revenez-y quand vous voulez.',
+    ),
+    state.saveMode === 'idle'
+      ? button(
+          'Enregistrer',
+          () => {
+            state.saveMode = 'editing';
+            renderEchantillon();
+            $<HTMLInputElement>('#project-name').select();
+          },
+          'secondary wide',
+        )
+      : null,
+    state.saveMode === 'editing'
+      ? h(
+          'div',
+          { class: 'save-form' },
+          h('label', { class: 'label', for: 'project-name' }, 'Nom du projet'),
+          field,
+          button(
+            'Enregistrer dans mon tableau de bord',
+            (event) =>
+              run(clicked(event), 'Enregistrement…', async () => {
+                state.project = await api<Project>(
+                  'PATCH',
+                  `/projects/${project.id}`,
+                  { name: field.value },
+                );
+                state.saveMode = 'saved';
+                renderEchantillon();
+              }),
+            'primary wide',
+          ),
+        )
+      : null,
+    state.saveMode === 'saved'
+      ? h(
+          'div',
+          { class: 'saved' },
+          h('strong', {}, `✓ Enregistré sous « ${project.name} »`),
+          button(
+            'Voir le tableau de bord',
+            () => show('tableau'),
+            'primary wide',
+          ),
+        )
+      : null,
+  );
+}
+
+// --- 6. Suivi ---
 
 function panelCopy(project: Project): { title: string; text: string } {
-  const delivery = project.estimatedDelivery
-    ? `Livraison estimée le ${formatDate(project.estimatedDelivery)}.`
-    : '';
   const version = currentVersion(project);
   const label = version ? ` V${version.version}` : '';
   switch (project.status) {
-    case 'draft':
-      return {
-        title: 'Brouillon',
-        text: 'Le suivi commence quand le brief est validé.',
-      };
-    case 'brief_validated':
-      return {
-        title: 'Brief validé · À vous de choisir la suite',
-        text: 'La préparation de votre échantillon démarrera après votre commande.',
-      };
     case 'sample_preparing':
       return {
-        title: `Échantillon${label} en préparation`,
-        text: delivery || 'Nous préparons votre échantillon avec vos réglages.',
+        title: `Votre échantillon${label} est en préparation`,
+        text: 'Nous le préparons avec vos orientations.',
       };
     case 'shipped':
       return {
-        title: `Échantillon${label} expédié`,
-        text: `${delivery} Testez-le dans votre produit, puis donnez votre avis ci-dessous.`.trim(),
+        title: `Votre échantillon${label} est expédié`,
+        text: 'Testez-le dans votre produit, puis donnez votre avis ci-dessous.',
       };
     case 'testing':
       return {
         title: `Test en cours${label}`,
-        text: "Testez l'échantillon dans votre produit, puis donnez votre avis ci-dessous.",
-      };
-    case 'ordered':
-      return {
-        title: `Version${label} commandée`,
-        text: 'Votre commande est enregistrée : suivez-la dans « Mes commandes ».',
+        text: 'Testez l’échantillon dans votre produit, puis donnez votre avis ci-dessous.',
       };
     case 'validated':
       return {
         title: `Version${label} validée`,
-        text: 'Prochaine étape : la commande, avec la quantité minimale et le prix indiqués sur la fiche.',
+        text: 'Prochaine étape : la commande, avec la quantité minimale et le prix de la fiche.',
+      };
+    case 'ordered':
+      return {
+        title: `Version${label} commandée`,
+        text: 'Votre commande est enregistrée : suivez-la dans le tableau de bord.',
       };
     case 'expert_requested':
       return {
-        title: 'Brief validé · Expert demandé',
-        text: 'Un expert Givaudan reprend votre brief et vous recontacte.',
+        title: 'Un expert reprend votre demande',
+        text: 'Un expert Givaudan a reçu votre résumé et vous recontacte.',
+      };
+    default:
+      return {
+        title: STATUS_LABELS[project.status],
+        text: 'Le suivi commence quand l’échantillon est commandé.',
       };
   }
 }
 
-// La frise : brief validé → échantillon en préparation → expédié → test en
-// cours → version validée
+// La frise : brief validé → … → commandé
 function timeline(status: Status) {
-  const reached =
-    status === 'draft'
-      ? -1
-      : TIMELINE.findIndex(
-          (step) =>
-            step.status ===
-            (status === 'expert_requested' ? 'brief_validated' : status),
-        );
-  const stepState = (index: number, waiting: string) => {
-    if (index < reached || (index === 0 && reached === 0)) return 'Terminé';
-    return index === reached ? 'En cours' : waiting;
-  };
+  const reached = TIMELINE.findIndex(
+    (step) =>
+      step.status ===
+      (status === 'expert_requested' ? 'brief_validated' : status),
+  );
   return h(
     'ol',
     { class: 'timeline' },
@@ -780,54 +1716,128 @@ function timeline(status: Status) {
       h(
         'li',
         {
-          class: index <= reached ? 'is-done' : '',
+          class:
+            index < reached ? 'is-done' : index === reached ? 'is-current' : '',
           'aria-current': index === reached ? 'step' : null,
         },
+        h('span', { class: 'bar', 'aria-hidden': 'true' }),
+        h('strong', {}, step.label),
         h(
           'span',
-          { class: 'timeline-num', 'aria-hidden': 'true' },
-          String(index + 1),
+          { class: 'muted small' },
+          index < reached || (index === 0 && reached === 0)
+            ? 'Terminé'
+            : index === reached
+              ? 'En cours'
+              : step.waiting,
         ),
-        h('strong', {}, step.label),
-        h('span', { class: 'hint' }, stepState(index, step.waiting)),
       ),
     ),
   );
 }
 
-// Ce qui est simulé se dit à l'écran, pas seulement dans le README : le
-// prototype n'a ni logistique ni file d'attente d'experts.
+// Ce qui est simulé se dit à l'écran, pas seulement dans le README
 function simulationNote(status: Status): string | null {
   switch (status) {
     case 'sample_preparing':
     case 'shipped':
     case 'testing':
-      return "Démonstration : la préparation et l'expédition sont simulées, aucun colis ne part.";
+      return 'Démonstration : la préparation et l’expédition sont simulées, aucun colis ne part.';
     case 'expert_requested':
-      return "Démonstration : la demande est enregistrée, mais aucun expert n'est prévenu.";
+      return 'Démonstration : la demande est enregistrée, mais aucun expert n’est prévenu.';
     default:
       return null;
   }
 }
 
-function statusPanel(project: Project) {
+function renderSuivi() {
+  const project = state.project!;
+  const proposition = selected();
   const { title, text } = panelCopy(project);
   const note = simulationNote(project.status);
   const awaitingFeedback =
     project.status === 'shipped' || project.status === 'testing';
-  return h(
-    'div',
-    { class: 'box box-soft status-panel' },
-    h('h2', {}, title),
-    h('p', { class: 'hint' }, text),
-    timeline(project.status),
-    note ? h('p', { class: 'hint simulation-note' }, note) : null,
-    versionHistory(project),
-    awaitingFeedback ? feedbackForm(project) : null,
+  const product = proposition?.product;
+  const markets = product?.markets ?? [];
+  const target = project.qualification?.market;
+  const delivery =
+    project.estimatedDelivery && project.status === 'sample_preparing'
+      ? `Livraison estimée le ${formatDate(project.estimatedDelivery)}`
+      : null;
+
+  view('suivi').replaceChildren(
+    h(
+      'div',
+      { class: 'narrow wide-ish' },
+      h(
+        'div',
+        { class: 'subbar' },
+        back('← Retour', 'echantillon'),
+        back('Tableau de bord', 'tableau'),
+      ),
+      h(
+        'div',
+        { class: 'view-head' },
+        h('span', { class: 'eyebrow' }, `Projet · ${project.name}`),
+        h('h1', {}, title),
+        h(
+          'p',
+          { class: 'lead' },
+          [delivery, proposition && productLabel(proposition), text]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+      ),
+      timeline(project.status),
+      note ? h('p', { class: 'muted small italic' }, note) : null,
+      project.status === 'validated' && product && markets.length > 0
+        ? orderForm({
+            title: `Commander ${product.name} ${product.reference}`,
+            productId: product.id,
+            quantityKg: Math.max(product.moqKg ?? 0, 1),
+            markets,
+            market: target && markets.includes(target) ? target : undefined,
+            projectId: project.id,
+            onDone: () => {
+              // Le projet passe à « Commandé » : on le relit pour la frise
+              api<Project>('GET', `/projects/${project.id}`)
+                .then((fresh) => {
+                  if (state.project?.id === fresh.id) state.project = fresh;
+                })
+                .catch(() => undefined);
+            },
+          })
+        : null,
+      h(
+        'div',
+        { class: 'choices two' },
+        h(
+          'div',
+          { class: 'card soft' },
+          h('strong', {}, 'Une fois l’échantillon reçu'),
+          awaitingFeedback
+            ? feedbackForm(project)
+            : h(
+                'p',
+                { class: 'muted' },
+                'Donnez votre avis ici (« trop sucré », « parfait ») : l’assistant ajuste la proposition ou prépare votre première commande.',
+              ),
+        ),
+        h(
+          'div',
+          { class: 'card soft' },
+          h('strong', {}, 'Une question sur votre demande ?'),
+          h(
+            'p',
+            { class: 'muted' },
+            'Votre chef de projet Givaudan suit votre demande et répond sous 48 h ouvrées.',
+          ),
+        ),
+      ),
+      versionHistory(project),
+    ),
   );
 }
-
-const currentVersion = (project: Project) => project.versions?.at(-1);
 
 const DECISION_LABELS = { validate: 'Validée', modify: 'À modifier' };
 
@@ -837,8 +1847,8 @@ function versionHistory(project: Project) {
   if (versions.length === 0) return null;
   return h(
     'div',
-    { class: 'versions' },
-    h('h3', {}, 'Vos versions d’échantillon'),
+    { class: 'card versions' },
+    h('h2', {}, 'Vos versions d’échantillon'),
     h(
       'ol',
       {},
@@ -859,10 +1869,14 @@ function versionHistory(project: Project) {
             version.fee > 0 ? ` · ${version.fee} €` : '',
           ),
           version.request
-            ? h('p', { class: 'hint' }, `Demandé : ${version.request}`)
+            ? h('p', { class: 'muted small' }, `Demandé : ${version.request}`)
             : null,
           version.comment
-            ? h('p', { class: 'hint' }, `Votre retour : « ${version.comment} »`)
+            ? h(
+                'p',
+                { class: 'muted small' },
+                `Votre retour : « ${version.comment} »`,
+              )
             : null,
         ),
       ),
@@ -876,8 +1890,7 @@ function feedbackForm(project: Project) {
   const version = currentVersion(project);
   if (!version) return null;
   const next = version.version + 1;
-  const fee =
-    next > FREE_VERSIONS ? `${VERSION_FEE_EUR} €` : 'incluse, sans frais';
+  const fee = next > FREE_VERSIONS ? `${VERSION_FEE_EUR} €` : 'incluse';
   const send = (decision: 'validate' | 'modify') => (event: Event) =>
     run(clicked(event), 'Envoi…', async () => {
       const form = (event.currentTarget as HTMLElement).closest('form')!;
@@ -894,24 +1907,23 @@ function feedbackForm(project: Project) {
         `/projects/${project.id}/feedback`,
         { score: Number(score.value), comment: comment.value, decision },
       );
-      RENDER[state.step]();
+      renderSuivi();
       if (decision === 'modify') watchShipping();
     });
   return h(
     'form',
     { class: 'feedback', submit: (event: Event) => event.preventDefault() },
-    h('h3', {}, `Votre avis sur la V${version.version}`),
     h(
       'fieldset',
       { class: 'question' },
-      h('legend', {}, 'Votre note sur 10'),
+      h('legend', {}, `Votre note sur la V${version.version}`),
       h(
         'div',
         { class: 'chips' },
         ...Array.from({ length: 11 }, (_, score) =>
           h(
             'label',
-            { class: 'answer' },
+            { class: 'answer score' },
             h('input', { type: 'radio', name: 'score', value: String(score) }),
             h('span', {}, String(score)),
           ),
@@ -919,183 +1931,224 @@ function feedbackForm(project: Project) {
       ),
     ),
     h('label', { class: 'label', for: 'feedback-comment' }, 'Votre retour'),
+    h('textarea', {
+      id: 'feedback-comment',
+      rows: '3',
+      maxlength: '1000',
+      placeholder:
+        'Ce qui vous plaît, ce qu’il faut changer (obligatoire pour une nouvelle version)…',
+    }),
     h(
       'div',
-      { class: 'field' },
-      h('textarea', {
-        id: 'feedback-comment',
-        rows: '3',
-        maxlength: '1000',
-        placeholder:
-          'Ce qui vous plaît, ce qu’il faut changer (obligatoire pour une nouvelle version)…',
-      }),
-    ),
-    h(
-      'div',
-      { class: 'feedback-actions' },
-      h(
-        'button',
-        { type: 'button', class: 'secondary', click: send('modify') },
-        `Demander une V${next} (${fee})`,
-      ),
-      h(
-        'button',
-        { type: 'button', class: 'primary', click: send('validate') },
-        `Valider la V${version.version}`,
-      ),
+      { class: 'row-actions' },
+      button(`Demander une V${next} (${fee})`, send('modify'), 'secondary'),
+      button(`Valider la V${version.version}`, send('validate'), 'primary'),
     ),
   );
 }
 
-// Le bouton principal de la barre d'actions dépend du projet ouvert
-let trackingAction: () => void = () => undefined;
+// SIMULATION DE DÉMO : le prototype n'a pas de logistique. L'API fait passer
+// l'échantillon à « expédié » au bout de quelques secondes (simulateShipping
+// dans api/src/projects.ts) ; on relit le projet toutes les 2 s, 30 s au plus,
+// pour que la frise avance sous les yeux du client.
+let shippingWatcher: number | undefined;
 
-function renderTracking() {
-  const project = state.project;
-  const proposition = selected();
-  $('#tracking-lead').textContent = project
-    ? [project.name, proposition && productLabel(proposition)]
-        .filter(Boolean)
-        .join(' · ')
-    : 'Retrouvez ici tous vos projets enregistrés.';
+function watchShipping() {
+  clearInterval(shippingWatcher);
+  let tries = 0;
+  shippingWatcher = window.setInterval(async () => {
+    const project = state.project;
+    if (!project || project.status !== 'sample_preparing' || ++tries > 15) {
+      clearInterval(shippingWatcher);
+      return;
+    }
+    const fresh = await api<Project>('GET', `/projects/${project.id}`).catch(
+      () => null,
+    );
+    if (
+      fresh &&
+      fresh.id === state.project?.id &&
+      fresh.status !== project.status
+    ) {
+      state.project = fresh;
+      if (state.step === 'suivi' || state.step === 'echantillon') {
+        RENDER[state.step]();
+      }
+    }
+  }, 2000);
+}
 
-  $('#tracking').replaceChildren(
-    project
-      ? statusPanel(project)
-      : h(
+// --- Tableau de bord : projets et commandes ---
+
+function renderTableau() {
+  const projectGrid = h('div', { class: 'project-grid' });
+  const orderPanel = h('div', { id: 'order-panel' });
+  const orderList = h('div', { class: 'order-list' });
+
+  view('tableau').replaceChildren(
+    h(
+      'div',
+      { class: 'narrow wide-ish' },
+      h(
+        'div',
+        { class: 'view-head split-head' },
+        h(
           'div',
-          { class: 'box box-soft' },
+          {},
+          h('h1', {}, 'Mes projets'),
           h(
             'p',
-            {},
-            'Aucun projet ouvert. Choisissez un projet enregistré ou démarrez-en un nouveau.',
+            { class: 'lead' },
+            'Reprenez un brouillon, suivez un échantillon ou démarrez un nouveau projet.',
           ),
         ),
+        button('+ Nouveau projet', () => {
+          state.project = null;
+          state.universe = null;
+          show('univers');
+        }),
+      ),
+      projectGrid,
+      h('h2', { class: 'section-title' }, 'Mes commandes'),
+      orderPanel,
+      orderList,
+    ),
   );
 
-  const action = $<HTMLButtonElement>('#tracking-action');
-  if (!project) {
-    action.textContent = 'Démarrer un projet →';
-    trackingAction = startNewProject;
-  } else if (project.status === 'draft') {
-    action.textContent = 'Reprendre ce brouillon →';
-    trackingAction = () => show(proposition ? 3 : 2);
-  } else {
-    action.textContent =
-      project.status === 'brief_validated'
-        ? 'Choisir la prochaine étape →'
-        : 'Voir ma demande →';
-    trackingAction = () => show(5);
-  }
-  $('#back-to-refine').hidden = !proposition;
-
-  renderProjectList();
-  // La liste est relue à chaque affichage : elle ne contient que les projets
-  // du client de la session, le filtrage est fait par l'API.
+  const drawProjects = () =>
+    projectGrid.replaceChildren(
+      ...(state.projects.length > 0
+        ? state.projects.map(projectCard)
+        : [h('p', { class: 'muted' }, 'Aucun projet pour le moment.')]),
+    );
+  const drawOrders = () =>
+    orderList.replaceChildren(
+      ...(state.orders.length > 0
+        ? state.orders.map((order) => orderRow(order, orderPanel, drawOrders))
+        : [h('p', { class: 'muted' }, 'Aucune commande pour le moment.')]),
+    );
+  drawProjects();
+  drawOrders();
+  // Les listes sont relues à chaque affichage : elles ne contiennent que les
+  // données du client de la session, le filtrage est fait par l'API.
   api<ProjectSummary[]>('GET', '/projects')
     .then((projects) => {
       state.projects = projects;
-      renderProjectList();
+      drawProjects();
     })
     .catch(() => undefined);
-  refreshOrders();
+  refreshOrders(drawOrders);
 }
 
-// --- Commandes et réassorts (ADR 0017) ---
-
-let orders: Order[] = [];
-
-function refreshOrders() {
+function refreshOrders(then: () => void) {
   api<Order[]>('GET', '/orders')
-    .then((list) => {
-      orders = list;
-      renderOrderList();
+    .then((orders) => {
+      state.orders = orders;
+      then();
     })
     .catch(() => undefined);
 }
 
-function renderOrderList() {
-  const rows = orders.map((order) =>
+function projectCard(summary: ProjectSummary) {
+  const action =
+    summary.status === 'draft'
+      ? 'Reprendre'
+      : summary.status === 'brief_validated'
+        ? 'Choisir la suite'
+        : 'Suivre ma demande';
+  return h(
+    'article',
+    {
+      class:
+        summary.id === state.project?.id
+          ? 'card project is-open'
+          : 'card project',
+    },
     h(
-      'tr',
-      {},
-      h(
-        'th',
-        { scope: 'row' },
-        h(
-          'span',
-          { class: 'project-name' },
-          `${order.product.name} ${order.product.reference} · ${formatKg(order.quantityKg)}`,
-        ),
-        h(
-          'span',
-          { class: 'updated' },
-          `${order.id} · ${formatEuros(order.amountEur)} · commandée le ${formatDate(order.orderedAt)}`,
-        ),
-      ),
-      h(
-        'td',
-        { class: 'hint' },
-        ORDER_STATUS_LABELS[order.status],
-        order.estimatedDelivery && order.status !== 'delivered'
-          ? ` · livraison estimée le ${formatDate(order.estimatedDelivery)}`
-          : '',
-      ),
-      h(
-        'td',
-        {},
-        order.reorderable
-          ? h(
-              'button',
-              {
-                type: 'button',
-                class: 'link-strong',
-                'aria-label': `Commander à nouveau ${order.product.name}`,
-                click: () => openReorder(order),
-              },
-              'Commander à nouveau →',
-            )
-          : null,
-      ),
+      'span',
+      { class: `status status-${summary.status}` },
+      STATUS_LABELS[summary.status],
+    ),
+    h('strong', { class: 'project-name' }, summary.name),
+    h(
+      'span',
+      { class: 'muted small' },
+      [
+        summary.productName ?? 'Référence à choisir',
+        summary.universe && UNIVERSE_LABELS[summary.universe],
+        summary.version && `V${summary.version}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    h(
+      'span',
+      { class: 'muted small' },
+      `Mis à jour le ${formatDate(summary.updatedAt)}`,
+    ),
+    button(
+      `${action} →`,
+      (event) =>
+        run(clicked(event), 'Ouverture…', () => openProject(summary.id)),
+      'secondary',
+      { 'aria-label': `${action} : ${summary.name}` },
     ),
   );
-  $('#order-list').replaceChildren(
-    ...(rows.length > 0
-      ? rows
-      : [
-          h(
-            'tr',
-            {},
-            h(
-              'td',
-              { colspan: '3', class: 'hint' },
-              'Aucune commande pour le moment.',
-            ),
-          ),
-        ]),
+}
+
+function orderRow(order: Order, panel: HTMLElement, redraw: () => void) {
+  return h(
+    'div',
+    { class: 'card order' },
+    h(
+      'div',
+      {},
+      h(
+        'strong',
+        {},
+        `${order.product.name} ${order.product.reference} · ${formatKg(order.quantityKg)}`,
+      ),
+      h(
+        'p',
+        { class: 'muted small' },
+        `${order.id} · ${formatEuros(order.amountEur)} hors transport · commandée le ${formatDate(order.orderedAt)}`,
+      ),
+    ),
+    h(
+      'span',
+      { class: 'muted small' },
+      ORDER_STATUS_LABELS[order.status],
+      order.estimatedDelivery && order.status !== 'delivered'
+        ? ` · livraison estimée le ${formatDate(order.estimatedDelivery)}`
+        : '',
+    ),
+    order.reorderable
+      ? button(
+          'Commander à nouveau →',
+          () => {
+            // Réassort : même référence, même quantité, même pays
+            panel.replaceChildren(
+              orderForm({
+                title: `Réassort : ${order.product.name} ${order.product.reference}`,
+                productId: order.product.id,
+                quantityKg: order.quantityKg,
+                markets: [order.market],
+                onDone: () => refreshOrders(redraw),
+                onCancel: () => panel.replaceChildren(),
+              }),
+            );
+            panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          },
+          'link-accent',
+          { 'aria-label': `Commander à nouveau ${order.product.name}` },
+        )
+      : null,
   );
 }
 
-// Réassort : même référence, même quantité, même pays, devis recalculé
-function openReorder(order: Order) {
-  const panel = $('#order-panel');
-  panel.replaceChildren(
-    orderForm({
-      title: `Réassort : ${order.product.name} ${order.product.reference}`,
-      productId: order.product.id,
-      quantityKg: order.quantityKg,
-      markets: [order.market],
-      onDone: () => {
-        refreshOrders();
-      },
-      onCancel: () => panel.replaceChildren(),
-    }),
-  );
-  panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-// Le formulaire de commande : quantité et pays, devis recalculé par l'API à
-// chaque changement, puis confirmation. Le navigateur n'envoie aucun prix.
+// Le formulaire de commande (ADR 0017) : quantité et pays, devis recalculé
+// par l'API à chaque changement, puis confirmation. Le navigateur n'envoie
+// aucun prix.
 function orderForm(options: {
   title: string;
   productId: string;
@@ -1156,7 +2209,7 @@ function orderForm(options: {
           ),
           h(
             'p',
-            { class: 'hint' },
+            { class: 'muted small' },
             `${formatKg(quote.quantityKg)} × ${formatEuros(quote.unitPriceEurKg)}/kg`,
             quote.discountPct > 0
               ? ` · remise volume de ${quote.discountPct} %`
@@ -1165,7 +2218,7 @@ function orderForm(options: {
           ),
           h(
             'p',
-            { class: 'hint' },
+            { class: 'muted small' },
             `Livraison estimée le ${formatDate(quote.estimatedDelivery)} (fabrication et transport).`,
           ),
         );
@@ -1187,10 +2240,10 @@ function orderForm(options: {
   const form = h(
     'form',
     {
-      class: 'box order-form',
+      class: 'card order-form',
       submit: (event: Event) => event.preventDefault(),
     },
-    h('h3', {}, options.title),
+    h('h2', {}, options.title),
     h(
       'div',
       { class: 'order-fields' },
@@ -1210,18 +2263,14 @@ function orderForm(options: {
     quoteBox,
     h(
       'p',
-      { class: 'hint simulation-note' },
-      "Démonstration : la commande est enregistrée sans paiement ni ERP ; l'adresse de livraison est confirmée par le service client sous 48 h ouvrées.",
+      { class: 'muted small italic' },
+      'Démonstration : la commande est enregistrée sans paiement ni ERP ; l’adresse de livraison est confirmée par le service client sous 48 h ouvrées.',
     ),
     h(
       'div',
-      { class: 'feedback-actions' },
+      { class: 'row-actions' },
       options.onCancel
-        ? h(
-            'button',
-            { type: 'button', class: 'secondary', click: options.onCancel },
-            'Annuler',
-          )
+        ? button('Annuler', options.onCancel, 'secondary')
         : null,
       confirm,
     ),
@@ -1230,7 +2279,7 @@ function orderForm(options: {
     run(clicked(event), 'Commande…', async () => {
       const order = await api<Order>('POST', '/orders', request());
       form.replaceChildren(
-        h('h3', {}, `Commande ${order.id} confirmée`),
+        h('h2', {}, `Commande ${order.id} confirmée`),
         h(
           'p',
           {},
@@ -1238,7 +2287,7 @@ function orderForm(options: {
         ),
         h(
           'p',
-          { class: 'hint' },
+          { class: 'muted small' },
           `Livraison estimée le ${formatDate(order.estimatedDelivery)}. Suivez-la dans « Mes commandes ».`,
         ),
       );
@@ -1249,298 +2298,18 @@ function orderForm(options: {
   return form;
 }
 
-function renderProjectList() {
-  const rows = state.projects.map((summary) => {
-    const open = summary.id === state.project?.id;
-    return h(
-      'tr',
-      { class: open ? 'is-open' : '' },
-      h(
-        'th',
-        { scope: 'row' },
-        h('span', { class: 'project-name' }, summary.name),
-        h(
-          'span',
-          { class: 'updated' },
-          `Mis à jour le ${formatDate(summary.updatedAt)}`,
-        ),
-      ),
-      h('td', { class: 'hint' }, STATUS_LABELS[summary.status]),
-      h(
-        'td',
-        {},
-        open
-          ? h('strong', {}, 'Projet ouvert')
-          : h(
-              'button',
-              {
-                type: 'button',
-                class: 'link-strong',
-                'aria-label': `Ouvrir ${summary.name}`,
-                click: () => openProject(summary.id),
-              },
-              'Ouvrir →',
-            ),
-      ),
-    );
-  });
-  $('#project-list').replaceChildren(
-    ...(rows.length > 0
-      ? rows
-      : [
-          h(
-            'tr',
-            {},
-            h(
-              'td',
-              { colspan: '3', class: 'hint' },
-              'Aucun projet enregistré pour le moment.',
-            ),
-          ),
-        ]),
-  );
-}
-
-function openProject(id: string) {
-  run(null, '', async () => {
-    state.project = await api<Project>('GET', `/projects/${id}`);
-    state.viewedId = null;
-    show(isDraft() ? (selected() ? 3 : 2) : 4);
-  });
-}
-
-$('#tracking-action').addEventListener('click', () => trackingAction());
-$('#back-to-refine').addEventListener('click', () => show(3));
-$('#new-project').addEventListener('click', startNewProject);
-
-// --- Étape 5 : recevoir un échantillon ou contacter un expert ---
-
-function chooseNextStep(choice: 'sample' | 'expert', busyLabel: string) {
-  return (event: Event) =>
-    run(clicked(event), busyLabel, async () => {
-      state.project = await api<Project>(
-        'POST',
-        `/projects/${state.project!.id}/next-step`,
-        { choice },
-      );
-      renderNextStep();
-      if (choice === 'sample') watchShipping();
-    });
-}
-
-function renderNextStep() {
-  const project = state.project!;
-  const proposition = selected();
-
-  const recap = h(
-    'div',
-    { class: 'box box-soft recap' },
-    h('strong', {}, project.name),
-    h(
-      'p',
-      { class: 'hint' },
-      [
-        proposition && productLabel(proposition),
-        STATUS_LABELS[project.status],
-        project.adjustments && "Préférences définies à l'étape d'affinage",
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    ),
-  );
-
-  // ADR 0016 : l'API décide de l'offre à partir des 4 réponses de l'écran 3
-  const offer = project.sampleOffer;
-  const offerCopy = !offer
-    ? {
-        note: 'Répondez aux 4 questions sur votre projet pour connaître votre offre',
-        button: 'Répondre aux questions',
-      }
-    : offer.decision === 'free'
-      ? {
-          note: 'Échantillon offert · Sans engagement',
-          button: 'Commander mon échantillon offert',
-        }
-      : offer.decision === 'paid'
-        ? {
-            note: 'Échantillon facturé · Déduit de votre première commande',
-            button: 'Commander mon échantillon',
-          }
-        : {
-            note: 'Un expert doit intervenir avant tout envoi',
-            button: 'Échantillon indisponible en ligne',
-          };
-  const sampleCard = h(
-    'article',
-    { class: 'box choice' },
-    h('p', { class: 'eyebrow' }, '01 / Tester'),
-    h('h2', {}, 'Recevoir mon échantillon'),
-    h(
-      'p',
-      { class: 'hint' },
-      'Évaluez la proposition dans votre application et partagez votre retour depuis le suivi.',
-    ),
-    offer
-      ? h(
-          'ul',
-          { class: 'offer-reasons hint' },
-          ...offer.reasons.map((reason) => h('li', {}, reason)),
-        )
-      : null,
-    h('p', { class: 'choice-note' }, offerCopy.note),
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'primary wide',
-        disabled: offer?.decision === 'expert',
-        click: offer
-          ? chooseNextStep('sample', 'Commande en cours…')
-          : () => show(3),
-      },
-      offerCopy.button,
-    ),
-  );
-
-  const restricted = proposition?.product.status === 'restricted';
-  const expertFirst = offer?.decision === 'expert';
-  const expertCard = h(
-    'article',
-    { class: 'box choice' },
-    h('p', { class: 'eyebrow' }, '02 / Être accompagné'),
-    h('h2', {}, 'Échanger avec un expert'),
-    h(
-      'p',
-      { class: 'hint' },
-      expertFirst
-        ? 'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.'
-        : restricted
-          ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
-          : 'Un spécialiste vous aide à préciser le profil et à comprendre les contraintes techniques.',
-    ),
-    h(
-      'p',
-      { class: 'choice-note' },
-      'Votre brief et vos réponses seront joints à la demande',
-    ),
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'primary wide',
-        click: chooseNextStep('expert', 'Demande en cours…'),
-      },
-      "Demander l'avis d'un expert Givaudan",
-    ),
-  );
-
-  const lead = $('#next-lead');
-  const footnote = $('#next-footnote');
-  if (project.status === 'brief_validated') {
-    lead.textContent = 'Choisissez le parcours le plus adapté à votre projet.';
-    footnote.hidden = false;
-    $('#next-step').replaceChildren(
-      recap,
-      h('div', { class: 'choices' }, sampleCard, expertCard),
-    );
-  } else if (project.status === 'expert_requested') {
-    // Commander l'échantillon reste possible après avoir demandé un expert
-    lead.textContent = 'Votre demande est transmise à un expert Givaudan.';
-    footnote.hidden = false;
-    $('#next-step').replaceChildren(
-      recap,
-      statusPanel(project),
-      h('div', { class: 'choices' }, sampleCard),
-    );
-  } else if (project.status === 'ordered') {
-    lead.textContent =
-      'Votre commande est passée : suivez-la dans « Mes commandes ».';
-    footnote.hidden = true;
-    $('#next-step').replaceChildren(recap, statusPanel(project));
-  } else if (project.status === 'validated') {
-    lead.textContent = `Version V${currentVersion(project)?.version ?? 1} validée : votre échantillon est prêt à devenir une commande.`;
-    footnote.hidden = true;
-    const product = proposition?.product;
-    const markets = product?.markets ?? [];
-    const target = project.qualification?.market;
-    $('#next-step').replaceChildren(
-      ...nodes([
-        recap,
-        product && markets.length > 0
-          ? orderForm({
-              title: `Commander ${product.name} ${product.reference}`,
-              productId: product.id,
-              quantityKg: Math.max(product.moqKg ?? 0, 1),
-              markets,
-              market: target && markets.includes(target) ? target : undefined,
-              projectId: project.id,
-              // Le projet passe à « Commandé » : on le relit pour la frise
-              onDone: () => {
-                api<Project>('GET', `/projects/${project.id}`)
-                  .then((fresh) => {
-                    if (state.project?.id === fresh.id) state.project = fresh;
-                  })
-                  .catch(() => undefined);
-              },
-            })
-          : null,
-        statusPanel(project),
-      ]),
-    );
-  } else {
-    lead.textContent =
-      project.sampleTerms === 'paid'
-        ? 'Votre échantillon est commandé : son prix sera déduit de votre première commande.'
-        : project.sampleTerms === 'free'
-          ? 'Votre échantillon offert est commandé.'
-          : 'Votre échantillon est commandé.';
-    footnote.hidden = true;
-    $('#next-step').replaceChildren(recap, statusPanel(project));
-  }
-}
-
-$('#back-to-tracking').addEventListener('click', () => show(4));
-
-// SIMULATION DE DÉMO : le prototype n'a pas de logistique. Après « Commander
-// mon échantillon », l'API fait passer le projet à « expédié » au bout
-// de quelques secondes (simulateShipping dans api/src/projects.ts). Ici, on
-// relit le projet toutes les 2 s, 30 s au plus, pour que la frise avance sous
-// les yeux du client. Un vrai suivi viendrait du système de commande.
-let shippingWatcher: number | undefined;
-
-function watchShipping() {
-  clearInterval(shippingWatcher);
-  let tries = 0;
-  shippingWatcher = window.setInterval(async () => {
-    const project = state.project;
-    if (!project || project.status !== 'sample_preparing' || ++tries > 15) {
-      clearInterval(shippingWatcher);
-      return;
-    }
-    const fresh = await api<Project>('GET', `/projects/${project.id}`).catch(
-      () => null,
-    );
-    if (
-      fresh &&
-      fresh.id === state.project?.id &&
-      fresh.status !== project.status
-    ) {
-      state.project = fresh;
-      if (state.step === 4 || state.step === 5) RENDER[state.step]();
-    }
-  }, 2000);
-}
-
 // --- Démarrage : session déjà ouverte ? ---
 
 enter()
   .then(async () => {
-    const { id, step } = recall();
+    const { id, step, universe: chosen } = recall();
+    state.universe = chosen ?? null;
     if (id) {
       state.project = await api<Project>('GET', `/projects/${id}`).catch(
         () => null,
       );
+      if (state.project) state.universe = state.project.universe;
     }
-    show(state.project && step ? step : 1);
+    show(step ?? 'univers');
   })
   .catch(() => showLogin());

@@ -51,28 +51,140 @@ export const TIMELINE: { status: Status; label: string; waiting: string }[] = [
 export const FREE_VERSIONS = 3;
 export const VERSION_FEE_EUR = 350;
 
-// « Pour vous inspirer » : un libellé court, et le brief complet qu'il insère
-export const EXAMPLES: { label: string; brief: string }[] = [
+// Les deux univers du premier écran (ADR 0010 et 0018). Les noms de
+// divisions Givaudan restent en anglais.
+export const UNIVERSE_CARDS: {
+  universe: Universe;
+  eyebrow: string;
+  division: string;
+  text: string;
+  image: string;
+}[] = [
   {
-    label: 'Une boisson protéinée vanille',
-    brief:
-      'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée',
+    universe: 'flavor',
+    eyebrow: 'Arômes · Alimentaire et boissons',
+    division: 'Taste & Wellbeing',
+    text: 'Un arôme pour votre boisson, votre snack ou votre recette.',
+    image: '/img/taste-wellbeing.jpg',
   },
   {
-    label: 'Une boisson aux agrumes',
-    brief:
-      'Une boisson fonctionnelle aux agrumes avec une pointe de gingembre, très rafraîchissante',
-  },
-  {
-    label: 'Un savon tout en douceur',
-    brief:
-      'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux',
-  },
-  {
-    label: 'Un parfum boisé',
-    brief: 'Un parfum boisé élégant, pas trop sec, pour un gel douche',
+    universe: 'fragrance',
+    eyebrow: 'Parfums · Beauté et maison',
+    division: 'Fragrance & Beauty',
+    text: "Une senteur pour vos cosmétiques, vos savons ou vos produits d'entretien.",
+    image: '/img/fragrance-beauty.jpg',
   },
 ];
+
+// « Besoin d'inspiration ? » : un libellé court, et le brief complet qu'il insère
+export const EXAMPLES: Record<Universe, { label: string; brief: string }[]> = {
+  flavor: [
+    {
+      label: 'Un shake protéiné vanille-caramel',
+      brief:
+        'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée',
+    },
+    {
+      label: 'Une boisson énergisante au gingembre',
+      brief:
+        'Une boisson fonctionnelle aux agrumes avec une pointe de gingembre, très rafraîchissante',
+    },
+    {
+      label: 'Un yaourt à la fraise',
+      brief: 'Un yaourt à la fraise au goût naturel, frais et fruité',
+    },
+    {
+      label: 'Une eau pétillante zéro sucre',
+      brief: 'Une eau pétillante aux agrumes, sans sucre, acidulée et légère',
+    },
+  ],
+  fragrance: [
+    {
+      label: 'Une senteur premium pour un savon',
+      brief:
+        'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux',
+    },
+    {
+      label: 'Un parfum boisé',
+      brief: 'Un parfum boisé élégant, pas trop sec, pour un gel douche',
+    },
+    {
+      label: 'Une lessive écologique',
+      brief:
+        'Une lessive écologique au parfum de linge propre qui dure longtemps',
+    },
+    {
+      label: 'Un soin pour peaux sensibles',
+      brief: 'Une crème visage pour peaux sensibles, parfum très léger',
+    },
+  ],
+};
+
+// La première question de l'assistant : le produit final, ajouté au brief
+// envoyé au classement (« Autre » n'ajoute rien)
+export const PRODUCT_TYPES: Record<Universe, string[]> = {
+  flavor: [
+    'Boisson protéinée',
+    'Boisson sans sucre',
+    'Produit laitier',
+    'Biscuit ou confiserie',
+    'Autre',
+  ],
+  fragrance: [
+    'Savon ou gel douche',
+    'Lessive ou entretien',
+    'Bougie ou parfum d’ambiance',
+    'Soin du visage',
+    'Autre',
+  ],
+};
+
+// La scène des propositions (ADR 0018) : une forme et une couleur par note du
+// profil de la référence, sans pourcentage inventé
+const NOTE_COLORS: [RegExp, string, string][] = [
+  [/vanill/, '#2b1d14', '#6e4a32'],
+  [/caramel|tonka|ambre|amber/, '#7a4012', '#f6d3a1'],
+  [/chocolat|cacao|noisette|café/, '#3b2416', '#a4744a'],
+  [/lait|crème|crem|musc|coco|monoï|biscuit/, '#c9bfae', '#ffffff'],
+  [
+    /citron|yuzu|bergamote|mandarine|agrume|zeste|pamplemousse/,
+    '#c9a10f',
+    '#fff3a6',
+  ],
+  [/mangue|pêche|abricot|passion|orange|oranger/, '#c76a1c', '#ffd39a'],
+  [/fraise|framboise|cerise|cassis|fruits rouges|rouge/, '#8f1d2c', '#f29aa6'],
+  [/menthe|thé|matcha|vert|gingembre|feuille/, '#3e6b2e', '#cfe8b8'],
+  [/rose|pivoine|fleur|floral|jasmin/, '#a0456a', '#f6cadb'],
+  [/santal|cèdre|bois|vétiver|fumé/, '#5a3b23', '#c79a6b'],
+  [/lavande|aromatique/, '#5b4a8f', '#d8cdf2'],
+  [/marin|sel|algue|aquatique/, '#2f5f7a', '#bfe1ef'],
+  [/pomme/, '#5c8a2a', '#e0f2b6'],
+];
+
+const SHAPES = [
+  'border-radius: 999px; width: 46px; height: 150px; transform: rotate(-18deg)',
+  'border-radius: 50% 50% 50% 8%; width: 120px; height: 120px; transform: rotate(-45deg)',
+  'border-radius: 50%; width: 96px; height: 96px',
+  'border-radius: 24%; width: 78px; height: 78px; transform: rotate(12deg)',
+];
+
+export function sceneNotes(profile: string): { name: string; style: string }[] {
+  return profile
+    .split(',')
+    .map((note) => note.trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((name, index) => {
+      const lower = name.toLowerCase();
+      const [, dark, light] = NOTE_COLORS.find(([pattern]) =>
+        pattern.test(lower),
+      ) ?? [null, '#9c7034', '#ecd3a6'];
+      return {
+        name: name.charAt(0).toUpperCase() + name.slice(1),
+        style: `${SHAPES[index % SHAPES.length]}; background: radial-gradient(circle at 35% 30%, ${light} 0%, ${dark} 100%)`,
+      };
+    });
+}
 
 type Level = { value: string; label: string; line: string };
 export type Setting = {
