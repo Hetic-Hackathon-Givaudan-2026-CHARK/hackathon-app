@@ -3,3 +3,4 @@ dist/
 .env
 db/data/
 .scratch/
+.claude/settings.local.json

@@ -11,6 +11,7 @@ import {
   type Project,
   type ProjectSummary,
   type Proposition,
+  type Qualification,
   type Status,
   type Universe,
 } from './api';
@@ -20,8 +21,10 @@ import {
   formatDate,
   levelIndex,
   PROFILE_LABELS,
-  SETTINGS,
+  type Question,
+  questionsFor,
   type Setting,
+  settingsFor,
   STATUS_LABELS,
   synthesisLines,
   TIMELINE,
@@ -475,6 +478,8 @@ $<HTMLButtonElement>('#to-refine').addEventListener('click', (event) =>
 // --- Étape 3 : affiner après les propositions ---
 
 let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
+// Réponses aux 4 questions (ADR 0016), enregistrées avec les réglages
+let answers: Qualification = {};
 let saveTimer: number | undefined;
 
 const adjustable = () =>
@@ -486,14 +491,22 @@ function renderRefine() {
   const proposition = selected()!;
   const editable = adjustable();
   adjustments = { ...DEFAULT_ADJUSTMENTS, ...project.adjustments };
+  answers = { ...project.qualification };
 
   $('#refine-lead').textContent =
     `Base sélectionnée : ${productLabel(proposition)} · ${project.name}`;
   $('#refine-hint').textContent = editable
-    ? 'Faites glisser chaque curseur : trois niveaux par réglage.'
+    ? 'Trois réglages indépendants, trois niveaux chacun.'
     : 'La suite du projet est lancée : ces réglages sont figés.';
+  $('#questions').replaceChildren(
+    ...questionsFor(project.universe).map((question) =>
+      questionField(question, editable),
+    ),
+  );
   $('#sliders').replaceChildren(
-    ...SETTINGS.map((setting) => slider(setting, editable)),
+    ...settingsFor(project.universe).map((setting) =>
+      slider(setting, editable),
+    ),
   );
   $('#save-state').textContent = '';
   renderSynthesis();
@@ -540,11 +553,47 @@ function slider(setting: Setting, editable: boolean) {
   );
 }
 
+// Une question : des réponses en pastilles, une seule à la fois (boutons radio)
+function questionField(question: Question, editable: boolean) {
+  const helpId = `help-${question.key}`;
+  return h(
+    'fieldset',
+    { class: 'question', 'aria-describedby': helpId },
+    h('legend', {}, question.title),
+    h('p', { id: helpId, class: 'hint' }, question.help),
+    h(
+      'div',
+      { class: 'chips' },
+      ...question.options.map((option) =>
+        h(
+          'label',
+          { class: 'answer' },
+          h('input', {
+            type: 'radio',
+            name: question.key,
+            value: option.value,
+            checked: answers[question.key] === option.value,
+            disabled: !editable,
+          }),
+          h('span', {}, option.label),
+        ),
+      ),
+    ),
+  );
+}
+
+const unanswered = () =>
+  questionsFor(state.project!.universe).filter(
+    (question) => answers[question.key] === undefined,
+  );
+
 // La synthèse se calcule dans le navigateur, à chaque mouvement de curseur
 function renderSynthesis() {
   $('#synthesis-base').textContent = `Base : ${productLabel(selected()!)}`;
   $('#synthesis-lines').replaceChildren(
-    ...synthesisLines(adjustments).map((line) => h('li', {}, line)),
+    ...synthesisLines(state.project!.universe, adjustments, answers).map(
+      (line) => h('li', {}, line),
+    ),
   );
 }
 
@@ -554,16 +603,16 @@ async function saveAdjustments() {
   state.project = await api<Project>(
     'PATCH',
     `/projects/${state.project!.id}`,
-    {
-      adjustments,
-    },
+    { adjustments, qualification: answers },
   );
   $('#save-state').textContent = 'Préférences enregistrées.';
 }
 
 $('#sliders').addEventListener('input', (event) => {
   const input = event.target as HTMLInputElement;
-  const setting = SETTINGS.find((candidate) => candidate.key === input.name);
+  const setting = settingsFor(state.project!.universe).find(
+    (candidate) => candidate.key === input.name,
+  );
   if (!setting) return;
   const index = Number(input.value);
   const level = setting.levels[index];
@@ -572,22 +621,48 @@ $('#sliders').addEventListener('input', (event) => {
   input.style.setProperty('--fill', `${index * 50}%`);
   $(`#out-${setting.key}`).textContent = level.label;
   renderSynthesis();
-  // Enregistrement par PATCH, regroupé pendant que le curseur bouge
+  scheduleSave();
+});
+
+// Enregistrement par PATCH, regroupé pendant que le curseur bouge
+function scheduleSave() {
   $('#save-state').textContent = 'Enregistrement…';
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => run(null, '', saveAdjustments), 400);
+}
+
+$('#questions').addEventListener('change', (event) => {
+  const input = event.target as HTMLInputElement;
+  if (input.type !== 'radio') return;
+  answers = { ...answers, [input.name]: input.value };
+  renderSynthesis();
+  scheduleSave();
 });
 
 $('#back-to-propositions').addEventListener('click', () => show(2));
 
 $<HTMLButtonElement>('#validate-brief').addEventListener('click', (event) =>
   run(clicked(event), 'Validation…', async () => {
-    if (saveTimer !== undefined) await saveAdjustments();
-    if (isDraft()) {
+    if (adjustable()) {
+      // ADR 0016 : pas de brief validé sans les 4 réponses
+      const missing = unanswered();
+      if (missing.length > 0) {
+        notify(
+          `Encore ${missing.length} question${missing.length > 1 ? 's' : ''} sur votre projet : « ${missing[0].title} »`,
+        );
+        $<HTMLInputElement>(`input[name="${missing[0].key}"]`).focus();
+        return;
+      }
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
       state.project = await api<Project>(
         'PATCH',
         `/projects/${state.project!.id}`,
-        { adjustments, status: 'brief_validated' },
+        {
+          adjustments,
+          qualification: answers,
+          ...(isDraft() && { status: 'brief_validated' }),
+        },
       );
     }
     show(4);
@@ -851,6 +926,27 @@ function renderNextStep() {
     ),
   );
 
+  // ADR 0016 : l'API décide de l'offre à partir des 4 réponses de l'écran 3
+  const offer = project.sampleOffer;
+  const offerCopy = !offer
+    ? {
+        note: 'Répondez aux 4 questions sur votre projet pour connaître votre offre',
+        button: 'Répondre aux questions',
+      }
+    : offer.decision === 'free'
+      ? {
+          note: 'Échantillon offert · Sans engagement',
+          button: 'Commander mon échantillon offert',
+        }
+      : offer.decision === 'paid'
+        ? {
+            note: 'Échantillon facturé · Déduit de votre première commande',
+            button: 'Commander mon échantillon',
+          }
+        : {
+            note: 'Un expert doit intervenir avant tout envoi',
+            button: 'Échantillon indisponible en ligne',
+          };
   const sampleCard = h(
     'article',
     { class: 'box choice' },
@@ -861,20 +957,31 @@ function renderNextStep() {
       { class: 'hint' },
       'Évaluez la proposition dans votre application et partagez votre retour depuis le suivi.',
     ),
-    h('p', { class: 'choice-note' }, 'Échantillon gratuit · Sans engagement'),
+    offer
+      ? h(
+          'ul',
+          { class: 'offer-reasons hint' },
+          ...offer.reasons.map((reason) => h('li', {}, reason)),
+        )
+      : null,
+    h('p', { class: 'choice-note' }, offerCopy.note),
     h(
       'button',
       {
         type: 'button',
         class: 'primary wide',
-        click: chooseNextStep('sample', 'Commande en cours…'),
+        disabled: offer?.decision === 'expert',
+        click: offer
+          ? chooseNextStep('sample', 'Commande en cours…')
+          : () => show(3),
       },
-      'Commander mon échantillon gratuit',
+      offerCopy.button,
     ),
   );
 
   const restricted =
     proposition?.product.badges?.includes('Diffusion restreinte') ?? false;
+  const expertFirst = offer?.decision === 'expert';
   const expertCard = h(
     'article',
     { class: 'box choice' },
@@ -883,11 +990,17 @@ function renderNextStep() {
     h(
       'p',
       { class: 'hint' },
-      restricted
-        ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
-        : 'Un spécialiste vous aide à préciser le profil et à comprendre les contraintes techniques.',
+      expertFirst
+        ? 'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.'
+        : restricted
+          ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
+          : 'Un spécialiste vous aide à préciser le profil et à comprendre les contraintes techniques.',
     ),
-    h('p', { class: 'choice-note' }, 'Votre brief sera joint à la demande'),
+    h(
+      'p',
+      { class: 'choice-note' },
+      'Votre brief et vos réponses seront joints à la demande',
+    ),
     h(
       'button',
       {
@@ -918,7 +1031,12 @@ function renderNextStep() {
       h('div', { class: 'choices' }, sampleCard),
     );
   } else {
-    lead.textContent = 'Votre échantillon gratuit est commandé.';
+    lead.textContent =
+      project.sampleTerms === 'paid'
+        ? 'Votre échantillon est commandé : son prix sera déduit de votre première commande.'
+        : project.sampleTerms === 'free'
+          ? 'Votre échantillon offert est commandé.'
+          : 'Votre échantillon est commandé.';
     footnote.hidden = true;
     $('#next-step').replaceChildren(recap, statusPanel(project));
   }
@@ -927,7 +1045,7 @@ function renderNextStep() {
 $('#back-to-tracking').addEventListener('click', () => show(4));
 
 // SIMULATION DE DÉMO : le prototype n'a pas de logistique. Après « Commander
-// mon échantillon gratuit », l'API fait passer le projet à « expédié » au bout
+// mon échantillon », l'API fait passer le projet à « expédié » au bout
 // de quelques secondes (simulateShipping dans api/src/projects.ts). Ici, on
 // relit le projet toutes les 2 s, 30 s au plus, pour que la frise avance sous
 // les yeux du client. Un vrai suivi viendrait du système de commande.

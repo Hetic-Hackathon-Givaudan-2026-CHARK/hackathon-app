@@ -10,6 +10,12 @@ import {
 import { config } from './config.js';
 import { db } from './db.js';
 import { buildPropositions, loadCatalogue } from './propositions.js';
+import {
+  isComplete,
+  offerFor,
+  parseQualification,
+  type Qualification,
+} from './qualification.js';
 import { clientOf } from './session.js';
 
 const ADJUSTMENTS = {
@@ -22,19 +28,23 @@ type Adjustments = Partial<Record<keyof typeof ADJUSTMENTS, string>>;
 
 type ProjectRow = {
   id: string;
+  client_id: string;
   name: string;
   universe: Universe;
   brief: string;
   propositions: StoredProposition[];
   selected_product_id: string | null;
   adjustments: Adjustments | null;
+  qualification: Qualification | null;
+  sample_terms: 'free' | 'paid' | null;
   status: string;
   estimated_delivery: string | null;
   updated_at: Date;
 };
 
-const COLUMNS = `id, name, universe, brief, propositions, selected_product_id,
-  adjustments, status, estimated_delivery::text AS estimated_delivery, updated_at`;
+const COLUMNS = `id, client_id, name, universe, brief, propositions,
+  selected_product_id, adjustments, qualification, sample_terms, status,
+  estimated_delivery::text AS estimated_delivery, updated_at`;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -71,11 +81,28 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
       selectedProductId: row.selected_product_id,
     }),
     ...(row.adjustments && { adjustments: row.adjustments }),
+    ...(row.qualification && { qualification: row.qualification }),
+    ...(await offerOf(row).then(
+      (sampleOffer) => sampleOffer && { sampleOffer },
+    )),
+    ...(row.sample_terms && { sampleTerms: row.sample_terms }),
     ...(row.estimated_delivery && {
       estimatedDelivery: row.estimated_delivery,
     }),
   };
 }
+
+// ADR 0016 : l'offre d'échantillon, dès que la référence et les 4 réponses
+// sont connues
+const offerOf = (row: ProjectRow) =>
+  row.selected_product_id && isComplete(row.qualification)
+    ? offerFor(
+        row.client_id,
+        row.selected_product_id,
+        row.qualification!,
+        row.id,
+      )
+    : Promise.resolve(undefined);
 
 const badRequest = (res: Response, error: string) =>
   res.status(400).json({ error });
@@ -224,6 +251,20 @@ projects.patch('/:id', async (req, res) => {
     );
   }
 
+  let qualification = project.qualification;
+  if (body.qualification !== undefined) {
+    const answers = parseQualification(body.qualification, project.universe);
+    if (!answers) return badRequest(res, 'Réponse inconnue');
+    if (!['draft', 'brief_validated'].includes(project.status)) {
+      return badRequest(
+        res,
+        "Les réponses sont figées une fois l'étape suivante choisie",
+      );
+    }
+    qualification = { ...qualification, ...answers };
+    set('qualification', JSON.stringify(qualification), '::jsonb');
+  }
+
   // Seule transition permise ici : draft → brief_validated
   if (body.status !== undefined) {
     if (
@@ -236,6 +277,12 @@ projects.patch('/:id', async (req, res) => {
       return badRequest(
         res,
         'Choisissez une référence avant de valider le brief',
+      );
+    }
+    if (!isComplete(qualification)) {
+      return badRequest(
+        res,
+        'Répondez aux 4 questions sur votre projet avant de valider le brief',
       );
     }
     if (project.status === 'draft') set('status', 'brief_validated');
@@ -272,8 +319,10 @@ projects.post('/:id/propositions', async (req, res) => {
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
   }
-  // Nouvelles propositions : le choix et les réglages précédents tombent. Le
-  // nom suit le brief tant que le client ne l'a pas personnalisé.
+  // Nouvelles propositions : le choix et les réglages précédents tombent. Les
+  // réponses aux questions restent, sauf si l'univers change (la question sur
+  // la contrainte en dépend). Le nom suit le brief tant que le client ne l'a
+  // pas personnalisé.
   const name =
     project.name === nameFromBrief(project.brief)
       ? nameFromBrief(parsed.brief)
@@ -281,7 +330,9 @@ projects.post('/:id/propositions', async (req, res) => {
   const { rows } = await db.query(
     `UPDATE projects
      SET name = $3, universe = $4, brief = $5, propositions = $6::jsonb,
-         selected_product_id = NULL, adjustments = NULL, updated_at = now()
+         selected_product_id = NULL, adjustments = NULL,
+         qualification = CASE WHEN universe = $4 THEN qualification END,
+         updated_at = now()
      WHERE id = $1 AND client_id = $2 AND status = 'draft' RETURNING ${COLUMNS}`,
     [
       project.id,
@@ -321,14 +372,29 @@ projects.post('/:id/next-step', async (req, res) => {
     return badRequest(res, "L'échantillon est déjà commandé");
   }
 
+  // ADR 0016 : l'échantillon n'est commandable en ligne que si le projet est
+  // qualifié et que la référence est autorisée sur le marché visé
+  let terms: 'free' | 'paid' | null = null;
+  if (choice === 'sample') {
+    const offer = await offerOf(project);
+    if (!offer) {
+      return badRequest(res, 'Répondez aux 4 questions sur votre projet');
+    }
+    if (offer.decision === 'expert') {
+      return badRequest(res, offer.reasons[0]);
+    }
+    terms = offer.decision;
+  }
+
   const { rows } = await db.query(
     `UPDATE projects
      SET status = $3,
+         sample_terms = COALESCE($5, sample_terms),
          estimated_delivery = CASE WHEN $3 = 'sample_preparing'
            THEN CURRENT_DATE + 7 ELSE estimated_delivery END,
          updated_at = now()
      WHERE id = $1 AND client_id = $2 AND status = $4 RETURNING ${COLUMNS}`,
-    [project.id, clientId, target, project.status],
+    [project.id, clientId, target, project.status, terms],
   );
   if (rows.length === 0) {
     return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');

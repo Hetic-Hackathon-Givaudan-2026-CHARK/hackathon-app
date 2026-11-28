@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.2.0
+  version: 0.3.0
   description: >
     Contrat d'API du prototype (thématique 2), aligné sur les wireframes Figma
     « Maquettes Givaudan G10 » (5 étapes : besoin, propositions, affinage,
@@ -80,11 +80,10 @@ paths:
     post:
       summary: Crée un projet à partir d'un brief et renvoie les propositions (écrans 1 → 2)
       description: >
-        L'API interroge le service Data (ADR 0008), puis le LLM (ADR 0009), qui
-        détecte l'univers, choisit au plus 3 références du catalogue et explique
-        son choix. Seules les références existantes sont renvoyées. Si le LLM
-        échoue, l'API renvoie 3 références figées du catalogue de l'univers
-        (ADR 0012).
+        L'univers vient du brief ou de `universe` (ADR 0010). La recherche du
+        service Data et les mots du brief classent le catalogue de l'univers,
+        puis le LLM local explique les 3 premières références (ADR 0013). Si le
+        LLM échoue, chaque carte garde un texte tiré de sa fiche (ADR 0012).
       requestBody:
         required: true
         content:
@@ -131,7 +130,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Project' }
         '400':
-          description: Référence absente des propositions, ou transition de statut interdite
+          description: Référence absente des propositions, réponse inconnue, transition interdite ou questions sans réponse
         '401':
           description: Pas de session
         '404':
@@ -179,7 +178,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Project' }
         '400':
-          description: Brief pas encore validé
+          description: >
+            Brief pas encore validé, ou échantillon impossible en ligne
+            (`sampleOffer.decision` vaut `expert`, ADR 0016)
         '401':
           description: Pas de session
         '404':
@@ -271,6 +272,38 @@ components:
         temperature: { type: string, enum: [fresh, balanced, warm] }
         sweetness: { type: string, enum: [discreet, moderate, pronounced] }
         naturalness: { type: string, enum: [none, moderate, high] }
+    Qualification:
+      type: object
+      description: >
+        Les 4 questions de l'écran 3 (ADR 0016). Toutes sont exigées pour
+        valider le brief. `constraint` dépend de l'univers : no_sugar,
+        stability, low_acidity pour les arômes ; allergens, longevity pour les
+        parfums ; none pour les deux.
+      properties:
+        market:
+          type: string
+          enum: [France, Belgique, Allemagne, Italie, Pays-Bas, other]
+        volume: { type: string, enum: [lt20, '20to100', gt100, unknown] }
+        launch: { type: string, enum: [lt6m, 6to12m, none] }
+        constraint:
+          type: string
+          enum: [no_sugar, stability, low_acidity, allergens, longevity, none]
+    SampleOffer:
+      type: object
+      description: >
+        Offre d'échantillon calculée par l'API pour la référence choisie et
+        les réponses aux questions (ADR 0016) : offert, facturé (déduit de la
+        première commande) ou expert d'abord. Présente dès que la référence et
+        les 4 réponses sont connues.
+      required: [decision, reasons]
+      properties:
+        decision: { type: string, enum: [free, paid, expert] }
+        reasons:
+          type: array
+          items: { type: string }
+          example:
+            - Lancement prévu dans moins de 6 mois
+            - Volume annuel de 20 à 100 kg
     ProjectStatus:
       type: string
       description: >
@@ -309,6 +342,12 @@ components:
               items: { $ref: '#/components/schemas/Proposition' }
             selectedProductId: { type: string, example: PR-007 }
             adjustments: { $ref: '#/components/schemas/Adjustments' }
+            qualification: { $ref: '#/components/schemas/Qualification' }
+            sampleOffer: { $ref: '#/components/schemas/SampleOffer' }
+            sampleTerms:
+              type: string
+              description: Conditions de l'échantillon commandé (ADR 0016)
+              enum: [free, paid]
             estimatedDelivery: { type: string, format: date }
     ProjectUpdate:
       type: object
@@ -318,7 +357,12 @@ components:
           type: string
           description: Doit faire partie des propositions du projet
         adjustments: { $ref: '#/components/schemas/Adjustments' }
+        qualification:
+          description: Réponses partielles acceptées, fusionnées avec les précédentes
+          $ref: '#/components/schemas/Qualification'
         status:
           type: string
-          description: 'Seule transition permise ici : draft → brief_validated'
+          description: >
+            Seule transition permise ici : draft → brief_validated, avec une
+            référence choisie et les 4 réponses de `qualification`
           enum: [brief_validated]

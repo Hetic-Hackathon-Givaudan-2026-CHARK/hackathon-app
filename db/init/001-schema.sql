@@ -42,6 +42,10 @@ CREATE TABLE projects (
   selected_product_id TEXT,
   -- { temperature, sweetness, naturalness } : les réglages de l'écran 3
   adjustments         JSONB,
+  -- { market, volume, launch, constraint } : les 4 questions de l'écran 3 (ADR 0016)
+  qualification       JSONB,
+  -- Conditions de l'échantillon commandé : offert ou facturé (ADR 0016)
+  sample_terms        TEXT CHECK (sample_terms IN ('free', 'paid')),
   status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN (
     'draft', 'brief_validated', 'sample_preparing',
     'shipped', 'testing', 'expert_requested'

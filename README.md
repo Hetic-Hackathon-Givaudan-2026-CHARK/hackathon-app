@@ -1,6 +1,6 @@
 # Hackathon App
 
-Prototype de commande accompagnée pour les petites entreprises clientes de Givaudan (thématique 2) : le client décrit son besoin avec ses mots, reçoit trois références expliquées simplement, affine le profil, suit son projet, puis commande un échantillon gratuit ou demande un expert.
+Prototype de commande accompagnée pour les petites entreprises clientes de Givaudan (thématique 2) : le client décrit son besoin avec ses mots, reçoit trois références expliquées simplement, répond à 4 questions sur son projet et affine le profil, suit son projet, puis commande un échantillon (offert, facturé ou préparé avec un expert selon ses réponses, [ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)) ou demande un expert.
 
 Stack : Node 24, Express 5 (TypeScript), Vite + TypeScript sans framework, PostgreSQL 17, un assistant IA local (Ollama et `llama3.2:1b` via l'API compatible `/chat/completions`, [ADR 0013](./docs/adr/0013-assistant-local-ollama.md)) et le service RAG de l'équipe Data appelé par l'API ([ADR 0008](./docs/adr/0008-integration-du-service-data.md)). Architecture du prototype : [ADR 0007](./docs/adr/0007-architecture-du-prototype.md). Contrat d'API : [`openapi.yaml`](./openapi.yaml).
 
@@ -87,9 +87,9 @@ Sous Windows, les changements de fichiers ne sont pas toujours détectés dans l
 1. Ouvrez [http://localhost:5173](http://localhost:5173) et choisissez **Continuer en tant que Léa** (NutriPeak Foods, `CL-002`).
 2. **Besoin** : décrivez le projet, par exemple « Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée ».
 3. **Propositions** : trois références avec leur pourcentage de correspondance, leurs badges, « En clair » et « Pourquoi cette référence ? ». Choisissez-en une.
-4. **Affinage** : trois réglages (frais ou chaud, douceur, naturalité), la synthèse se met à jour tout de suite.
+4. **Affinage** : les 4 questions sur le projet (premier marché, volume annuel, lancement, contrainte prioritaire), puis trois réglages indépendants (pas de dosage ni de total), la synthèse se met à jour tout de suite.
 5. **Suivi** : la frise du projet et « Mes projets enregistrés ».
-6. **Échantillon** : « Commander mon échantillon gratuit ». La frise passe à « expédié » après quelques secondes : c'est une simulation de démo, il n'y a pas de logistique derrière.
+6. **Échantillon** : l'offre dépend des réponses ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)). Avec « Vanille Amande » (diffusion restreinte), l'écran oriente vers un expert ; avec « Mangue Passion », France et un lancement dans moins de 6 mois, l'échantillon est offert ; avec moins de 20 kg et sans date, il est facturé puis déduit de la première commande. La frise passe à « expédié » après quelques secondes : c'est une simulation de démo, il n'y a pas de logistique derrière.
 
 Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
 
@@ -110,7 +110,8 @@ Le journal de l'API indique `Assistant : N/3 explications` ou `Explications tir�
 
 ### Ce qui est simulé
 
-- **L'expédition** : après « Commander mon échantillon gratuit », le projet passe à « Expédié » au bout de quelques secondes (`DEMO_SHIPPING_DELAY_MS`). Il n'y a pas de logistique derrière. L'écran le dit sous la frise.
+- **Le paiement** : un échantillon « facturé » n'est pas encaissé ; seule la condition (`sample_terms`) est enregistrée.
+- **L'expédition** : après « Commander mon échantillon », le projet passe à « Expédié » au bout de quelques secondes (`DEMO_SHIPPING_DELAY_MS`). Il n'y a pas de logistique derrière. L'écran le dit sous la frise.
 - **La demande d'expert** : le projet passe à « Expert demandé », mais personne n'est prévenu. L'écran le dit aussi.
 - **La connexion** : deux comptes de démo sans mot de passe (Léa, Marc). Le cloisonnement, lui, est réel : chaque requête SQL filtre par client ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)).
 - **Les données** : clients, produits et commandes fictifs, générés à partir des CSV de l'équipe Data.
