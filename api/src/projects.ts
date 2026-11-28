@@ -371,7 +371,13 @@ projects.post('/:id/next-step', async (req, res) => {
   const target = choice === 'sample' ? 'sample_preparing' : 'expert_requested';
   // Rejouer le même choix ne change rien ; commander l'échantillon après avoir
   // demandé un expert reste possible, pas l'inverse.
-  const sampleOrdered = ['sample_preparing', 'shipped', 'testing', 'validated'];
+  const sampleOrdered = [
+    'sample_preparing',
+    'shipped',
+    'testing',
+    'validated',
+    'ordered',
+  ];
   const alreadyDone =
     choice === 'sample'
       ? sampleOrdered.includes(project.status)
@@ -432,7 +438,7 @@ projects.post('/:id/feedback', async (req, res) => {
   if (!['shipped', 'testing'].includes(project.status)) {
     return badRequest(
       res,
-      project.status === 'validated'
+      project.status === 'validated' || project.status === 'ordered'
         ? 'Cette version est déjà validée'
         : "Vous pourrez donner votre avis quand l'échantillon sera arrivé",
     );

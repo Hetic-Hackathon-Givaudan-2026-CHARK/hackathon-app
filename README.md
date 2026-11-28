@@ -91,7 +91,9 @@ Sous Windows, les changements de fichiers ne sont pas toujours détectés dans l
 5. **Suivi** : la frise du projet et « Mes projets enregistrés ».
 6. **Échantillon** : l'offre dépend des réponses ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)). Avec « Vanille Amande » (diffusion restreinte, revue réglementaire en cours hors France et Belgique), l'écran oriente vers un expert ; avec « Masquant Protéine », France et un lancement dans moins de 6 mois, l'échantillon est offert ; avec moins de 20 kg et sans date, il est facturé puis déduit de la première commande. La frise passe à « expédié » après quelques secondes : c'est une simulation de démo, il n'y a pas de logistique derrière.
 
-7. **Retour après test** : dans **Suivi**, ouvrez « Shake protéiné Mangue Passion ». L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle est payante (350 €), car V1 à V3 sont incluses d'après la FAQ Data.
+7. **Retour après test** : dans **Suivi**, ouvrez « Shake mangue passion allégé en sucre ». L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle est payante (350 €), car V1 à V3 sont incluses d'après la FAQ Data.
+
+8. **Commande et réassort** ([ADR 0017](./docs/adr/0017-commandes-et-reassorts.md)) : une fois la version validée, l'écran 5 propose de commander. Le devis (prix de la fiche, remise de 5 % dès 500 kg et de 10 % dès 1 000 kg, quantité minimale, livraison estimée) est recalculé à chaque changement. Dans **Suivi**, « Mes commandes » reprend les commandes du jeu Data, et « Commander à nouveau » relance un réassort en un clic.
 
 Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
 
@@ -112,7 +114,7 @@ Le journal de l'API indique `Assistant : N/3 explications` ou `Explications tir�
 
 ### Ce qui est simulé
 
-- **Le paiement** : un échantillon « facturé » n'est pas encaissé ; seule la condition (`sample_terms`) est enregistrée.
+- **Le paiement** : un échantillon « facturé » n'est pas encaissé, seule la condition (`sample_terms`) est enregistrée ; une commande est enregistrée sans paiement ni ERP, et ses statuts n'avancent pas tout seuls.
 - **L'expédition** : après « Commander mon échantillon », le projet passe à « Expédié » au bout de quelques secondes (`DEMO_SHIPPING_DELAY_MS`). Il n'y a pas de logistique derrière. L'écran le dit sous la frise.
 - **La demande d'expert** : le projet passe à « Expert demandé », mais personne n'est prévenu. L'écran le dit aussi.
 - **La connexion** : deux comptes de démo sans mot de passe (Léa, Marc). Le cloisonnement, lui, est réel : chaque requête SQL filtre par client ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)).

@@ -62,7 +62,7 @@ CREATE TABLE projects (
   sample_terms        TEXT CHECK (sample_terms IN ('free', 'paid')),
   status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN (
     'draft', 'brief_validated', 'sample_preparing',
-    'shipped', 'testing', 'validated', 'expert_requested'
+    'shipped', 'testing', 'validated', 'ordered', 'expert_requested'
   )),
   estimated_delivery  DATE,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -89,6 +89,31 @@ CREATE TABLE sample_versions (
   PRIMARY KEY (project_id, version),
   CHECK ((score IS NULL) = (decision IS NULL))
 );
+
+-- Commandes et réassorts (ADR 0017). Montants calculés par l'API à partir de
+-- la fiche produit et de la FAQ Data ; jamais envoyés par le front.
+CREATE SEQUENCE order_number;
+
+CREATE TABLE orders (
+  id                 TEXT PRIMARY KEY,
+  client_id          TEXT NOT NULL REFERENCES clients (id),
+  product_id         TEXT NOT NULL REFERENCES products (id),
+  -- Projet de l'application dont la commande est issue (NULL : réassort ou
+  -- commande reprise du jeu Data)
+  project_id         UUID REFERENCES projects (id),
+  quantity_kg        NUMERIC NOT NULL CHECK (quantity_kg > 0),
+  unit_price_eur_kg  NUMERIC NOT NULL,
+  discount_pct       INTEGER NOT NULL CHECK (discount_pct IN (0, 5, 10)),
+  amount_eur         NUMERIC NOT NULL,
+  market             TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN (
+    'confirmed', 'preparing', 'producing', 'shipped', 'delivered', 'cancelled'
+  )),
+  ordered_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  estimated_delivery DATE
+);
+
+CREATE INDEX orders_client_idx ON orders (client_id, ordered_at DESC);
 
 CREATE TABLE sessions (
   -- SHA-256 du jeton du cookie `sid` : le jeton en clair n'est jamais stocké

@@ -183,10 +183,10 @@ const DEMO_PROJECTS: DemoProject[] = [
   {
     id: '0b6f3a52-8c1d-4e7a-9f20-000000000201',
     clientId: 'CL-002',
-    name: 'Shake protéiné Mangue Passion',
+    name: 'Shake mangue passion allégé en sucre',
     universe: 'flavor',
     brief:
-      'Une boisson protéinée prête à boire au goût mangue-passion, peu acide, sans arrière-goût de protéine.',
+      'Une version allégée en sucre de notre shake mangue-passion, peu acide, sans arrière-goût de protéine.',
     propositions: [
       [
         'PR-001',
@@ -433,6 +433,39 @@ const projects = DEMO_PROJECTS.map((project) => {
   ].join(', ')})`;
 });
 
+// --- Commandes des comptes de démo, reprises du jeu Data (ADR 0017) ---
+const ORDER_STATUSES: Record<string, string> = {
+  Confirmée: 'confirmed',
+  'En préparation': 'preparing',
+  'En production': 'producing',
+  Expédiée: 'shipped',
+  Livrée: 'delivered',
+  Annulée: 'cancelled',
+};
+
+const orders = readCsv('orders.csv')
+  .filter((row) => DEMO_ACCOUNTS[row.client_id])
+  .map((row) => {
+    const status = ORDER_STATUSES[row.status];
+    if (!status) throw new Error(`Statut de commande inconnu : ${row.status}`);
+    const client = readCsv('clients.csv').find(
+      (c) => c.client_id === row.client_id,
+    )!;
+    return `  (${[
+      text(row.order_id),
+      text(row.client_id),
+      text(row.product_id),
+      number(row.quantity_kg),
+      number(row.unit_price_eur_kg),
+      number(row.discount_pct),
+      number(row.amount_eur),
+      text(client.country),
+      text(status),
+      `${text(row.order_date)}::timestamptz`,
+      row.delivery_date ? `${text(row.delivery_date)}::date` : 'NULL',
+    ].join(', ')})`;
+  });
+
 // Une ligne par version : les versions notées, puis la version en cours
 const SAMPLE_STATUSES = ['sample_preparing', 'shipped', 'testing'];
 const versions = DEMO_PROJECTS.flatMap((project) => {
@@ -479,6 +512,13 @@ INSERT INTO projects
 VALUES
 ${projects.join(',\n')};
 
+-- Commandes de Léa et de Marc, reprises du jeu Data
+INSERT INTO orders
+  (id, client_id, product_id, quantity_kg, unit_price_eur_kg, discount_pct,
+   amount_eur, market, status, ordered_at, estimated_delivery)
+VALUES
+${orders.join(',\n')};
+
 -- Versions d'échantillon des projets de démo
 INSERT INTO sample_versions
   (project_id, version, ordered_at, fee, score, comment, decision, answered_at)
@@ -489,5 +529,5 @@ ${versions.join(',\n')};
 const target = resolve(root, 'db/init/002-seed.sql');
 writeFileSync(target, sql);
 console.log(
-  `${target} : ${clients.length} clients, ${products.length} produits, ${projects.length} projets, ${versions.length} versions d'échantillon`,
+  `${target} : ${clients.length} clients, ${products.length} produits, ${projects.length} projets, ${versions.length} versions d'échantillon, ${orders.length} commandes`,
 );
