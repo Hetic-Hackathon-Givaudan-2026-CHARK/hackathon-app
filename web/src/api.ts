@@ -23,6 +23,14 @@ export type Product = {
   profile?: string;
   application?: string;
   badges?: string[];
+  status?: 'approved' | 'restricted' | 'development';
+  statusNote?: string;
+  naturalness?: string;
+  certifications?: string[];
+  priceEurKg?: number;
+  moqKg?: number;
+  leadTimeDays?: number;
+  markets?: string[];
 };
 
 export type Proposition = {

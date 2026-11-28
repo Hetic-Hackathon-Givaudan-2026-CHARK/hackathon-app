@@ -13,6 +13,7 @@ export const MARKETS = [
   'Allemagne',
   'Italie',
   'Pays-Bas',
+  'Espagne',
   'other',
 ] as const;
 
@@ -91,7 +92,7 @@ const onMarket = (market: string) =>
 // le potentiel du projet, puis le quota d'échantillons offerts.
 export function sampleOffer(input: {
   qualification: Qualification;
-  product: { markets: string[]; status: string };
+  product: { markets: string[]; status: string; statusNote?: string | null };
   accountLevel: string | null;
   freeSamplesLast90Days: number;
 }): SampleOffer {
@@ -109,7 +110,7 @@ export function sampleOffer(input: {
     return {
       decision: 'expert',
       reasons: [
-        'Cette référence est en diffusion restreinte : un expert confirme son éligibilité avant tout envoi.',
+        `Cette référence est en diffusion restreinte${product.statusNote ? ` (${product.statusNote})` : ''} : un expert confirme son éligibilité avant tout envoi.`,
       ],
     };
   }
@@ -121,6 +122,11 @@ export function sampleOffer(input: {
   const score = volumePoints + launchPoints + (account ? 1 : 0);
   const reasons = [
     `Référence autorisée ${onMarket(market)}`,
+    ...(product.status === 'development'
+      ? [
+          'Référence en développement : échantillon possible, commande pas encore ouverte',
+        ]
+      : []),
     launchReason,
     volumeReason,
     ...(account ? ['Compte client suivi par Givaudan'] : []),
@@ -156,7 +162,7 @@ export async function offerFor(
   excludeProjectId: string,
 ): Promise<SampleOffer | undefined> {
   const { rows } = await db.query(
-    `SELECT p.markets, p.status, c.account_level,
+    `SELECT p.markets, p.status, p.status_note, c.account_level,
        (SELECT count(*)::int FROM projects
         WHERE client_id = c.id AND sample_terms = 'free' AND id <> $3
           AND updated_at > now() - interval '90 days') AS free_samples
@@ -166,7 +172,11 @@ export async function offerFor(
   if (!rows[0]) return undefined;
   return sampleOffer({
     qualification,
-    product: { markets: rows[0].markets, status: rows[0].status },
+    product: {
+      markets: rows[0].markets,
+      status: rows[0].status,
+      statusNote: rows[0].status_note,
+    },
     accountLevel: rows[0].account_level,
     freeSamplesLast90Days: rows[0].free_samples,
   });

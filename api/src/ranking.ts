@@ -4,23 +4,33 @@
 // - ensuite les mots du brief retrouvés dans la fiche (nom, famille, profil,
 //   application), qui suffisent quand le service Data est coupé.
 import type { Product } from './catalogue.js';
+import type { DataSource } from './data.js';
 
 // Quelques mots du métier qui n'apparaissent pas tels quels dans les fiches
 const SYNONYMS: Record<string, string[]> = {
-  agrum: ['citron', 'bergamote', 'mandarine'],
-  fraic: ['frais', 'citron', 'fraicheur'],
-  rafra: ['frais', 'fraicheur'],
-  bois: ['santal', 'cedre', 'boise'],
-  flora: ['rose', 'pivoine'],
-  fleur: ['rose', 'pivoine', 'floral'],
+  agrum: ['citron', 'bergamote', 'mandarine', 'yuzu', 'agrume', 'hesperide'],
+  fraic: ['frais', 'citron', 'fraicheur', 'menthe'],
+  rafra: ['frais', 'fraicheur', 'menthe'],
+  bois: ['santal', 'cedre', 'boise', 'vetiver'],
+  flora: ['rose', 'pivoine', 'oranger'],
+  fleur: ['rose', 'pivoine', 'floral', 'oranger'],
   musqu: ['musc'],
   douce: ['doux'],
-  gourm: ['vanille', 'amande', 'biscuit'],
-  fruit: ['fruite', 'mangue', 'fraise', 'framboise'],
-  tropi: ['mangue', 'passion'],
+  gourm: ['vanille', 'amande', 'biscuit', 'caramel', 'chocolat'],
+  fruit: ['fruite', 'mangue', 'fraise', 'framboise', 'peche', 'cerise'],
+  tropi: ['mangue', 'passion', 'coco', 'ananas'],
+  exoti: ['mangue', 'passion', 'coco', 'ananas'],
   energ: ['energetique'],
-  rouge: ['fraise', 'framboise', 'cassis'],
+  rouge: ['fraise', 'framboise', 'cassis', 'cerise'],
   sport: ['proteine', 'energetique'],
+  linge: ['lessive', 'adoucissant', 'propre'],
+  propr: ['linge', 'lessive', 'propre'],
+  marin: ['aquatique', 'marine', 'algue'],
+  zero: ['sucre'],
+  amert: ['masquant', 'proteine'],
+  peau: ['sensibles', 'hypoallergenique'],
+  sensi: ['sensibles', 'hypoallergenique'],
+  plage: ['solaire', 'monoi', 'coco'],
 };
 
 const STOPWORDS = new Set([
@@ -58,29 +68,40 @@ export const stems = (text: string): string[] =>
     .map((word) => word.slice(0, 5));
 
 // Un mot du brief retrouvé dans le goût ou l'odeur (nom, famille, profil)
-// compte double par rapport à l'application : « vanille » départage mieux que
-// « boisson », présent dans presque toutes les fiches arômes.
-function wordScore(brief: string, product: Product): number {
+// vaut 3 points, dans les applications 1 point, dans la fiche technique
+// (naturalité, certifications) 1 point : « vanille » départage mieux que
+// « boisson », présent dans presque toutes les fiches arômes, et « naturel »
+// ou « vegan » départagent deux profils proches.
+export function wordScore(brief: string, product: Product): number {
   const sensory = new Set(
     stems([product.name, product.family, product.profile].join(' ')),
   );
   const usage = new Set(stems(product.application));
+  const sheet = new Set(
+    stems(
+      [product.naturalness ?? '', ...(product.certifications ?? [])].join(' '),
+    ),
+  );
   let score = 0;
   for (const stem of new Set(stems(brief))) {
     const related = [stem, ...(SYNONYMS[stem] ?? []).flatMap(stems)];
-    if (related.some((candidate) => sensory.has(candidate))) score += 2;
-    else if (related.some((candidate) => usage.has(candidate))) score += 1;
+    const found = (words: Set<string>) =>
+      related.some((candidate) => words.has(candidate));
+    if (found(sensory)) score += 3;
+    else if (found(usage)) score += 1;
+    if (found(sheet)) score += 1;
   }
   return score;
 }
 
-// Ordre d'apparition des fiches produit dans les passages du service Data,
-// eux-mêmes triés du plus pertinent au moins pertinent
-function dataOrder(passages: string[]): string[] {
+// Ordre des fiches produit dans les sources du service Data, elles-mêmes
+// triées de la plus pertinente à la moins pertinente
+function dataOrder(sources: DataSource[]): string[] {
   const order: string[] = [];
-  for (const passage of passages) {
-    const match = passage.match(/PRODUIT \| ID interne : (PR-\d+)/);
-    if (match && !order.includes(match[1])) order.push(match[1]);
+  for (const { type, productId } of sources) {
+    if (type === 'product' && productId && !order.includes(productId)) {
+      order.push(productId);
+    }
   }
   return order;
 }
@@ -90,14 +111,14 @@ export type Ranked = { product: Product; matchScore: number };
 export function rankCatalogue(
   brief: string,
   catalogue: Product[],
-  passages: string[],
+  sources: DataSource[],
 ): Ranked[] {
-  const order = dataOrder(passages);
-  const RANK_BONUS = [90, 82, 76, 70];
+  const order = dataOrder(sources);
+  const RANK_BONUS = [84, 78, 72, 68];
   return catalogue
     .map((product) => {
       const rank = order.indexOf(product.id);
-      const base = rank === -1 ? 62 : (RANK_BONUS[rank] ?? 66);
+      const base = rank === -1 ? 55 : (RANK_BONUS[rank] ?? 62);
       return {
         product,
         matchScore: Math.min(98, base + 3 * wordScore(brief, product)),

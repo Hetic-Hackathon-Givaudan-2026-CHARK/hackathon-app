@@ -8,6 +8,8 @@ import { resolve } from 'node:path';
 import {
   defaultProposition,
   type Product,
+  type ProductStatus,
+  STATUS_LABELS,
   type Universe,
 } from '../src/catalogue.js';
 
@@ -48,7 +50,11 @@ function readCsv(name: string): Record<string, string>[] {
 }
 
 const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
-const array = (values: string[]) => `ARRAY[${values.map(text).join(', ')}]`;
+// Une liste vide doit être typée : ARRAY[] seul est refusé par PostgreSQL
+const array = (values: string[]) =>
+  values.length === 0
+    ? `'{}'::text[]`
+    : `ARRAY[${values.map(text).join(', ')}]`;
 const json = (value: unknown) => `${text(JSON.stringify(value))}::jsonb`;
 
 // --- Clients : les comptes de démo sont ajoutés ici (ADR 0011) ---
@@ -72,23 +78,42 @@ const clients = readCsv('clients.csv').map((row) => {
   ].join(', ')})`;
 });
 
-// --- Produits : `domain` devient `universe`, les badges viennent du statut
-// et des marchés (les CSV n'ont pas de certifications) ---
-const STATUS_BADGES: Record<string, string> = {
-  approved: 'Approuvé',
-  restricted: 'Diffusion restreinte',
+// --- Produits : `domain` (Arôme, Fragrance) devient `universe`, le statut
+// du catalogue (« restreint (revue réglementaire en cours…) ») devient un code
+// et une précision, les badges viennent du statut et des certifications ---
+const UNIVERSES: Record<string, Universe> = {
+  arôme: 'flavor',
+  fragrance: 'fragrance',
 };
 
+const STATUSES: [RegExp, ProductStatus][] = [
+  [/^disponible/i, 'approved'],
+  [/^restreint/i, 'restricted'],
+  [/^en développement/i, 'development'],
+];
+
+const list = (value: string) =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '' && item.toLowerCase() !== 'aucune');
+
+const number = (value: string) =>
+  value.trim() === '' ? 'NULL' : String(Number(value.replace(',', '.')));
+
 const catalogue = readCsv('products.csv').map((row) => {
-  const universe = row.domain.toLowerCase() as Universe;
-  if (universe !== 'fragrance' && universe !== 'flavor') {
+  const universe = UNIVERSES[row.domain.trim().toLowerCase()];
+  if (!universe) {
     throw new Error(`Univers inconnu pour ${row.product_id} : ${row.domain}`);
   }
-  const markets = row.markets.split(',').map((market) => market.trim());
-  const badges = [
-    STATUS_BADGES[row.status] ?? row.status,
-    `${markets.length} marchés`,
-  ];
+  const match = STATUSES.find(([pattern]) => pattern.test(row.status));
+  if (!match) {
+    throw new Error(`Statut inconnu pour ${row.product_id} : ${row.status}`);
+  }
+  const status = match[1];
+  // « restreint (vente limitée à la France…) » : la parenthèse précise le statut
+  const statusNote = row.status.match(/\((.*)\)\s*$/)?.[1] ?? null;
+  const certifications = list(row.certifications);
   const product: Product = {
     id: row.product_id,
     reference: row.reference,
@@ -96,14 +121,15 @@ const catalogue = readCsv('products.csv').map((row) => {
     universe,
     family: row.family,
     profile: row.profile,
-    application: row.application,
-    badges,
+    application: row.applications,
+    badges: [STATUS_LABELS[status], ...certifications],
+    status,
   };
-  return { product, markets, status: row.status };
+  return { product, row, certifications, statusNote };
 });
 
 const products = catalogue.map(
-  ({ product, markets, status }) =>
+  ({ product, row, certifications, statusNote }) =>
     `  (${[
       text(product.id),
       text(product.reference),
@@ -112,13 +138,25 @@ const products = catalogue.map(
       text(product.family),
       text(product.profile),
       text(product.application),
-      array(markets),
-      text(status),
+      text(row.intensity),
+      text(row.naturalness),
+      array(certifications),
+      text(row.allergens),
+      text(row.stability),
+      text(row.dosage),
+      number(row.price_eur_kg),
+      number(row.moq_kg),
+      number(row.lead_time_days),
+      array(list(row.markets)),
+      text(product.status!),
+      statusNote ? text(statusNote) : 'NULL',
       array(product.badges),
     ].join(', ')})`,
 );
 
-// --- Projets de démo : des noms différents par compte, dont des brouillons ---
+// --- Projets de démo : des noms différents par compte, dont des brouillons.
+// Ils reprennent les projets du jeu de données Data quand il y en a un
+// (PJ-001 pour NutriPeak, PJ-004 pour Maison Éclat) ---
 type DemoProject = {
   id: string;
   clientId: string;
@@ -129,6 +167,9 @@ type DemoProject = {
   propositions: [string, number, string][];
   selected?: string;
   adjustments?: Record<string, string>;
+  // Les 4 réponses de l'écran 3 (ADR 0016), dès que le brief est validé
+  qualification?: Record<string, string>;
+  sampleTerms?: 'free' | 'paid';
   status: string;
   deliveryInDays?: number;
   updatedDaysAgo: number;
@@ -139,33 +180,40 @@ const DEMO_PROJECTS: DemoProject[] = [
   {
     id: '0b6f3a52-8c1d-4e7a-9f20-000000000201',
     clientId: 'CL-002',
-    name: 'Shake mangue passion, gamme été',
+    name: 'Shake protéiné Mangue Passion',
     universe: 'flavor',
     brief:
-      "Un arôme mangue passion peu acide, stable dans une base protéinée, pour notre shake d'été.",
+      'Une boisson protéinée prête à boire au goût mangue-passion, peu acide, sans arrière-goût de protéine.',
     propositions: [
       [
-        'PR-005',
+        'PR-001',
         97,
-        'Déjà validée dans vos boissons protéinées : fruitée, peu acide et stable.',
+        'Mangue mûre et fruit de la passion, conçue pour les boissons protéinées et stable de pH 3 à 7.',
       ],
       [
-        'PR-008',
-        78,
-        'Une alternative fruitée plus vive si vous voulez élargir la gamme.',
+        'PR-014',
+        84,
+        "À associer à la mangue : ce masquant couvre l'arrière-goût de protéine que vous voulez éviter.",
       ],
       [
         'PR-006',
         66,
-        'Une option fraîche pour une version désaltérante du shake.',
+        'Une piste gourmande chocolat-noisette pour décliner le shake.',
       ],
     ],
-    selected: 'PR-005',
+    selected: 'PR-001',
     adjustments: {
       temperature: 'fresh',
       sweetness: 'moderate',
       naturalness: 'high',
     },
+    qualification: {
+      market: 'France',
+      volume: 'gt100',
+      launch: 'lt6m',
+      constraint: 'low_acidity',
+    },
+    sampleTerms: 'free',
     status: 'testing',
     deliveryInDays: -6,
     updatedDaysAgo: 2,
@@ -173,29 +221,40 @@ const DEMO_PROJECTS: DemoProject[] = [
   {
     id: '0b6f3a52-8c1d-4e7a-9f20-000000000202',
     clientId: 'CL-002',
-    name: 'Boisson énergie fruits rouges',
+    name: 'Boisson énergie fruits rouges zéro sucre',
     universe: 'flavor',
     brief:
-      'Une boisson énergétique aux fruits rouges, goût franc, sans arrière-goût sucré.',
+      'Une boisson énergétique aux fruits rouges, goût franc, sans sucre ajouté.',
     propositions: [
       [
-        'PR-008',
+        'PR-005',
         94,
-        'Pensée pour les boissons énergétiques : fraise, framboise et cassis bien marqués.',
+        'Pensée pour les boissons énergétiques et sans sucre : fraise, framboise et cassis bien marqués.',
       ],
       [
-        'PR-005',
+        'PR-013',
         72,
-        'Un fruité plus rond et tropical, si le cassis paraît trop vif.',
+        'Une cerise plus ronde, si le cassis vous paraît trop vif.',
       ],
-      ['PR-006', 64, 'Pour une variante plus fraîche et moins sucrée.'],
+      [
+        'PR-012',
+        64,
+        'Pour une variante agrume, déjà formulée pour les boissons sans sucre.',
+      ],
     ],
-    selected: 'PR-008',
+    selected: 'PR-005',
     adjustments: {
       temperature: 'balanced',
       sweetness: 'discreet',
       naturalness: 'moderate',
     },
+    qualification: {
+      market: 'France',
+      volume: '20to100',
+      launch: '6to12m',
+      constraint: 'no_sugar',
+    },
+    sampleTerms: 'free',
     status: 'sample_preparing',
     deliveryInDays: 9,
     updatedDaysAgo: 5,
@@ -209,12 +268,16 @@ const DEMO_PROJECTS: DemoProject[] = [
       'Une eau vitaminée au citron avec une pointe de gingembre, très rafraîchissante.',
     propositions: [
       [
-        'PR-006',
+        'PR-002',
         95,
-        'Citron et gingembre avec une fraîcheur qui dure : exactement le profil décrit.',
+        'Zeste de citron et gingembre frais, pensé pour les eaux aromatisées : exactement le profil décrit.',
       ],
-      ['PR-008', 61, 'Une piste fruitée si vous déclinez la gamme.'],
-      ['PR-005', 58, 'Une piste tropicale, plus ronde et moins vive.'],
+      [
+        'PR-012',
+        71,
+        'Un citron-yuzu sans sucre, si vous voulez une fraîcheur plus acidulée.',
+      ],
+      ['PR-010', 58, 'Une piste menthe très fraîche, moins fruitée.'],
     ],
     status: 'draft',
     updatedDaysAgo: 9,
@@ -223,29 +286,40 @@ const DEMO_PROJECTS: DemoProject[] = [
   {
     id: '0b6f3a52-8c1d-4e7a-9f20-000000000101',
     clientId: 'CL-001',
-    name: 'Savon velours floral, réassort printemps',
+    name: 'Savon artisanal floral premium',
     universe: 'fragrance',
     brief:
       'Une senteur florale premium, propre et légèrement musquée, pour notre gamme de savons artisanaux.',
     propositions: [
       [
-        'PR-001',
+        'PR-017',
         97,
         'Le profil de vos savons actuels : rose, pivoine et un musc doux.',
       ],
       [
-        'PR-004',
+        'PR-020',
         74,
         'Une version plus chaude et gourmande pour une édition limitée.',
       ],
-      ['PR-003', 63, 'Une piste plus fraîche pour un savon du matin.'],
+      [
+        'PR-023',
+        63,
+        'Une lavande très naturelle, pour une ligne plus engagée.',
+      ],
     ],
-    selected: 'PR-001',
+    selected: 'PR-017',
     adjustments: {
       temperature: 'balanced',
       sweetness: 'moderate',
       naturalness: 'high',
     },
+    qualification: {
+      market: 'France',
+      volume: '20to100',
+      launch: 'lt6m',
+      constraint: 'allergens',
+    },
+    sampleTerms: 'free',
     status: 'shipped',
     deliveryInDays: 3,
     updatedDaysAgo: 1,
@@ -259,22 +333,28 @@ const DEMO_PROJECTS: DemoProject[] = [
       'Un parfum agrumes lumineux et festif pour un coffret de savons de fin d’année.',
     propositions: [
       [
-        'PR-003',
+        'PR-019',
         93,
         'Bergamote, citron et mandarine : un départ très lumineux, adapté au savon.',
       ],
       [
-        'PR-004',
+        'PR-020',
         71,
         "Une note d'amande et de vanille pour un coffret cocooning.",
       ],
-      ['PR-001', 65, 'Un floral doux, dans la continuité de votre gamme.'],
+      ['PR-017', 65, 'Un floral doux, dans la continuité de votre gamme.'],
     ],
-    selected: 'PR-003',
+    selected: 'PR-019',
     adjustments: {
       temperature: 'fresh',
       sweetness: 'discreet',
       naturalness: 'moderate',
+    },
+    qualification: {
+      market: 'France',
+      volume: 'lt20',
+      launch: 'lt6m',
+      constraint: 'none',
     },
     status: 'brief_validated',
     updatedDaysAgo: 4,
@@ -288,12 +368,12 @@ const DEMO_PROJECTS: DemoProject[] = [
       'Un gel douche au parfum boisé élégant, pas trop sec, pour une clientèle mixte.',
     propositions: [
       [
-        'PR-002',
+        'PR-018',
         92,
         'Santal, cèdre et ambre doux : un boisé élégant conçu pour le gel douche.',
       ],
-      ['PR-003', 68, 'Pour alléger le boisé avec un départ agrumes.'],
-      ['PR-004', 60, 'Une piste plus ronde et réconfortante.'],
+      ['PR-019', 68, 'Pour alléger le boisé avec un départ agrumes.'],
+      ['PR-030', 60, 'Une piste fruitée et plus fraîche.'],
     ],
     status: 'draft',
     updatedDaysAgo: 12,
@@ -326,6 +406,8 @@ const projects = DEMO_PROJECTS.map((project) => {
     json(propositions),
     project.selected ? text(project.selected) : 'NULL',
     project.adjustments ? json(project.adjustments) : 'NULL',
+    project.qualification ? json(project.qualification) : 'NULL',
+    project.sampleTerms ? text(project.sampleTerms) : 'NULL',
     text(project.status),
     project.deliveryInDays === undefined
       ? 'NULL'
@@ -344,13 +426,17 @@ VALUES
 ${clients.join(',\n')};
 
 INSERT INTO products
-  (id, reference, name, universe, family, profile, application, markets, status, badges)
+  (id, reference, name, universe, family, profile, application, intensity,
+   naturalness, certifications, allergens, stability, dosage, price_eur_kg,
+   moq_kg, lead_time_days, markets, status, status_note, badges)
 VALUES
 ${products.join(',\n')};
 
 -- Projets de démo de Léa (CL-002) et de Marc (CL-001)
 INSERT INTO projects
-  (id, client_id, name, universe, brief, propositions, selected_product_id, adjustments, status, estimated_delivery, created_at, updated_at)
+  (id, client_id, name, universe, brief, propositions, selected_product_id,
+   adjustments, qualification, sample_terms, status, estimated_delivery,
+   created_at, updated_at)
 VALUES
 ${projects.join(',\n')};
 `;

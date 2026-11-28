@@ -217,6 +217,7 @@ const MARKET_QUESTION: Question = {
     { value: 'Allemagne', label: 'Allemagne' },
     { value: 'Italie', label: 'Italie' },
     { value: 'Pays-Bas', label: 'Pays-Bas' },
+    { value: 'Espagne', label: 'Espagne' },
     { value: 'other', label: 'Autre pays' },
   ],
 };

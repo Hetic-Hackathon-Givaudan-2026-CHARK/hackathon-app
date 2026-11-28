@@ -1,6 +1,8 @@
-// Service RAG de l'équipe Data (ADR 0008) : on n'utilise que la recherche.
-// Tout échec (URL absente, délai dépassé, réponse illisible) renvoie [] :
-// l'assistant répond alors à partir du catalogue PostgreSQL seul.
+// Service RAG de l'équipe Data (ADR 0008) : on n'utilise que la recherche,
+// avec les métadonnées de chaque document (contrat Data 2.2). Tout échec (URL
+// absente, délai dépassé, réponse illisible) renvoie [] : l'assistant répond
+// alors à partir du catalogue PostgreSQL seul.
+import type { Universe } from './catalogue.js';
 import { config } from './config.js';
 
 // Sans cet en-tête, ngrok renvoie sa page d'avertissement au lieu du JSON
@@ -9,67 +11,84 @@ const HEADERS = {
   'ngrok-skip-browser-warning': 'true',
 };
 
-const CATALOGUE =
-  /PRODUIT \||MATIÈRE PREMIÈRE \||\b(product_PR|raw_material_RM)-/;
-const HISTORY = /COMMANDE \||ÉCHANTILLON \||\b(order_ORD|sample_SMP)-/;
-const CLIENT_RECORD = /CLIENT \||\bclient_CL-/;
-const HEADING_ONLY = /^(chapter|chapitre)\s+\d+\s*[:.][^\n]*$/i;
+// Une source renvoyée par POST /search, réduite à ce dont l'API a besoin
+export type DataSource = {
+  type: string;
+  text: string;
+  productId?: string;
+  clientId?: string;
+  reference?: string;
+};
+
+// Les arômes s'appellent `dairy_aroma` côté Data
+const DATA_DOMAINS: Record<Universe, string> = {
+  flavor: 'dairy_aroma',
+  fragrance: 'fragrance',
+};
+
+const CATALOGUE_TYPES = new Set(['product', 'raw_material']);
+const HISTORY_TYPES = new Set(['order', 'sample', 'project']);
+
+const field = (metadata: Record<string, unknown>, key: string) =>
+  typeof metadata[key] === 'string' ? (metadata[key] as string) : undefined;
 
 // Cloisonnement (ADR 0008 et 0011). Le service Data renvoie les données de
-// tous les clients et regroupe plusieurs fiches dans un même passage : on
-// découpe donc chaque passage en paragraphes et on ne garde que
+// tous les clients, mais chaque document porte maintenant ses métadonnées
+// (`document_type`, `client_id`, `product_id`). On garde :
 // - les fiches produit et matière première ;
-// - les commandes et échantillons dont le seul client cité est celui de la
+// - les commandes, échantillons et projets dont `client_id` est celui de la
 //   session.
-// Tout le reste (fiches client, autre client, type inconnu) est écarté. Le
-// filtrage lit le texte tant que le service ne renvoie pas de métadonnées.
-export function filterForClient(text: string, clientId: string): string[] {
-  const blocks: string[] = [];
-  let heading = '';
-  for (const paragraph of text.split(/\n\s*\n/).map((p) => p.trim())) {
-    if (!paragraph) continue;
-    if (HEADING_ONLY.test(paragraph)) {
-      heading = paragraph;
-      continue;
-    }
-    blocks.push(heading ? `${heading}\n${paragraph}` : paragraph);
-    heading = '';
-  }
-
-  return blocks.filter((block) => {
-    const clients = new Set(block.match(/CL-\d+/g) ?? []);
-    const onlyThisClient = clients.size === 1 && clients.has(clientId);
-    if (clients.size > 0 && !onlyThisClient) return false;
-    if (CLIENT_RECORD.test(block)) return false;
-    if (HISTORY.test(block)) return onlyThisClient;
-    return CATALOGUE.test(block);
-  });
+// Tout le reste (fiches client, FAQ, autre client, type inconnu, document
+// sans métadonnées) est écarté.
+export function keepForClient(
+  source: unknown,
+  clientId: string,
+): DataSource | undefined {
+  if (typeof source !== 'object' || source === null) return undefined;
+  const {
+    document_type: type,
+    text,
+    metadata,
+  } = source as Record<string, unknown>;
+  if (typeof type !== 'string' || typeof text !== 'string') return undefined;
+  const meta = (
+    typeof metadata === 'object' && metadata !== null ? metadata : {}
+  ) as Record<string, unknown>;
+  const kept: DataSource = {
+    type,
+    text,
+    productId: field(meta, 'product_id'),
+    clientId: field(meta, 'client_id'),
+    reference: field(meta, 'reference'),
+  };
+  if (CATALOGUE_TYPES.has(type)) return kept;
+  if (HISTORY_TYPES.has(type) && kept.clientId === clientId) return kept;
+  return undefined;
 }
 
-// Passages utiles au brief, déjà filtrés pour le client de la session
+// Sources utiles au brief, dans l'univers du projet, déjà filtrées pour le
+// client de la session
 export async function searchData(
   question: string,
   clientId: string,
-): Promise<string[]> {
+  universe: Universe,
+): Promise<DataSource[]> {
   if (!config.dataApiUrl) return [];
   try {
     const response = await fetch(`${config.dataApiUrl}/search`, {
       method: 'POST',
       headers: HEADERS,
-      body: JSON.stringify({ question, top_k: 8 }),
+      body: JSON.stringify({
+        question,
+        domain: DATA_DOMAINS[universe],
+        top_k: 10,
+      }),
       signal: AbortSignal.timeout(config.dataApiTimeoutMs),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sources: unknown = await response.json();
     if (!Array.isArray(sources)) throw new Error('réponse inattendue');
-
-    const passages = sources.flatMap((source) =>
-      typeof source?.text === 'string'
-        ? filterForClient(source.text, clientId)
-        : [],
-    );
-    // Deux passages qui se recouvrent peuvent contenir la même fiche
-    return [...new Set(passages)].slice(0, 10);
+    return sources.flatMap((source) => keepForClient(source, clientId) ?? []);
   } catch (error) {
     console.warn(`Service Data indisponible : ${(error as Error).message}`);
     return [];

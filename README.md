@@ -86,10 +86,10 @@ Sous Windows, les changements de fichiers ne sont pas toujours détectés dans l
 
 1. Ouvrez [http://localhost:5173](http://localhost:5173) et choisissez **Continuer en tant que Léa** (NutriPeak Foods, `CL-002`).
 2. **Besoin** : décrivez le projet, par exemple « Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée ».
-3. **Propositions** : trois références avec leur pourcentage de correspondance, leurs badges, « En clair » et « Pourquoi cette référence ? ». Choisissez-en une.
+3. **Propositions** : trois références avec leur pourcentage de correspondance, leurs badges (statut, certifications), leur fiche (applications, naturalité, prix indicatif, commande minimale, délai, marchés), « En clair » et « Pourquoi cette référence ? ». Choisissez-en une.
 4. **Affinage** : les 4 questions sur le projet (premier marché, volume annuel, lancement, contrainte prioritaire), puis trois réglages indépendants (pas de dosage ni de total), la synthèse se met à jour tout de suite.
 5. **Suivi** : la frise du projet et « Mes projets enregistrés ».
-6. **Échantillon** : l'offre dépend des réponses ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)). Avec « Vanille Amande » (diffusion restreinte), l'écran oriente vers un expert ; avec « Mangue Passion », France et un lancement dans moins de 6 mois, l'échantillon est offert ; avec moins de 20 kg et sans date, il est facturé puis déduit de la première commande. La frise passe à « expédié » après quelques secondes : c'est une simulation de démo, il n'y a pas de logistique derrière.
+6. **Échantillon** : l'offre dépend des réponses ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)). Avec « Vanille Amande » (diffusion restreinte, revue réglementaire en cours hors France et Belgique), l'écran oriente vers un expert ; avec « Masquant Protéine », France et un lancement dans moins de 6 mois, l'échantillon est offert ; avec moins de 20 kg et sans date, il est facturé puis déduit de la première commande. La frise passe à « expédié » après quelques secondes : c'est une simulation de démo, il n'y a pas de logistique derrière.
 
 Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
 
@@ -114,7 +114,7 @@ Le journal de l'API indique `Assistant : N/3 explications` ou `Explications tir�
 - **L'expédition** : après « Commander mon échantillon », le projet passe à « Expédié » au bout de quelques secondes (`DEMO_SHIPPING_DELAY_MS`). Il n'y a pas de logistique derrière. L'écran le dit sous la frise.
 - **La demande d'expert** : le projet passe à « Expert demandé », mais personne n'est prévenu. L'écran le dit aussi.
 - **La connexion** : deux comptes de démo sans mot de passe (Léa, Marc). Le cloisonnement, lui, est réel : chaque requête SQL filtre par client ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)).
-- **Les données** : clients, produits et commandes fictifs, générés à partir des CSV de l'équipe Data.
+- **Les données** : 100 % fictives, générées à partir des CSV de l'équipe Data (10 clients, 30 références, 12 projets, 17 échantillons, 10 commandes). Le catalogue et les comptes sont dans PostgreSQL ; l'historique (projets, échantillons, commandes) est lu dans le service Data, filtré par client.
 - **L'envoi d'un brief PDF** : le bouton est affiché mais désactivé.
 - **Les replis** : sans service Data, le classement repose sur les mots du brief ; sans Ollama, les explications viennent des fiches ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md)).
 

@@ -24,9 +24,23 @@ CREATE TABLE products (
   universe    TEXT NOT NULL CHECK (universe IN ('fragrance', 'flavor')),
   family      TEXT,
   profile     TEXT,
+  -- Applications recommandées, séparées par des virgules
   application TEXT,
+  intensity   TEXT,
+  naturalness TEXT,
+  certifications TEXT[] NOT NULL DEFAULT '{}',
+  allergens   TEXT,
+  stability   TEXT,
+  dosage      TEXT,
+  price_eur_kg   NUMERIC,
+  moq_kg         NUMERIC,
+  lead_time_days INTEGER,
   markets     TEXT[] NOT NULL DEFAULT '{}',
-  status      TEXT NOT NULL,
+  -- approved : disponible ; restricted : diffusion restreinte ;
+  -- development : en développement (échantillons seulement)
+  status      TEXT NOT NULL CHECK (status IN ('approved', 'restricted', 'development')),
+  -- Précision du statut tirée du catalogue (« revue réglementaire en cours… »)
+  status_note TEXT,
   badges      TEXT[] NOT NULL DEFAULT '{}',
   UNIQUE (id, universe)
 );
