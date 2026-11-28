@@ -559,6 +559,71 @@ textarea:focus {
   gap: 8px;
 }
 
+.refine-main {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+
+#questions {
+  display: grid;
+  gap: 22px;
+  margin-top: 12px;
+}
+
+.question {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.question legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+
+.question .chips {
+  gap: 8px;
+}
+
+.answer {
+  position: relative;
+}
+
+.answer input {
+  position: absolute;
+  opacity: 0;
+}
+
+.answer span {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.answer input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.answer input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.answer input:disabled + span {
+  cursor: default;
+  opacity: 0.6;
+}
+
 #sliders {
   display: grid;
   gap: 26px;
@@ -651,7 +716,7 @@ input[type='range']::-moz-range-thumb {
 
 #synthesis-lines {
   display: grid;
-  gap: 28px;
+  gap: 16px;
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -805,6 +870,12 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.offer-reasons {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
 }
 
 .choice-note {

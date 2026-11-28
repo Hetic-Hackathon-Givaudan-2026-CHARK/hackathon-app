@@ -40,6 +40,19 @@ export type Adjustments = {
   naturalness?: 'none' | 'moderate' | 'high';
 };
 
+// Les 4 questions de l'écran 3 (ADR 0016)
+export type Qualification = {
+  market?: string;
+  volume?: string;
+  launch?: string;
+  constraint?: string;
+};
+
+export type SampleOffer = {
+  decision: 'free' | 'paid' | 'expert';
+  reasons: string[];
+};
+
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -53,6 +66,9 @@ export type Project = ProjectSummary & {
   propositions: Proposition[];
   selectedProductId?: string;
   adjustments?: Adjustments;
+  qualification?: Qualification;
+  sampleOffer?: SampleOffer;
+  sampleTerms?: 'free' | 'paid';
   estimatedDelivery?: string;
 };
 

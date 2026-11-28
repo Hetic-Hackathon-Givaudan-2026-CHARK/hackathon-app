@@ -62,7 +62,7 @@
         </h1>
         <p class="lead">
           Décrivez votre projet avec vos mots : je vous propose trois références
-          expliquées simplement, puis un échantillon gratuit.
+          expliquées simplement, puis l'échantillon adapté à votre projet.
         </p>
         <div class="accounts">
           <button type="button" class="account" data-account="lea">
@@ -155,10 +155,20 @@
         <h1>Ajustons le profil à votre idée</h1>
         <p id="refine-lead" class="lead"></p>
         <div class="split refine">
-          <div class="box">
-            <h2>Vos préférences</h2>
-            <p id="refine-hint" class="hint"></p>
-            <div id="sliders"></div>
+          <div class="refine-main">
+            <div class="box">
+              <h2>Votre projet en 4 questions</h2>
+              <p class="hint">
+                Vos réponses décident de l'échantillon : offert, facturé puis
+                déduit de votre première commande, ou préparé avec un expert.
+              </p>
+              <div id="questions"></div>
+            </div>
+            <div class="box">
+              <h2>Vos préférences</h2>
+              <p id="refine-hint" class="hint"></p>
+              <div id="sliders"></div>
+            </div>
           </div>
           <aside class="box box-soft synthesis" aria-live="polite">
             <h2>Votre brief ajusté</h2>
@@ -169,7 +179,9 @@
           </aside>
         </div>
         <p class="hint">
-          Vos préférences précisent le brief, sans modifier une formule finale.
+          Chaque curseur est indépendant : ce sont des orientations transmises à
+          l'aromaticien ou au parfumeur qui prépare votre échantillon, pas des
+          dosages. Il n'y a rien à répartir ni de total à atteindre.
         </p>
         <div class="actionbar">
           <button id="back-to-propositions" type="button" class="back">
