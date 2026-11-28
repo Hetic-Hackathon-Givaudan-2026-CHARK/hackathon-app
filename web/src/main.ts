@@ -3,6 +3,7 @@
 // affinage, échantillon, suivi) et le tableau de bord. Pas de framework :
 // l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
+import { type Alert, alertsFor, isLate, pendingCount } from './alerts';
 import {
   api,
   ApiError,
@@ -28,6 +29,7 @@ import {
   ORDER_STATUS_LABELS,
   PRODUCT_TYPES,
   PROFILE_LABELS,
+  qualificationLabel,
   type Question,
   questionsFor,
   sceneNotes,
@@ -38,6 +40,7 @@ import {
   TIMELINE,
   UNIVERSE_CARDS,
   UNIVERSE_LABELS,
+  understand,
   VERSION_FEE_EUR,
 } from './labels';
 
@@ -79,6 +82,8 @@ type Chat = {
   brief: string;
   productType: string;
   answers: Qualification;
+  // La phrase d'introduction des questions n'est dite qu'une fois
+  introduced: boolean;
   // Brouillon dont on relance les propositions (sinon : nouveau projet)
   projectId: string | null;
 };
@@ -89,6 +94,7 @@ const newChat = (projectId: string | null = null): Chat => ({
   brief: '',
   productType: '',
   answers: {},
+  introduced: false,
   projectId,
 });
 
@@ -279,6 +285,8 @@ function show(step: Step) {
   remember();
   RENDER[state.step]();
   window.scrollTo({ top: 0 });
+  // Le compteur « à suivre » de l'en-tête suit chaque changement d'étape
+  if (state.client && state.step !== 'tableau') refreshLists();
 }
 
 progressButtons.forEach((item) =>
@@ -337,6 +345,8 @@ async function openProject(id: string) {
 function showLogin(message = '') {
   state.client = null;
   state.project = null;
+  state.projects = [];
+  state.orders = [];
   clearInterval(shippingWatcher);
   $('#login').hidden = false;
   $('#progress').hidden = true;
@@ -350,6 +360,7 @@ async function enter() {
   $('#account-name').textContent =
     `${state.client.name} · ${state.client.company}`;
   $('#account').hidden = false;
+  refreshLists();
 }
 
 for (const item of document.querySelectorAll<HTMLButtonElement>(
@@ -451,8 +462,8 @@ function chatQuestion(stage: number): ChatQuestion | null {
     return {
       text:
         u === 'flavor'
-          ? 'Bonne idée ! Dans quel produit utiliserez-vous cet arôme ?'
-          : 'Très bien. Dans quel produit utiliserez-vous ce parfum ?',
+          ? 'Dans quel produit utiliserez-vous cet arôme ?'
+          : 'Dans quel produit utiliserez-vous ce parfum ?',
       options: PRODUCT_TYPES[u].map((label) => ({ value: label, label })),
       free: true,
     };
@@ -460,38 +471,96 @@ function chatQuestion(stage: number): ChatQuestion | null {
   const key = QUALIFICATION_ORDER[stage - 2];
   const question = questionsFor(u).find((item) => item.key === key);
   if (!question) return null;
-  const intro =
-    stage === 2 ? 'Quelques questions pour préparer le bon échantillon. ' : '';
   return {
-    text: `${intro}${question.title} ${question.help}`,
+    text: `${question.title} ${question.help}`,
     options: question.options,
     free: false,
   };
 }
 
-function ask(stage: number) {
-  const question = chatQuestion(stage);
-  if (question) state.chat.messages.push({ from: 'ai', text: question.text });
+// Une étape est sautée quand la phrase du client y a déjà répondu
+function answered(chat: Chat, stage: number): boolean {
+  if (stage === 1) return chat.productType !== '';
+  return chat.answers[QUALIFICATION_ORDER[stage - 2]] !== undefined;
+}
+
+// Retient ce qu'une phrase libre dit déjà (sans écraser une réponse donnée)
+// et renvoie ce qui vient d'être compris, pour le redire au client
+function absorb(chat: Chat, text: string): string[] {
+  const u = universe();
+  const found = understand(u, text);
+  const noted: string[] = [];
+  if (!chat.productType && found.productType) {
+    chat.productType = found.productType;
+    noted.push(found.productType.toLowerCase());
+  }
+  for (const key of QUALIFICATION_ORDER) {
+    const value = found.answers[key];
+    if (value === undefined || chat.answers[key] !== undefined) continue;
+    chat.answers = { ...chat.answers, [key]: value };
+    const label = qualificationLabel(u, key, value);
+    // Un pays garde sa majuscule
+    if (label) noted.push(key === 'market' ? label : label.toLowerCase());
+  }
+  return noted;
+}
+
+// Passe à la première question sans réponse, en redisant d'abord ce qui a
+// été compris de la dernière phrase
+function advance(noted: string[] = []) {
+  const chat = state.chat;
+  // Première réponse de l'assistant : il salue l'idée
+  const greeting =
+    chat.stage === 0
+      ? universe() === 'flavor'
+        ? 'Bonne idée ! '
+        : 'Très bien. '
+      : '';
+  let next = chat.stage + 1;
+  while (next <= LAST_STAGE && answered(chat, next)) next += 1;
+  chat.stage = next;
+  const heard =
+    noted.length > 0 ? `J’ai bien noté : ${noted.join(', ')}. ` : '';
+  if (next > LAST_STAGE) {
+    chat.messages.push({
+      from: 'ai',
+      text: `${greeting}${heard}Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.`,
+    });
+    return;
+  }
+  const question = chatQuestion(next);
+  if (!question) return;
+  let intro = '';
+  if (next >= 2 && !chat.introduced) {
+    chat.introduced = true;
+    const left = QUALIFICATION_ORDER.filter(
+      (key) => chat.answers[key] === undefined,
+    ).length;
+    intro =
+      left > 1
+        ? `Encore ${left} questions courtes pour préparer le bon échantillon. `
+        : 'Une dernière question pour préparer le bon échantillon. ';
+  }
+  chat.messages.push({
+    from: 'ai',
+    text: `${greeting}${heard}${intro}${question.text}`,
+  });
 }
 
 function chatAnswer(value: string, label: string) {
   const chat = state.chat;
   chat.messages.push({ from: 'user', text: label });
+  let noted: string[] = [];
   if (chat.stage === 1) {
     chat.productType = value;
+    // Une réponse libre peut contenir d'autres réponses (« un skyr, en
+    // Belgique »)
+    noted = absorb(chat, label);
   } else {
     const key = QUALIFICATION_ORDER[chat.stage - 2];
     chat.answers = { ...chat.answers, [key]: value };
   }
-  chat.stage += 1;
-  if (chat.stage > LAST_STAGE) {
-    chat.messages.push({
-      from: 'ai',
-      text: 'Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée.',
-    });
-  } else {
-    ask(chat.stage);
-  }
+  advance(noted);
   renderIdee();
 }
 
@@ -508,8 +577,7 @@ function chatSend(text: string) {
     notify();
     chat.brief = value;
     chat.messages.push({ from: 'user', text: value });
-    chat.stage = 1;
-    ask(1);
+    advance(absorb(chat, value));
     renderIdee();
     return;
   }
@@ -610,6 +678,33 @@ function renderIdee() {
     },
   });
 
+  // Piste 06 de l'énoncé : repartir de l'historique du client (« retrouver
+  // un parfum proche de celui lancé il y a trois ans »). Commandes et projets
+  // sont déjà filtrés par l'API pour ce client.
+  const known = [
+    ...new Set([
+      ...state.orders
+        .filter((order) => order.product.universe === u)
+        .map((order) => `${order.product.name} ${order.product.reference}`),
+      ...state.projects
+        .filter((project) => project.universe === u && project.productName)
+        .map((project) => project.productName!),
+    ]),
+  ]
+    // « Mangue Passion » seul est déjà couvert par « Mangue Passion FLV-201 »
+    .filter(
+      (name, _, all) =>
+        !all.some((other) => other !== name && other.startsWith(`${name} `)),
+    )
+    .slice(0, 4);
+  const startWith = (start: string) => {
+    state.draft = start;
+    renderIdee();
+    const field = $<HTMLInputElement>('#chat-input');
+    field.focus();
+    field.setSelectionRange(start.length, start.length);
+  };
+
   const starters: [string, string][] = [
     ['Partir d’un produit existant', 'Je cherche quelque chose de proche de '],
     [
@@ -661,19 +756,31 @@ function renderIdee() {
               'div',
               { class: 'starters' },
               ...starters.map(([label, start]) =>
-                button(
-                  label,
-                  () => {
-                    state.draft = start;
-                    renderIdee();
-                    const field = $<HTMLInputElement>('#chat-input');
-                    field.focus();
-                    field.setSelectionRange(start.length, start.length);
-                  },
-                  'starter',
-                ),
+                button(label, () => startWith(start), 'starter'),
               ),
             ),
+            known.length > 0
+              ? h(
+                  'div',
+                  { class: 'inspiration history' },
+                  h('p', {}, 'Repartir d’une de vos références'),
+                  h(
+                    'div',
+                    { class: 'chips' },
+                    ...known.map((name) =>
+                      button(
+                        name,
+                        () =>
+                          startWith(
+                            `Je cherche quelque chose de proche de ${name}, pour `,
+                          ),
+                        'chip',
+                        { 'aria-label': `Partir de ${name}` },
+                      ),
+                    ),
+                  ),
+                )
+              : null,
           )
         : null,
       resumed
@@ -1184,15 +1291,25 @@ function renderAffinage() {
               : 'La suite du projet est lancée : ces réglages sont figés.',
           ),
         ),
-        missing.length > 0 && editable
+        // Toutes les réponses restent corrigeables : certaines ont été
+        // déduites de la phrase du client, sans question
+        editable
           ? h(
-              'div',
-              { class: 'card soft' },
-              h('h2', {}, 'Il nous manque quelques réponses'),
+              'details',
+              { class: 'card soft answers-card', open: missing.length > 0 },
+              h(
+                'summary',
+                {},
+                missing.length > 0
+                  ? `Il nous manque ${missing.length} réponse${missing.length > 1 ? 's' : ''}`
+                  : 'Vos réponses sur le projet (modifiables)',
+              ),
               h(
                 'div',
                 { class: 'questions', change: onAnswer },
-                ...missing.map((question) => questionField(question, editable)),
+                ...questionsFor(project.universe).map((question) =>
+                  questionField(question, editable),
+                ),
               ),
             )
           : null,
@@ -1400,13 +1517,9 @@ function chooseNextStep(choice: 'sample' | 'expert', busyLabel: string) {
 
 function answerLabel(key: keyof Qualification): string | null {
   const project = state.project!;
-  const question = questionsFor(project.universe).find(
-    (item) => item.key === key,
-  );
   return (
-    question?.options.find(
-      (option) => option.value === project.qualification?.[key],
-    )?.label ?? null
+    qualificationLabel(project.universe, key, project.qualification?.[key]) ??
+    null
   );
 }
 
@@ -1981,6 +2094,7 @@ function watchShipping() {
 // --- Tableau de bord : projets et commandes ---
 
 function renderTableau() {
+  const alertList = h('div', { class: 'alert-list', 'aria-live': 'polite' });
   const projectGrid = h('div', { class: 'project-grid' });
   const orderPanel = h('div', { id: 'order-panel' });
   const orderList = h('div', { class: 'order-list' });
@@ -1995,11 +2109,11 @@ function renderTableau() {
         h(
           'div',
           {},
-          h('h1', {}, 'Mes projets'),
+          h('h1', {}, `Bonjour ${state.client?.name ?? ''}`.trim()),
           h(
             'p',
             { class: 'lead' },
-            'Reprenez un brouillon, suivez un échantillon ou démarrez un nouveau projet.',
+            'Vos projets, vos échantillons et vos commandes, au même endroit.',
           ),
         ),
         button('+ Nouveau projet', () => {
@@ -2008,6 +2122,8 @@ function renderTableau() {
           show('univers');
         }),
       ),
+      alertList,
+      h('h2', { class: 'section-title' }, 'Mes projets'),
       projectGrid,
       h('h2', { class: 'section-title' }, 'Mes commandes'),
       orderPanel,
@@ -2015,6 +2131,17 @@ function renderTableau() {
     ),
   );
 
+  const drawAlerts = () => {
+    const alerts = alertsFor(state.projects, state.orders);
+    alertList.replaceChildren(
+      ...(alerts.length > 0
+        ? [
+            h('h2', { class: 'section-title' }, 'À suivre'),
+            ...alerts.map((alert) => alertRow(alert, orderPanel, drawAll)),
+          ]
+        : []),
+    );
+  };
   const drawProjects = () =>
     projectGrid.replaceChildren(
       ...(state.projects.length > 0
@@ -2024,29 +2151,93 @@ function renderTableau() {
   const drawOrders = () =>
     orderList.replaceChildren(
       ...(state.orders.length > 0
-        ? state.orders.map((order) => orderRow(order, orderPanel, drawOrders))
+        ? state.orders.map((order) => orderRow(order, orderPanel, drawAll))
         : [h('p', { class: 'muted' }, 'Aucune commande pour le moment.')]),
     );
-  drawProjects();
-  drawOrders();
+  const drawAll = () => {
+    drawAlerts();
+    drawProjects();
+    drawOrders();
+  };
+  drawAll();
   // Les listes sont relues à chaque affichage : elles ne contiennent que les
   // données du client de la session, le filtrage est fait par l'API.
-  api<ProjectSummary[]>('GET', '/projects')
-    .then((projects) => {
-      state.projects = projects;
-      drawProjects();
-    })
-    .catch(() => undefined);
-  refreshOrders(drawOrders);
+  refreshLists(drawAll);
 }
 
-function refreshOrders(then: () => void) {
-  api<Order[]>('GET', '/orders')
-    .then((orders) => {
+// Relit projets et commandes, puis met à jour le compteur de l'en-tête
+function refreshLists(then: () => void = () => undefined) {
+  Promise.all([
+    api<ProjectSummary[]>('GET', '/projects'),
+    api<Order[]>('GET', '/orders'),
+  ])
+    .then(([projects, orders]) => {
+      state.projects = projects;
       state.orders = orders;
+      drawBadge();
       then();
     })
     .catch(() => undefined);
+}
+
+function drawBadge() {
+  const count = pendingCount(alertsFor(state.projects, state.orders));
+  const link = $('#to-dashboard');
+  link.replaceChildren(
+    'Tableau de bord',
+    ...nodes([
+      count > 0 &&
+        h(
+          'span',
+          { class: 'badge', 'aria-label': `${count} à suivre` },
+          String(count),
+        ),
+    ]),
+  );
+}
+
+function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {
+  const action = alert.reorder
+    ? button(
+        'Préparer le réassort →',
+        () => {
+          const { order, quantityKg } = alert.reorder!;
+          panel.replaceChildren(
+            orderForm({
+              title: `Réassort : ${order.product.name} ${order.product.reference}`,
+              productId: order.product.id,
+              quantityKg,
+              markets: [order.market],
+              onDone: () => refreshLists(redraw),
+              onCancel: () => panel.replaceChildren(),
+            }),
+          );
+          panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        },
+        'link-accent',
+      )
+    : alert.projectId
+      ? button(
+          'Ouvrir →',
+          (event) =>
+            run(clicked(event), 'Ouverture…', () =>
+              openProject(alert.projectId!),
+            ),
+          'link-accent',
+          { 'aria-label': `Ouvrir : ${alert.title}` },
+        )
+      : null;
+  return h(
+    'div',
+    { class: `card alert alert-${alert.tone}` },
+    h(
+      'div',
+      {},
+      h('strong', {}, alert.title),
+      h('p', { class: 'muted small' }, alert.text),
+    ),
+    action,
+  );
 }
 
 function projectCard(summary: ProjectSummary) {
@@ -2119,7 +2310,9 @@ function orderRow(order: Order, panel: HTMLElement, redraw: () => void) {
       { class: 'muted small' },
       ORDER_STATUS_LABELS[order.status],
       order.estimatedDelivery && order.status !== 'delivered'
-        ? ` · livraison estimée le ${formatDate(order.estimatedDelivery)}`
+        ? isLate(order)
+          ? ` · en retard (prévue le ${formatDate(order.estimatedDelivery)})`
+          : ` · livraison estimée le ${formatDate(order.estimatedDelivery)}`
         : '',
     ),
     order.reorderable
@@ -2133,7 +2326,7 @@ function orderRow(order: Order, panel: HTMLElement, redraw: () => void) {
                 productId: order.product.id,
                 quantityKg: order.quantityKg,
                 markets: [order.market],
-                onDone: () => refreshOrders(redraw),
+                onDone: () => refreshLists(redraw),
                 onCancel: () => panel.replaceChildren(),
               }),
             );

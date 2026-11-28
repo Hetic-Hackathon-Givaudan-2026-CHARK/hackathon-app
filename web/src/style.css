@@ -761,6 +761,11 @@ button:disabled {
   gap: 12px;
 }
 
+.inspiration.history p {
+  font-size: 15px;
+  color: var(--muted);
+}
+
 /* --- 3 et 4. Scène et panneau --- */
 
 .stage-layout {
@@ -1463,6 +1468,73 @@ input[type='range']:disabled {
 
 .section-title {
   margin-top: 16px;
+}
+
+#order-panel:empty,
+.alert-list:empty {
+  display: none;
+}
+
+/* Notifications proactives : une bande de couleur selon l'urgence */
+.alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.alert {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 16px 20px;
+  border-left: 4px solid var(--line);
+}
+
+.alert > div {
+  flex: 1 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.alert-action {
+  border-left-color: var(--accent);
+}
+
+.alert-warning {
+  border-left-color: #b3261e;
+  background: #fdf3f2;
+}
+
+.alert-info {
+  border-left-color: var(--stage-line);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Réponses de qualification, corrigeables à l'affinage */
+.answers-card summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.answers-card[open] summary {
+  margin-bottom: 8px;
 }
 
 .order-list {

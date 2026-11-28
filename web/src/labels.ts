@@ -419,6 +419,110 @@ const QUESTIONS: Record<Universe, Question[]> = {
 export const questionsFor = (universe: Universe): Question[] =>
   QUESTIONS[universe];
 
+// Ce que la phrase du client dit déjà : l'assistant ne repose pas la question
+// (critique du jury : « questions trop génériques »). Simple lecture de mots,
+// sans LLM ni appel réseau ; le client corrige à l'étape Affinage.
+const PRODUCT_WORDS: Record<Universe, [RegExp, string][]> = {
+  flavor: [
+    [/prot[ée]in|shake|sportif/, 'Boisson protéinée'],
+    [/(boisson|soda|eau|limonade).*(sans sucre|z[ée]ro)/, 'Boisson sans sucre'],
+    [
+      /yaourt|skyr|lait(?!ier)|fromage|dessert lact|cr[èe]me dessert/,
+      'Produit laitier',
+    ],
+    [
+      /biscuit|cookie|confiserie|bonbon|g[âa]teau|barre/,
+      'Biscuit ou confiserie',
+    ],
+  ],
+  fragrance: [
+    [/savon|gel douche|douche|bain/, 'Savon ou gel douche'],
+    [
+      /lessive|adoucissant|entretien|nettoyant|vaisselle|linge/,
+      'Lessive ou entretien',
+    ],
+    [
+      /bougie|ambiance|diffuseur|brume d.int[ée]rieur/,
+      'Bougie ou parfum d’ambiance',
+    ],
+    [
+      /visage|s[ée]rum|cr[èe]me (de jour|de nuit|hydratante)|soin/,
+      'Soin du visage',
+    ],
+  ],
+};
+
+const CONSTRAINT_WORDS: Record<Universe, [RegExp, string][]> = {
+  flavor: [
+    [
+      /sans sucre|z[ée]ro sucre|0 ?% (de )?sucre|all[ée]g[ée] en sucre/,
+      'no_sugar',
+    ],
+    [/stab|uht|cuisson|chaleur|\bph\b/, 'stability'],
+    [
+      /(peu|faible|sans|moins) d.acidit|pas trop acide|peu acide/,
+      'low_acidity',
+    ],
+  ],
+  fragrance: [
+    [/allerg[èe]ne|hypoallerg|peau(x)? sensible/, 'allergens'],
+    [/tenue|longtemps|longue dur[ée]e|r[ée]manen|qui dure/, 'longevity'],
+  ],
+};
+
+const COUNTRY_WORDS: [RegExp, string][] = [
+  [/\bfrance\b|fran[çc]ais/, 'France'],
+  [/belgique|belge/, 'Belgique'],
+  [/allemagne|allemand/, 'Allemagne'],
+  [/italie|italien/, 'Italie'],
+  [/pays-bas|hollande|n[ée]erlandais/, 'Pays-Bas'],
+  [/espagne|espagnol/, 'Espagne'],
+];
+
+export type Understood = { productType?: string; answers: Qualification };
+
+export function understand(universe: Universe, text: string): Understood {
+  const said = text.toLowerCase();
+  const first = (rules: [RegExp, string][]) =>
+    rules.find(([pattern]) => pattern.test(said))?.[1];
+  const answers: Qualification = {};
+
+  const constraint = first(CONSTRAINT_WORDS[universe]);
+  if (constraint) answers.constraint = constraint;
+  const market = first(COUNTRY_WORDS);
+  if (market) answers.market = market;
+
+  // « 300 kg », « 2 tonnes », « 1,5 t » par an
+  const volume = /(\d+(?:[.,]\d+)?)\s*(kg|kilos?|t\b|tonnes?)/.exec(said);
+  if (volume) {
+    const kg =
+      Number(volume[1].replace(',', '.')) *
+      (volume[2].startsWith('k') ? 1 : 1000);
+    answers.volume = kg < 20 ? 'lt20' : kg <= 100 ? '20to100' : 'gt100';
+  }
+
+  // « dans 4 mois », « d'ici 9 mois »
+  const months = /(\d+)\s*mois/.exec(said);
+  if (months) {
+    const count = Number(months[1]);
+    if (count < 6) answers.launch = 'lt6m';
+    else if (count <= 12) answers.launch = '6to12m';
+  }
+
+  return { productType: first(PRODUCT_WORDS[universe]), answers };
+}
+
+// Libellé d'une réponse de qualification, pour les récapitulatifs
+export function qualificationLabel(
+  universe: Universe,
+  key: keyof Qualification,
+  value: string | undefined,
+): string | undefined {
+  return questionsFor(universe)
+    .find((question) => question.key === key)
+    ?.options.find((option) => option.value === value)?.label;
+}
+
 // Synthèse en temps réel : une ligne par réglage, puis une par réponse, sans
 // appel réseau
 export const synthesisLines = (
@@ -444,8 +548,12 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
 });
 
 export const formatDate = (iso: string): string =>
-  // Une date seule (AAAA-MM-JJ) est lue à midi pour éviter un décalage de fuseau
-  DATE.format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso));
+  // Une date seule (AAAA-MM-JJ) est lue à midi pour éviter un décalage de
+  // fuseau ; « 1 décembre » s'écrit « 1er décembre »
+  DATE.format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso)).replace(
+    /^1 /,
+    '1er ',
+  );
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   confirmed: 'Confirmée',
