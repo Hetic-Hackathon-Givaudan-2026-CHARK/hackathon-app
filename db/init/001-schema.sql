@@ -62,7 +62,7 @@ CREATE TABLE projects (
   sample_terms        TEXT CHECK (sample_terms IN ('free', 'paid')),
   status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN (
     'draft', 'brief_validated', 'sample_preparing',
-    'shipped', 'testing', 'expert_requested'
+    'shipped', 'testing', 'validated', 'expert_requested'
   )),
   estimated_delivery  DATE,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -73,6 +73,22 @@ CREATE TABLE projects (
 
 -- Toutes les lectures filtrent par client (ADR 0011), du plus récent au plus ancien
 CREATE INDEX projects_client_idx ON projects (client_id, updated_at DESC);
+
+-- Versions d'échantillon d'un projet (V1, V2…) et l'avis du client sur
+-- chacune. Toujours lues à travers projects.client_id (ADR 0011).
+CREATE TABLE sample_versions (
+  project_id  UUID NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  version     INTEGER NOT NULL CHECK (version >= 1),
+  ordered_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- 0 € jusqu'à la V3, 350 € ensuite (FAQ du service Data)
+  fee         INTEGER NOT NULL DEFAULT 0,
+  score       SMALLINT CHECK (score BETWEEN 0 AND 10),
+  comment     TEXT,
+  decision    TEXT CHECK (decision IN ('validate', 'modify')),
+  answered_at TIMESTAMPTZ,
+  PRIMARY KEY (project_id, version),
+  CHECK ((score IS NULL) = (decision IS NULL))
+);
 
 CREATE TABLE sessions (
   -- SHA-256 du jeton du cookie `sid` : le jeton en clair n'est jamais stocké

@@ -10,6 +10,7 @@ export type Status =
   | 'sample_preparing'
   | 'shipped'
   | 'testing'
+  | 'validated'
   | 'expert_requested';
 
 export type Client = { id: string; name: string; company: string };
@@ -61,6 +62,17 @@ export type SampleOffer = {
   reasons: string[];
 };
 
+// Une version d'échantillon (V1, V2…) et l'avis du client
+export type SampleVersion = {
+  version: number;
+  orderedAt: string;
+  request?: string;
+  score?: number;
+  comment?: string;
+  decision?: 'validate' | 'modify';
+  fee: number;
+};
+
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -77,6 +89,7 @@ export type Project = ProjectSummary & {
   qualification?: Qualification;
   sampleOffer?: SampleOffer;
   sampleTerms?: 'free' | 'paid';
+  versions?: SampleVersion[];
   estimatedDelivery?: string;
 };
 

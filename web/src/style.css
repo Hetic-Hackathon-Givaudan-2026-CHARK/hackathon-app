@@ -750,6 +750,52 @@ input[type='range']::-moz-range-thumb {
 
 /* --- Étape 4 --- */
 
+.versions,
+.feedback {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.versions h3,
+.feedback h3 {
+  margin: 0;
+}
+
+.versions ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions li p {
+  margin: 0;
+}
+
+.version-head {
+  font-size: 0.9rem;
+}
+
+.feedback .chips {
+  gap: 6px;
+}
+
+.feedback .answer span {
+  min-width: 2.2em;
+  text-align: center;
+}
+
+.feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
 .status-panel {
   display: grid;
   gap: 8px;
@@ -757,7 +803,7 @@ input[type='range']::-moz-range-thumb {
 
 .timeline {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
   margin: 20px 0 4px;
   padding: 0;

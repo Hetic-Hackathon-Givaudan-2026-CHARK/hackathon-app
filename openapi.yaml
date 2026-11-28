@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.4.0
+  version: 0.5.0
   description: >
     Contrat d'API du prototype (thématique 2), aligné sur les wireframes Figma
     « Maquettes Givaudan G10 » (5 étapes : besoin, propositions, affinage,
@@ -185,6 +185,36 @@ paths:
           description: Pas de session
         '404':
           description: Projet inconnu pour ce client
+  /api/projects/{id}/feedback:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      summary: Donne son avis sur la version reçue, puis la valide ou demande une modification
+      description: >
+        Possible quand l'échantillon est expédié ou en test et que la version
+        en cours n'a pas encore d'avis. « validate » fait passer le projet à
+        `validated`. « modify » exige un commentaire et lance la version
+        suivante (statut `sample_preparing`) : V1 à V3 sont incluses, chaque
+        version à partir de la V4 coûte 350 € (FAQ du service Data).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Feedback' }
+      responses:
+        '200':
+          description: Projet mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400':
+          description: >
+            Avis impossible à ce stade, note hors de 0 à 10, ou modification
+            demandée sans commentaire
+        '401':
+          description: Pas de session
+        '404':
+          description: Projet inconnu pour ce client
 components:
   securitySchemes:
     session:
@@ -343,12 +373,41 @@ components:
           example:
             - Lancement prévu dans moins de 6 mois
             - Volume annuel de 20 à 100 kg
+    Feedback:
+      type: object
+      required: [score, decision]
+      properties:
+        score: { type: integer, minimum: 0, maximum: 10, example: 7 }
+        comment:
+          type: string
+          maxLength: 1000
+          description: Obligatoire pour demander une modification
+          example: La mangue manque d'intensité.
+        decision: { type: string, enum: [validate, modify] }
+    SampleVersion:
+      type: object
+      description: Une version d'échantillon du projet (V1, V2…) et l'avis du client
+      required: [version, orderedAt, fee]
+      properties:
+        version: { type: integer, minimum: 1, example: 2 }
+        orderedAt: { type: string, format: date-time }
+        request:
+          type: string
+          description: Ce que le client a demandé de changer pour obtenir cette version
+        score: { type: integer, minimum: 0, maximum: 10 }
+        comment: { type: string }
+        decision: { type: string, enum: [validate, modify] }
+        fee:
+          type: integer
+          description: Coût de la version en euros (0 jusqu'à la V3, 350 ensuite)
+          example: 0
     ProjectStatus:
       type: string
       description: >
         Frise de l'écran 4. draft = brouillon ; brief_validated = brief validé ;
         sample_preparing = échantillon en préparation ; shipped = expédié ;
-        testing = test en cours ; expert_requested = expert demandé.
+        testing = test en cours ; validated = version validée ;
+        expert_requested = expert demandé.
       enum:
         [
           draft,
@@ -356,6 +415,7 @@ components:
           sample_preparing,
           shipped,
           testing,
+          validated,
           expert_requested,
         ]
     ProjectSummary:
@@ -383,6 +443,10 @@ components:
             adjustments: { $ref: '#/components/schemas/Adjustments' }
             qualification: { $ref: '#/components/schemas/Qualification' }
             sampleOffer: { $ref: '#/components/schemas/SampleOffer' }
+            versions:
+              type: array
+              description: Versions d'échantillon, de la plus ancienne à la plus récente
+              items: { $ref: '#/components/schemas/SampleVersion' }
             sampleTerms:
               type: string
               description: Conditions de l'échantillon commandé (ADR 0016)
