@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_ADJUSTMENTS,
   EXAMPLES,
+  FREE_VERSIONS,
   formatDate,
   levelIndex,
   PROFILE_LABELS,
@@ -29,6 +30,7 @@ import {
   synthesisLines,
   TIMELINE,
   UNIVERSE_LABELS,
+  VERSION_FEE_EUR,
 } from './labels';
 
 type Step = 1 | 2 | 3 | 4 | 5;
@@ -705,6 +707,8 @@ function panelCopy(project: Project): { title: string; text: string } {
   const delivery = project.estimatedDelivery
     ? `Livraison estimée le ${formatDate(project.estimatedDelivery)}.`
     : '';
+  const version = currentVersion(project);
+  const label = version ? ` V${version.version}` : '';
   switch (project.status) {
     case 'draft':
       return {
@@ -718,18 +722,23 @@ function panelCopy(project: Project): { title: string; text: string } {
       };
     case 'sample_preparing':
       return {
-        title: 'Échantillon en préparation',
+        title: `Échantillon${label} en préparation`,
         text: delivery || 'Nous préparons votre échantillon avec vos réglages.',
       };
     case 'shipped':
       return {
-        title: 'Échantillon expédié',
-        text: delivery || 'Votre échantillon est en route.',
+        title: `Échantillon${label} expédié`,
+        text: `${delivery} Testez-le dans votre produit, puis donnez votre avis ci-dessous.`.trim(),
       };
     case 'testing':
       return {
-        title: 'Test en cours',
-        text: "Testez l'échantillon dans votre produit, puis partagez votre retour.",
+        title: `Test en cours${label}`,
+        text: "Testez l'échantillon dans votre produit, puis donnez votre avis ci-dessous.",
+      };
+    case 'validated':
+      return {
+        title: `Version${label} validée`,
+        text: 'Prochaine étape : la commande, avec la quantité minimale et le prix indiqués sur la fiche.',
       };
     case 'expert_requested':
       return {
@@ -739,7 +748,8 @@ function panelCopy(project: Project): { title: string; text: string } {
   }
 }
 
-// La frise : brief validé → échantillon en préparation → expédié → test en cours
+// La frise : brief validé → échantillon en préparation → expédié → test en
+// cours → version validée
 function timeline(status: Status) {
   const reached =
     status === 'draft'
@@ -793,6 +803,8 @@ function simulationNote(status: Status): string | null {
 function statusPanel(project: Project) {
   const { title, text } = panelCopy(project);
   const note = simulationNote(project.status);
+  const awaitingFeedback =
+    project.status === 'shipped' || project.status === 'testing';
   return h(
     'div',
     { class: 'box box-soft status-panel' },
@@ -800,6 +812,128 @@ function statusPanel(project: Project) {
     h('p', { class: 'hint' }, text),
     timeline(project.status),
     note ? h('p', { class: 'hint simulation-note' }, note) : null,
+    versionHistory(project),
+    awaitingFeedback ? feedbackForm(project) : null,
+  );
+}
+
+const currentVersion = (project: Project) => project.versions?.at(-1);
+
+const DECISION_LABELS = { validate: 'Validée', modify: 'À modifier' };
+
+// L'historique des versions : ce qui a été demandé, la note et le retour
+function versionHistory(project: Project) {
+  const versions = project.versions ?? [];
+  if (versions.length === 0) return null;
+  return h(
+    'div',
+    { class: 'versions' },
+    h('h3', {}, 'Vos versions d’échantillon'),
+    h(
+      'ol',
+      {},
+      ...versions.map((version) =>
+        h(
+          'li',
+          {},
+          h(
+            'p',
+            { class: 'version-head' },
+            h('strong', {}, `V${version.version}`),
+            ` · commandée le ${formatDate(version.orderedAt)}`,
+            version.score !== undefined ? ` · ${version.score}/10` : '',
+            ' · ',
+            version.decision
+              ? DECISION_LABELS[version.decision]
+              : 'En attente de votre avis',
+            version.fee > 0 ? ` · ${version.fee} €` : '',
+          ),
+          version.request
+            ? h('p', { class: 'hint' }, `Demandé : ${version.request}`)
+            : null,
+          version.comment
+            ? h('p', { class: 'hint' }, `Votre retour : « ${version.comment} »`)
+            : null,
+        ),
+      ),
+    ),
+  );
+}
+
+// L'avis sur la version reçue : une note sur 10, un commentaire, puis
+// valider ou demander la version suivante (V1 à V3 incluses, 350 € ensuite)
+function feedbackForm(project: Project) {
+  const version = currentVersion(project);
+  if (!version) return null;
+  const next = version.version + 1;
+  const fee =
+    next > FREE_VERSIONS ? `${VERSION_FEE_EUR} €` : 'incluse, sans frais';
+  const send = (decision: 'validate' | 'modify') => (event: Event) =>
+    run(clicked(event), 'Envoi…', async () => {
+      const form = (event.currentTarget as HTMLElement).closest('form')!;
+      const score = form.querySelector<HTMLInputElement>(
+        'input[name="score"]:checked',
+      );
+      if (!score) {
+        notify('Choisissez une note de 0 à 10.');
+        return;
+      }
+      const comment = form.querySelector<HTMLTextAreaElement>('textarea')!;
+      state.project = await api<Project>(
+        'POST',
+        `/projects/${project.id}/feedback`,
+        { score: Number(score.value), comment: comment.value, decision },
+      );
+      RENDER[state.step]();
+      if (decision === 'modify') watchShipping();
+    });
+  return h(
+    'form',
+    { class: 'feedback', submit: (event: Event) => event.preventDefault() },
+    h('h3', {}, `Votre avis sur la V${version.version}`),
+    h(
+      'fieldset',
+      { class: 'question' },
+      h('legend', {}, 'Votre note sur 10'),
+      h(
+        'div',
+        { class: 'chips' },
+        ...Array.from({ length: 11 }, (_, score) =>
+          h(
+            'label',
+            { class: 'answer' },
+            h('input', { type: 'radio', name: 'score', value: String(score) }),
+            h('span', {}, String(score)),
+          ),
+        ),
+      ),
+    ),
+    h('label', { class: 'label', for: 'feedback-comment' }, 'Votre retour'),
+    h(
+      'div',
+      { class: 'field' },
+      h('textarea', {
+        id: 'feedback-comment',
+        rows: '3',
+        maxlength: '1000',
+        placeholder:
+          'Ce qui vous plaît, ce qu’il faut changer (obligatoire pour une nouvelle version)…',
+      }),
+    ),
+    h(
+      'div',
+      { class: 'feedback-actions' },
+      h(
+        'button',
+        { type: 'button', class: 'secondary', click: send('modify') },
+        `Demander une V${next} (${fee})`,
+      ),
+      h(
+        'button',
+        { type: 'button', class: 'primary', click: send('validate') },
+        `Valider la V${version.version}`,
+      ),
+    ),
   );
 }
 
@@ -1059,6 +1193,10 @@ function renderNextStep() {
       statusPanel(project),
       h('div', { class: 'choices' }, sampleCard),
     );
+  } else if (project.status === 'validated') {
+    lead.textContent = `Version V${currentVersion(project)?.version ?? 1} validée : votre échantillon est prêt à devenir une commande.`;
+    footnote.hidden = true;
+    $('#next-step').replaceChildren(recap, statusPanel(project));
   } else {
     lead.textContent =
       project.sampleTerms === 'paid'

@@ -170,6 +170,9 @@ type DemoProject = {
   // Les 4 réponses de l'écran 3 (ADR 0016), dès que le brief est validé
   qualification?: Record<string, string>;
   sampleTerms?: 'free' | 'paid';
+  // Versions d'échantillon déjà notées [note, commentaire, décision] ; la
+  // version en cours, sans avis, est ajoutée dès qu'un échantillon est commandé
+  versions?: [number, string, 'validate' | 'modify'][];
   status: string;
   deliveryInDays?: number;
   updatedDaysAgo: number;
@@ -214,6 +217,19 @@ const DEMO_PROJECTS: DemoProject[] = [
       constraint: 'low_acidity',
     },
     sampleTerms: 'free',
+    // Retours réels de PJ-001 dans samples.csv (équipe Data)
+    versions: [
+      [
+        5,
+        'Trop acide en bouche et arrière-goût de protéine encore perceptible.',
+        'modify',
+      ],
+      [
+        7,
+        "Acidité correcte et plus d'arrière-goût, mais la mangue manque d'intensité.",
+        'modify',
+      ],
+    ],
     status: 'testing',
     deliveryInDays: -6,
     updatedDaysAgo: 2,
@@ -417,6 +433,29 @@ const projects = DEMO_PROJECTS.map((project) => {
   ].join(', ')})`;
 });
 
+// Une ligne par version : les versions notées, puis la version en cours
+const SAMPLE_STATUSES = ['sample_preparing', 'shipped', 'testing'];
+const versions = DEMO_PROJECTS.flatMap((project) => {
+  if (!SAMPLE_STATUSES.includes(project.status)) return [];
+  const rated = project.versions ?? [];
+  const total = rated.length + 1;
+  return Array.from({ length: total }, (_, index) => {
+    const [score, comment, decision] = rated[index] ?? [];
+    // Une version tous les 21 jours, la dernière il y a une semaine
+    const daysAgo = 7 + 21 * (total - 1 - index);
+    return `  (${[
+      text(project.id),
+      String(index + 1),
+      `now() - interval '${daysAgo} days'`,
+      index + 1 > 3 ? '350' : '0',
+      score === undefined ? 'NULL' : String(score),
+      comment === undefined ? 'NULL' : text(comment),
+      decision === undefined ? 'NULL' : text(decision),
+      score === undefined ? 'NULL' : `now() - interval '${daysAgo - 10} days'`,
+    ].join(', ')})`;
+  });
+});
+
 const sql = `-- Fichier généré par api/scripts/generate-seed.ts : ne pas modifier à la main.
 -- Source : data/raw/*.csv du dépôt equipe10 (ADR 0008), données fictives.
 
@@ -439,10 +478,16 @@ INSERT INTO projects
    created_at, updated_at)
 VALUES
 ${projects.join(',\n')};
+
+-- Versions d'échantillon des projets de démo
+INSERT INTO sample_versions
+  (project_id, version, ordered_at, fee, score, comment, decision, answered_at)
+VALUES
+${versions.join(',\n')};
 `;
 
 const target = resolve(root, 'db/init/002-seed.sql');
 writeFileSync(target, sql);
 console.log(
-  `${target} : ${clients.length} clients, ${products.length} produits, ${projects.length} projets`,
+  `${target} : ${clients.length} clients, ${products.length} produits, ${projects.length} projets, ${versions.length} versions d'échantillon`,
 );

@@ -18,6 +18,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   sample_preparing: 'Échantillon en préparation',
   shipped: 'Expédié',
   testing: 'Test en cours',
+  validated: 'Version validée',
   expert_requested: 'Expert demandé',
 };
 
@@ -31,7 +32,16 @@ export const TIMELINE: { status: Status; label: string; waiting: string }[] = [
   },
   { status: 'shipped', label: 'Expédié', waiting: 'À venir' },
   { status: 'testing', label: 'Test en cours', waiting: 'Après réception' },
+  {
+    status: 'validated',
+    label: 'Version validée',
+    waiting: 'Après votre avis',
+  },
 ];
+
+// Politique de la FAQ Data : V1 à V3 incluses, 350 € à partir de la V4
+export const FREE_VERSIONS = 3;
+export const VERSION_FEE_EUR = 350;
 
 // « Pour vous inspirer » : un libellé court, et le brief complet qu'il insère
 export const EXAMPLES: { label: string; brief: string }[] = [

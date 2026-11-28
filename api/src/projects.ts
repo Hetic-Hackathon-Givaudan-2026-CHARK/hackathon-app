@@ -17,6 +17,12 @@ import {
   type Qualification,
 } from './qualification.js';
 import { clientOf } from './session.js';
+import {
+  feeFor,
+  loadVersions,
+  parseFeedback,
+  RECTIFICATION_DAYS,
+} from './versions.js';
 
 const ADJUSTMENTS = {
   temperature: ['fresh', 'balanced', 'warm'],
@@ -84,6 +90,9 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
     ...(row.qualification && { qualification: row.qualification }),
     ...(await offerOf(row).then(
       (sampleOffer) => sampleOffer && { sampleOffer },
+    )),
+    ...(await loadVersions(row.id).then(
+      (versions) => versions.length > 0 && { versions },
     )),
     ...(row.sample_terms && { sampleTerms: row.sample_terms }),
     ...(row.estimated_delivery && {
@@ -362,7 +371,7 @@ projects.post('/:id/next-step', async (req, res) => {
   const target = choice === 'sample' ? 'sample_preparing' : 'expert_requested';
   // Rejouer le même choix ne change rien ; commander l'échantillon après avoir
   // demandé un expert reste possible, pas l'inverse.
-  const sampleOrdered = ['sample_preparing', 'shipped', 'testing'];
+  const sampleOrdered = ['sample_preparing', 'shipped', 'testing', 'validated'];
   const alreadyDone =
     choice === 'sample'
       ? sampleOrdered.includes(project.status)
@@ -386,19 +395,90 @@ projects.post('/:id/next-step', async (req, res) => {
     terms = offer.decision;
   }
 
+  // La commande de l'échantillon ouvre la V1, dans la même requête
   const { rows } = await db.query(
-    `UPDATE projects
-     SET status = $3,
-         sample_terms = COALESCE($5, sample_terms),
-         estimated_delivery = CASE WHEN $3 = 'sample_preparing'
-           THEN CURRENT_DATE + 7 ELSE estimated_delivery END,
-         updated_at = now()
-     WHERE id = $1 AND client_id = $2 AND status = $4 RETURNING ${COLUMNS}`,
+    `WITH updated AS (
+       UPDATE projects
+       SET status = $3,
+           sample_terms = COALESCE($5, sample_terms),
+           estimated_delivery = CASE WHEN $3 = 'sample_preparing'
+             THEN CURRENT_DATE + 7 ELSE estimated_delivery END,
+           updated_at = now()
+       WHERE id = $1 AND client_id = $2 AND status = $4 RETURNING *
+     ), first_version AS (
+       INSERT INTO sample_versions (project_id, version)
+       SELECT id, 1 FROM updated WHERE status = 'sample_preparing'
+       ON CONFLICT DO NOTHING
+     )
+     SELECT ${COLUMNS} FROM updated`,
     [project.id, clientId, target, project.status, terms],
   );
   if (rows.length === 0) {
     return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');
   }
   if (choice === 'sample') simulateShipping(project.id, clientId);
+  res.json(await toProject(rows[0]));
+});
+
+// Retour après test : le client note la version reçue, puis la valide ou
+// demande une modification, qui ouvre la version suivante (préparée en
+// RECTIFICATION_DAYS jours, payante à partir de la V4).
+projects.post('/:id/feedback', async (req, res) => {
+  const clientId = clientOf(res).id;
+  const feedback = parseFeedback(req.body);
+  if (typeof feedback === 'string') return badRequest(res, feedback);
+  const project = await findProject(clientId, req.params.id);
+  if (!project) return notFound(res);
+  if (!['shipped', 'testing'].includes(project.status)) {
+    return badRequest(
+      res,
+      project.status === 'validated'
+        ? 'Cette version est déjà validée'
+        : "Vous pourrez donner votre avis quand l'échantillon sera arrivé",
+    );
+  }
+
+  const next = feedback.decision === 'modify';
+  const { rows } = await db.query(
+    `WITH current_version AS (
+       UPDATE sample_versions v
+       SET score = $3, comment = NULLIF($4, ''), decision = $5,
+           answered_at = now()
+       FROM projects p
+       WHERE v.project_id = p.id AND p.id = $1 AND p.client_id = $2
+         AND p.status = $6 AND v.decision IS NULL
+         AND v.version = (SELECT max(version) FROM sample_versions
+                          WHERE project_id = p.id)
+       RETURNING v.version
+     ), next_version AS (
+       INSERT INTO sample_versions (project_id, version, fee)
+       SELECT $1, version + 1, $7 FROM current_version WHERE $5 = 'modify'
+     ), updated AS (
+       UPDATE projects
+       SET status = CASE WHEN $5 = 'modify' THEN 'sample_preparing'
+                         ELSE 'validated' END,
+           estimated_delivery = CASE WHEN $5 = 'modify'
+             THEN CURRENT_DATE + $8::int ELSE estimated_delivery END,
+           updated_at = now()
+       WHERE id = $1 AND client_id = $2 AND status = $6
+         AND EXISTS (SELECT 1 FROM current_version)
+       RETURNING *
+     )
+     SELECT ${COLUMNS} FROM updated`,
+    [
+      project.id,
+      clientId,
+      feedback.score,
+      feedback.comment,
+      feedback.decision,
+      project.status,
+      feeFor((await loadVersions(project.id)).length + 1),
+      RECTIFICATION_DAYS,
+    ],
+  );
+  if (rows.length === 0) {
+    return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');
+  }
+  if (next) simulateShipping(project.id, clientId);
   res.json(await toProject(rows[0]));
 });

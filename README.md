@@ -91,6 +91,8 @@ Sous Windows, les changements de fichiers ne sont pas toujours détectés dans l
 5. **Suivi** : la frise du projet et « Mes projets enregistrés ».
 6. **Échantillon** : l'offre dépend des réponses ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)). Avec « Vanille Amande » (diffusion restreinte, revue réglementaire en cours hors France et Belgique), l'écran oriente vers un expert ; avec « Masquant Protéine », France et un lancement dans moins de 6 mois, l'échantillon est offert ; avec moins de 20 kg et sans date, il est facturé puis déduit de la première commande. La frise passe à « expédié » après quelques secondes : c'est une simulation de démo, il n'y a pas de logistique derrière.
 
+7. **Retour après test** : dans **Suivi**, ouvrez « Shake protéiné Mangue Passion ». L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle est payante (350 €), car V1 à V3 sont incluses d'après la FAQ Data.
+
 Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
 
 ### Comment l'assistant choisit et explique
