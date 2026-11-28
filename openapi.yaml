@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.3.0
+  version: 0.4.0
   description: >
     Contrat d'API du prototype (thématique 2), aligné sur les wireframes Figma
     « Maquettes Givaudan G10 » (5 étapes : besoin, propositions, affinage,
@@ -225,17 +225,56 @@ components:
       type: object
       required: [id, reference, name, universe]
       properties:
-        id: { type: string, example: PR-007 }
-        reference: { type: string, example: FLV-203 }
-        name: { type: string, example: Vanille Amande }
+        id: { type: string, example: PR-001 }
+        reference: { type: string, example: FLV-201 }
+        name: { type: string, example: Mangue Passion }
         universe: { $ref: '#/components/schemas/Universe' }
-        family: { type: string, example: Gourmand }
-        profile: { type: string, example: 'vanille crémeuse, amande, biscuit' }
-        application: { type: string, example: shake protéiné }
+        family: { type: string, example: Fruité }
+        profile:
+          {
+            type: string,
+            example: 'mangue mûre, fruit de la passion, note tropicale',
+          }
+        application:
+          type: string
+          description: Applications recommandées, séparées par des virgules
+          example: 'boisson protéinée, smoothie, yaourt'
         badges:
           type: array
+          description: Statut, puis certifications
           items: { type: string }
-          example: [Kosher, Natural]
+          example: [Disponible, vegan, halal]
+        status:
+          type: string
+          description: >
+            approved = disponible ; restricted = diffusion restreinte ;
+            development = en développement (échantillon possible, pas encore
+            commandable)
+          enum: [approved, restricted, development]
+        statusNote:
+          type: string
+          example: revue réglementaire en cours pour les autres pays
+        naturalness: { type: string, example: 100 % naturel }
+        certifications:
+          type: array
+          items: { type: string }
+          example: [vegan, halal]
+        priceEurKg:
+          type: number
+          description: Prix catalogue indicatif, hors transport
+          example: 48
+        moqKg:
+          type: number
+          description: Quantité minimale de commande
+          example: 5
+        leadTimeDays:
+          type: integer
+          description: Délai de fabrication, en jours ouvrés
+          example: 15
+        markets:
+          type: array
+          items: { type: string }
+          example: [France, Allemagne, Pays-Bas]
     Proposition:
       type: object
       description: Une carte de l'écran 2
@@ -282,7 +321,7 @@ components:
       properties:
         market:
           type: string
-          enum: [France, Belgique, Allemagne, Italie, Pays-Bas, other]
+          enum: [France, Belgique, Allemagne, Italie, Pays-Bas, Espagne, other]
         volume: { type: string, enum: [lt20, '20to100', gt100, unknown] }
         launch: { type: string, enum: [lt6m, 6to12m, none] }
         constraint:

@@ -439,6 +439,7 @@ function propositionDetail(
       { class: 'highlight' },
       proposition.profileHighlight || product.profile,
     ),
+    factSheet(product),
     proposition.glossary?.length
       ? h(
           'div',
@@ -456,6 +457,35 @@ function propositionDetail(
     h('h3', {}, 'Pourquoi cette référence ?'),
     h('p', { class: 'reason' }, proposition.reason),
   ];
+}
+
+// Les chiffres de la fiche catalogue (jeu de données Data) : de quoi décider
+// sans écrire au service client
+function factSheet(product: Proposition['product']) {
+  const facts = [
+    product.application && ['Applications', product.application],
+    product.naturalness && ['Naturalité', product.naturalness],
+    product.priceEurKg !== undefined && [
+      'Prix indicatif',
+      `${product.priceEurKg} €/kg, hors transport`,
+    ],
+    product.moqKg !== undefined && ['Commande minimale', `${product.moqKg} kg`],
+    product.leadTimeDays !== undefined && [
+      'Fabrication',
+      `${product.leadTimeDays} jours ouvrés`,
+    ],
+    product.markets?.length && ['Marchés', product.markets.join(', ')],
+    product.statusNote && ['À savoir', product.statusNote],
+  ].filter((fact): fact is [string, string] => Boolean(fact));
+  if (facts.length === 0) return null;
+  return h(
+    'dl',
+    { class: 'facts' },
+    ...facts.flatMap(([term, value]) => [
+      h('dt', {}, term),
+      h('dd', {}, value),
+    ]),
+  );
 }
 
 $('#edit-brief').addEventListener('click', () => show(1));
@@ -979,8 +1009,7 @@ function renderNextStep() {
     ),
   );
 
-  const restricted =
-    proposition?.product.badges?.includes('Diffusion restreinte') ?? false;
+  const restricted = proposition?.product.status === 'restricted';
   const expertFirst = offer?.decision === 'expert';
   const expertCard = h(
     'article',

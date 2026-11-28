@@ -546,6 +546,22 @@ textarea:focus {
   color: var(--muted);
 }
 
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 12px 0 4px;
+  font-size: 0.85rem;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
 /* --- Étape 3 --- */
 
 .refine {
