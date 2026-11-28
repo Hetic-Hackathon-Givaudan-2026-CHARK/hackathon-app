@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.5.0
+  version: 0.6.0
   description: >
     Contrat d'API du prototype (thématique 2), aligné sur les wireframes Figma
     « Maquettes Givaudan G10 » (5 étapes : besoin, propositions, affinage,
@@ -215,6 +215,73 @@ paths:
           description: Pas de session
         '404':
           description: Projet inconnu pour ce client
+  /api/orders:
+    get:
+      summary: Liste les commandes du client connecté (écran 4, « Mes commandes »)
+      responses:
+        '200':
+          description: Commandes, de la plus récente à la plus ancienne
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Order' }
+        '401':
+          description: Pas de session
+    post:
+      summary: Passe une commande, depuis un projet validé ou en réassort (ADR 0017)
+      description: >
+        Avec `projectId` : le projet doit être au statut `validated` et
+        `productId` être sa référence choisie. Sans `projectId` : la référence
+        doit être au statut `approved` (« disponible ») ou déjà commandée par
+        le client. Le prix, la remise et la date de livraison sont calculés
+        par l'API (voir `/api/orders/quote`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderRequest' }
+      responses:
+        '201':
+          description: >
+            Commande enregistrée (statut `confirmed`) ; le projet d'origine
+            passe à `ordered`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400':
+          description: >
+            Quantité sous le minimum, marché non autorisé, référence non
+            commandable, ou projet pas encore validé
+        '401':
+          description: Pas de session
+        '404':
+          description: Référence ou projet inconnu pour ce client
+  /api/orders/quote:
+    post:
+      summary: Calcule le prix et la date de livraison d'une commande, sans l'enregistrer
+      description: >
+        Règles de la FAQ du service Data : prix catalogue au kilo hors
+        transport, remise de 5 % dès 500 kg et de 10 % dès 1 000 kg, quantité
+        minimale de la fiche, délai = fabrication + 5 jours ouvrés de
+        transport. Une référence en développement n'est pas commandable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderRequest' }
+      responses:
+        '200':
+          description: Devis
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+        '400':
+          description: Commande impossible (la raison est dans `error`)
+        '401':
+          description: Pas de session
+        '404':
+          description: Référence ou projet inconnu pour ce client
 components:
   securitySchemes:
     session:
@@ -401,12 +468,79 @@ components:
           type: integer
           description: Coût de la version en euros (0 jusqu'à la V3, 350 ensuite)
           example: 0
+    OrderRequest:
+      type: object
+      required: [productId, quantityKg, market]
+      properties:
+        productId: { type: string, example: PR-001 }
+        quantityKg: { type: number, exclusiveMinimum: 0, example: 800 }
+        market:
+          type: string
+          description: Pays de livraison, parmi les marchés de la référence
+          example: France
+        projectId:
+          type: string
+          format: uuid
+          description: Projet validé dont la commande est issue
+    Quote:
+      type: object
+      required:
+        [
+          productId,
+          quantityKg,
+          unitPriceEurKg,
+          discountPct,
+          amountEur,
+          moqKg,
+          estimatedDelivery,
+        ]
+      properties:
+        productId: { type: string, example: PR-001 }
+        quantityKg: { type: number, example: 800 }
+        unitPriceEurKg: { type: number, example: 48 }
+        discountPct: { type: integer, enum: [0, 5, 10], example: 5 }
+        amountEur:
+          type: number
+          description: Montant hors transport, remise déduite
+          example: 36480
+        moqKg: { type: number, example: 5 }
+        estimatedDelivery: { type: string, format: date }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/Quote'
+        - type: object
+          required: [id, product, market, status, orderedAt]
+          properties:
+            id: { type: string, example: CMD-2026-0001 }
+            product:
+              type: object
+              required: [id, reference, name, universe]
+              properties:
+                id: { type: string }
+                reference: { type: string }
+                name: { type: string }
+                universe: { $ref: '#/components/schemas/Universe' }
+            market: { type: string, example: France }
+            projectId: { type: string, format: uuid }
+            status:
+              type: string
+              description: >
+                confirmed = confirmée ; preparing = en préparation ;
+                producing = en production ; shipped = expédiée ;
+                delivered = livrée ; cancelled = annulée
+              enum:
+                [confirmed, preparing, producing, shipped, delivered, cancelled]
+            orderedAt: { type: string, format: date-time }
+            reorderable:
+              type: boolean
+              description: La référence peut être commandée à nouveau (réassort)
     ProjectStatus:
       type: string
       description: >
         Frise de l'écran 4. draft = brouillon ; brief_validated = brief validé ;
         sample_preparing = échantillon en préparation ; shipped = expédié ;
-        testing = test en cours ; validated = version validée ;
+        testing = test en cours ; validated = version validée ; ordered =
+        commandé (une commande est issue du projet) ;
         expert_requested = expert demandé.
       enum:
         [
@@ -416,6 +550,7 @@ components:
           shipped,
           testing,
           validated,
+          ordered,
           expert_requested,
         ]
     ProjectSummary:

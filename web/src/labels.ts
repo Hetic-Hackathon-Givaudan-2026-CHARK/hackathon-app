@@ -1,6 +1,12 @@
 // Libellés de l'interface (repris des wireframes) et synthèse de l'écran 3,
 // calculée dans le navigateur
-import type { Adjustments, Qualification, Status, Universe } from './api';
+import type {
+  Adjustments,
+  OrderStatus,
+  Qualification,
+  Status,
+  Universe,
+} from './api';
 
 export const UNIVERSE_LABELS: Record<Universe, string> = {
   flavor: 'Arômes alimentaires',
@@ -19,6 +25,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   shipped: 'Expédié',
   testing: 'Test en cours',
   validated: 'Version validée',
+  ordered: 'Commandé',
   expert_requested: 'Expert demandé',
 };
 
@@ -37,6 +44,7 @@ export const TIMELINE: { status: Status; label: string; waiting: string }[] = [
     label: 'Version validée',
     waiting: 'Après votre avis',
   },
+  { status: 'ordered', label: 'Commandé', waiting: 'Après validation' },
 ];
 
 // Politique de la FAQ Data : V1 à V3 incluses, 350 € à partir de la V4
@@ -326,3 +334,23 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
 export const formatDate = (iso: string): string =>
   // Une date seule (AAAA-MM-JJ) est lue à midi pour éviter un décalage de fuseau
   DATE.format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso));
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  confirmed: 'Confirmée',
+  preparing: 'En préparation',
+  producing: 'En production',
+  shipped: 'Expédiée',
+  delivered: 'Livrée',
+  cancelled: 'Annulée',
+};
+
+const EUROS = new Intl.NumberFormat('fr-FR', {
+  style: 'currency',
+  currency: 'EUR',
+  maximumFractionDigits: 2,
+});
+
+export const formatEuros = (value: number): string => EUROS.format(value);
+
+export const formatKg = (value: number): string =>
+  `${new Intl.NumberFormat('fr-FR').format(value)} kg`;

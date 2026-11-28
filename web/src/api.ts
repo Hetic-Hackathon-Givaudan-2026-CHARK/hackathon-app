@@ -11,6 +11,7 @@ export type Status =
   | 'shipped'
   | 'testing'
   | 'validated'
+  | 'ordered'
   | 'expert_requested';
 
 export type Client = { id: string; name: string; company: string };
@@ -71,6 +72,35 @@ export type SampleVersion = {
   comment?: string;
   decision?: 'validate' | 'modify';
   fee: number;
+};
+
+// Commande et devis (ADR 0017) : prix et dates calculés par l'API
+export type Quote = {
+  productId: string;
+  quantityKg: number;
+  unitPriceEurKg: number;
+  discountPct: number;
+  amountEur: number;
+  moqKg: number;
+  estimatedDelivery: string;
+};
+
+export type OrderStatus =
+  | 'confirmed'
+  | 'preparing'
+  | 'producing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
+
+export type Order = Quote & {
+  id: string;
+  product: { id: string; reference: string; name: string; universe: Universe };
+  market: string;
+  projectId?: string;
+  status: OrderStatus;
+  orderedAt: string;
+  reorderable?: boolean;
 };
 
 export type ProjectSummary = {

@@ -8,10 +8,12 @@ import {
   ApiError,
   type Adjustments,
   type Client,
+  type Order,
   type Project,
   type ProjectSummary,
   type Proposition,
   type Qualification,
+  type Quote,
   type Status,
   type Universe,
 } from './api';
@@ -20,7 +22,10 @@ import {
   EXAMPLES,
   FREE_VERSIONS,
   formatDate,
+  formatEuros,
+  formatKg,
   levelIndex,
+  ORDER_STATUS_LABELS,
   PROFILE_LABELS,
   type Question,
   questionsFor,
@@ -735,6 +740,11 @@ function panelCopy(project: Project): { title: string; text: string } {
         title: `Test en cours${label}`,
         text: "Testez l'échantillon dans votre produit, puis donnez votre avis ci-dessous.",
       };
+    case 'ordered':
+      return {
+        title: `Version${label} commandée`,
+        text: 'Votre commande est enregistrée : suivez-la dans « Mes commandes ».',
+      };
     case 'validated':
       return {
         title: `Version${label} validée`,
@@ -988,6 +998,255 @@ function renderTracking() {
       renderProjectList();
     })
     .catch(() => undefined);
+  refreshOrders();
+}
+
+// --- Commandes et réassorts (ADR 0017) ---
+
+let orders: Order[] = [];
+
+function refreshOrders() {
+  api<Order[]>('GET', '/orders')
+    .then((list) => {
+      orders = list;
+      renderOrderList();
+    })
+    .catch(() => undefined);
+}
+
+function renderOrderList() {
+  const rows = orders.map((order) =>
+    h(
+      'tr',
+      {},
+      h(
+        'th',
+        { scope: 'row' },
+        h(
+          'span',
+          { class: 'project-name' },
+          `${order.product.name} ${order.product.reference} · ${formatKg(order.quantityKg)}`,
+        ),
+        h(
+          'span',
+          { class: 'updated' },
+          `${order.id} · ${formatEuros(order.amountEur)} · commandée le ${formatDate(order.orderedAt)}`,
+        ),
+      ),
+      h(
+        'td',
+        { class: 'hint' },
+        ORDER_STATUS_LABELS[order.status],
+        order.estimatedDelivery && order.status !== 'delivered'
+          ? ` · livraison estimée le ${formatDate(order.estimatedDelivery)}`
+          : '',
+      ),
+      h(
+        'td',
+        {},
+        order.reorderable
+          ? h(
+              'button',
+              {
+                type: 'button',
+                class: 'link-strong',
+                'aria-label': `Commander à nouveau ${order.product.name}`,
+                click: () => openReorder(order),
+              },
+              'Commander à nouveau →',
+            )
+          : null,
+      ),
+    ),
+  );
+  $('#order-list').replaceChildren(
+    ...(rows.length > 0
+      ? rows
+      : [
+          h(
+            'tr',
+            {},
+            h(
+              'td',
+              { colspan: '3', class: 'hint' },
+              'Aucune commande pour le moment.',
+            ),
+          ),
+        ]),
+  );
+}
+
+// Réassort : même référence, même quantité, même pays, devis recalculé
+function openReorder(order: Order) {
+  const panel = $('#order-panel');
+  panel.replaceChildren(
+    orderForm({
+      title: `Réassort : ${order.product.name} ${order.product.reference}`,
+      productId: order.product.id,
+      quantityKg: order.quantityKg,
+      markets: [order.market],
+      onDone: () => {
+        refreshOrders();
+      },
+      onCancel: () => panel.replaceChildren(),
+    }),
+  );
+  panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+// Le formulaire de commande : quantité et pays, devis recalculé par l'API à
+// chaque changement, puis confirmation. Le navigateur n'envoie aucun prix.
+function orderForm(options: {
+  title: string;
+  productId: string;
+  quantityKg: number;
+  markets: string[];
+  market?: string;
+  projectId?: string;
+  onDone: (order: Order) => void;
+  onCancel?: () => void;
+}) {
+  const quantity = h('input', {
+    type: 'number',
+    id: 'order-quantity',
+    min: '0',
+    step: 'any',
+    inputmode: 'decimal',
+    value: String(options.quantityKg),
+  });
+  const market = h(
+    'select',
+    { id: 'order-market' },
+    ...options.markets.map((name) =>
+      h(
+        'option',
+        {
+          value: name,
+          selected: name === (options.market ?? options.markets[0]),
+        },
+        name,
+      ),
+    ),
+  );
+  const quoteBox = h('div', { class: 'quote', 'aria-live': 'polite' });
+  const confirm = h(
+    'button',
+    { type: 'button', class: 'primary', disabled: true },
+    'Passer la commande',
+  );
+  const request = () => ({
+    productId: options.productId,
+    quantityKg: Number(quantity.value),
+    market: market.value,
+    ...(options.projectId && { projectId: options.projectId }),
+  });
+
+  let timer: number | undefined;
+  const refresh = () => {
+    clearTimeout(timer);
+    confirm.disabled = true;
+    timer = window.setTimeout(async () => {
+      try {
+        const quote = await api<Quote>('POST', '/orders/quote', request());
+        quoteBox.replaceChildren(
+          h(
+            'p',
+            { class: 'quote-amount' },
+            `${formatEuros(quote.amountEur)} hors transport`,
+          ),
+          h(
+            'p',
+            { class: 'hint' },
+            `${formatKg(quote.quantityKg)} × ${formatEuros(quote.unitPriceEurKg)}/kg`,
+            quote.discountPct > 0
+              ? ` · remise volume de ${quote.discountPct} %`
+              : ' · remise de 5 % dès 500 kg, 10 % dès 1 000 kg',
+            ` · minimum ${formatKg(quote.moqKg)}`,
+          ),
+          h(
+            'p',
+            { class: 'hint' },
+            `Livraison estimée le ${formatDate(quote.estimatedDelivery)} (fabrication et transport).`,
+          ),
+        );
+        confirm.disabled = false;
+      } catch (error) {
+        quoteBox.replaceChildren(
+          h(
+            'p',
+            { class: 'quote-error' },
+            error instanceof ApiError ? error.message : 'Devis indisponible.',
+          ),
+        );
+      }
+    }, 300);
+  };
+  quantity.addEventListener('input', refresh);
+  market.addEventListener('change', refresh);
+
+  const form = h(
+    'form',
+    {
+      class: 'box order-form',
+      submit: (event: Event) => event.preventDefault(),
+    },
+    h('h3', {}, options.title),
+    h(
+      'div',
+      { class: 'order-fields' },
+      h(
+        'div',
+        {},
+        h('label', { class: 'label', for: 'order-quantity' }, 'Quantité (kg)'),
+        quantity,
+      ),
+      h(
+        'div',
+        {},
+        h('label', { class: 'label', for: 'order-market' }, 'Livraison en'),
+        market,
+      ),
+    ),
+    quoteBox,
+    h(
+      'p',
+      { class: 'hint simulation-note' },
+      "Démonstration : la commande est enregistrée sans paiement ni ERP ; l'adresse de livraison est confirmée par le service client sous 48 h ouvrées.",
+    ),
+    h(
+      'div',
+      { class: 'feedback-actions' },
+      options.onCancel
+        ? h(
+            'button',
+            { type: 'button', class: 'secondary', click: options.onCancel },
+            'Annuler',
+          )
+        : null,
+      confirm,
+    ),
+  );
+  confirm.addEventListener('click', (event) =>
+    run(clicked(event), 'Commande…', async () => {
+      const order = await api<Order>('POST', '/orders', request());
+      form.replaceChildren(
+        h('h3', {}, `Commande ${order.id} confirmée`),
+        h(
+          'p',
+          {},
+          `${order.product.name} ${order.product.reference} · ${formatKg(order.quantityKg)} · ${formatEuros(order.amountEur)} hors transport`,
+        ),
+        h(
+          'p',
+          { class: 'hint' },
+          `Livraison estimée le ${formatDate(order.estimatedDelivery)}. Suivez-la dans « Mes commandes ».`,
+        ),
+      );
+      options.onDone(order);
+    }),
+  );
+  refresh();
+  return form;
 }
 
 function renderProjectList() {
@@ -1193,10 +1452,41 @@ function renderNextStep() {
       statusPanel(project),
       h('div', { class: 'choices' }, sampleCard),
     );
+  } else if (project.status === 'ordered') {
+    lead.textContent =
+      'Votre commande est passée : suivez-la dans « Mes commandes ».';
+    footnote.hidden = true;
+    $('#next-step').replaceChildren(recap, statusPanel(project));
   } else if (project.status === 'validated') {
     lead.textContent = `Version V${currentVersion(project)?.version ?? 1} validée : votre échantillon est prêt à devenir une commande.`;
     footnote.hidden = true;
-    $('#next-step').replaceChildren(recap, statusPanel(project));
+    const product = proposition?.product;
+    const markets = product?.markets ?? [];
+    const target = project.qualification?.market;
+    $('#next-step').replaceChildren(
+      ...nodes([
+        recap,
+        product && markets.length > 0
+          ? orderForm({
+              title: `Commander ${product.name} ${product.reference}`,
+              productId: product.id,
+              quantityKg: Math.max(product.moqKg ?? 0, 1),
+              markets,
+              market: target && markets.includes(target) ? target : undefined,
+              projectId: project.id,
+              // Le projet passe à « Commandé » : on le relit pour la frise
+              onDone: () => {
+                api<Project>('GET', `/projects/${project.id}`)
+                  .then((fresh) => {
+                    if (state.project?.id === fresh.id) state.project = fresh;
+                  })
+                  .catch(() => undefined);
+              },
+            })
+          : null,
+        statusPanel(project),
+      ]),
+    );
   } else {
     lead.textContent =
       project.sampleTerms === 'paid'

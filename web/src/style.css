@@ -750,6 +750,53 @@ input[type='range']::-moz-range-thumb {
 
 /* --- Étape 4 --- */
 
+#order-panel:not(:empty) {
+  margin-bottom: 16px;
+}
+
+.order-form {
+  display: grid;
+  gap: 12px;
+}
+
+.order-form h3 {
+  margin: 0;
+}
+
+.order-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.order-fields > div {
+  display: grid;
+  gap: 4px;
+}
+
+.order-fields input,
+.order-fields select {
+  min-width: 10em;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.quote p {
+  margin: 0;
+}
+
+.quote-amount {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.quote-error {
+  font-weight: 600;
+}
+
 .versions,
 .feedback {
   display: grid;
@@ -803,7 +850,7 @@ input[type='range']::-moz-range-thumb {
 
 .timeline {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 16px;
   margin: 20px 0 4px;
   padding: 0;

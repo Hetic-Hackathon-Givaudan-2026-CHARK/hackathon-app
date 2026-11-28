@@ -8,6 +8,7 @@ import { warmUpAssistant } from './assistant.js';
 import { config } from './config.js';
 import { dataStatus, warmUpData } from './data.js';
 import { db } from './db.js';
+import { orders } from './orders.js';
 import { projects } from './projects.js';
 import {
   clientOf,
@@ -50,6 +51,7 @@ app.get('/api/me', requireSession, (_req, res) => {
 });
 
 app.use('/api/projects', requireSession, projects);
+app.use('/api/orders', requireSession, orders);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Route inconnue' });
