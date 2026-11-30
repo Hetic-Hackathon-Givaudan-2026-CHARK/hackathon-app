@@ -37,6 +37,27 @@ export type Product = {
   markets?: string[];
 };
 
+// Compatibilité avec le besoin, à part du radar (ADR 0020)
+export type CompatibilityCriterion = {
+  key: 'universe' | 'application' | 'allergens' | 'certifications' | 'status';
+  label: string;
+  ok: boolean;
+  detail: string;
+};
+
+export type Compatibility = {
+  compatible: boolean;
+  criteria: CompatibilityCriterion[];
+};
+
+export type UnmetReason =
+  'no_match' | 'allergen' | 'certification' | 'application' | 'status';
+
+export type ProjectCompatibility = {
+  hasCompatibleReference: boolean;
+  unmetReason?: UnmetReason;
+};
+
 export type Proposition = {
   product: Product;
   matchScore: number;
@@ -44,6 +65,7 @@ export type Proposition = {
   profileHighlight?: string;
   glossary?: { term: string; plain: string }[];
   reason: string;
+  compatibility?: Compatibility;
 };
 
 export type Adjustments = {
@@ -153,6 +175,9 @@ export type Project = ProjectSummary & {
   versions?: SampleVersion[];
   estimatedDelivery?: string;
   sensory?: Sensory;
+  application?: string;
+  compatibility?: ProjectCompatibility;
+  recommendationConfirmedAt?: string;
 };
 
 export class ApiError extends Error {

@@ -10,6 +10,7 @@ import {
   ApiError,
   type Adjustments,
   type Client,
+  type Compatibility,
   type Order,
   type Project,
   type ProjectSummary,
@@ -23,6 +24,7 @@ import {
   DEFAULT_ADJUSTMENTS,
   EXAMPLES,
   formatDate,
+  formatDateTime,
   formatEuros,
   formatKg,
   FREE_VERSIONS,
@@ -42,6 +44,7 @@ import {
   UNIVERSE_CARDS,
   UNIVERSE_LABELS,
   understand,
+  UNMET_TEXT,
   VERSION_FEE_EUR,
 } from './labels';
 
@@ -227,6 +230,9 @@ const productLabel = (proposition: Proposition) =>
 const currentVersion = (project: Project) => project.versions?.at(-1);
 const universe = (): Universe =>
   state.project?.universe ?? state.universe ?? 'flavor';
+// ADR 0020 : aucune référence proposée ne respecte le besoin
+const isUnmet = () =>
+  state.project?.compatibility?.hasCompatibleReference === false;
 
 // --- Navigation ---
 
@@ -394,6 +400,8 @@ $('#brand').addEventListener('click', (event) => {
 $('#to-dashboard').addEventListener('click', () => show('tableau'));
 $('#to-expert').addEventListener('click', () => {
   if (reachable('echantillon')) show('echantillon');
+  // ADR 0020 : un besoin non couvert va à l'expert dès le brouillon
+  else if (isDraft() && isUnmet()) run(null, '', askExpert);
   else
     notify(
       'Validez d’abord votre brief : l’expert reçoit alors votre demande complète, sans rien réexpliquer.',
@@ -620,17 +628,34 @@ function composedBrief(chat: Chat): string {
 function finishChat(event: Event) {
   const chat = state.chat;
   run(clicked(event), 'Analyse de votre besoin…', async () => {
-    const body = { brief: composedBrief(chat), universe: universe() };
-    let project = chat.projectId
-      ? await api<Project>(
-          'POST',
-          `/projects/${chat.projectId}/propositions`,
-          body,
-        )
-      : await api<Project>('POST', '/projects', body);
-    project = await api<Project>('PATCH', `/projects/${project.id}`, {
-      qualification: chat.answers,
-    });
+    // Le produit de la conversation sert au critère « application » (ADR 0020)
+    const application =
+      chat.productType && chat.productType !== 'Autre'
+        ? chat.productType
+        : undefined;
+    const body = {
+      brief: composedBrief(chat),
+      universe: universe(),
+      ...(application && { application }),
+    };
+    let project: Project;
+    if (chat.projectId) {
+      project = await api<Project>(
+        'POST',
+        `/projects/${chat.projectId}/propositions`,
+        body,
+      );
+      project = await api<Project>('PATCH', `/projects/${project.id}`, {
+        qualification: chat.answers,
+      });
+    } else {
+      // Les réponses partent avec le brief : la compatibilité et le radar les
+      // connaissent dès la création
+      project = await api<Project>('POST', '/projects', {
+        ...body,
+        qualification: chat.answers,
+      });
+    }
     state.project = project;
     state.viewedId = null;
     state.side = { open: true, log: [], text: '' };
@@ -916,6 +941,83 @@ function scene(title: string, proposition?: Proposition) {
   );
 }
 
+// --- Compatibilité (ADR 0020) : toujours à part du radar ---
+
+function compatibilityBadge(compatibility?: Compatibility) {
+  if (!compatibility) return null;
+  const failed = compatibility.criteria
+    .filter((criterion) => !criterion.ok)
+    .map((criterion) => criterion.label.toLowerCase());
+  return h(
+    'span',
+    {
+      class: compatibility.compatible
+        ? 'compat-badge is-ok'
+        : 'compat-badge is-ko',
+    },
+    compatibility.compatible
+      ? '✓ Compatible avec votre besoin'
+      : `✕ Non conforme : ${failed.join(', ')}`,
+  );
+}
+
+function compatibilityList(compatibility: Compatibility) {
+  return h(
+    'ul',
+    { class: 'compat-list' },
+    ...compatibility.criteria.map((criterion) =>
+      h(
+        'li',
+        { class: criterion.ok ? 'is-ok' : 'is-ko' },
+        h(
+          'span',
+          { class: 'compat-icon', 'aria-hidden': 'true' },
+          criterion.ok ? '✓' : '✕',
+        ),
+        h(
+          'span',
+          {},
+          h(
+            'strong',
+            {},
+            `${criterion.label} : ${criterion.ok ? 'conforme' : 'non conforme'}`,
+          ),
+          h('span', { class: 'muted small' }, criterion.detail),
+        ),
+      ),
+    ),
+  );
+}
+
+async function askExpert() {
+  state.project = await api<Project>(
+    'POST',
+    `/projects/${state.project!.id}/next-step`,
+    { choice: 'expert' },
+  );
+  show('echantillon');
+}
+
+const requestExpert = (event: Event) =>
+  run(clicked(event), 'Demande en cours…', askExpert);
+
+// Le besoin n'est couvert par aucune référence : on le dit, et l'expert
+// passe en premier
+function unmetBanner(project: Project) {
+  const reason = project.compatibility?.unmetReason ?? 'no_match';
+  return h(
+    'div',
+    { class: 'card unmet', role: 'status' },
+    h('strong', {}, 'Aucune référence ne couvre entièrement votre besoin'),
+    h(
+      'p',
+      { class: 'small' },
+      `Raison principale : ${UNMET_TEXT[reason]}. Les références restent affichées, mais un expert Givaudan peut vous proposer une solution sur mesure, sans que vous ayez à tout réexpliquer.`,
+    ),
+    isDraft() ? button('Parler à un expert', requestExpert, 'primary') : null,
+  );
+}
+
 // --- 3. Propositions ---
 
 // La carte affichée : celle que le client regarde, sinon la référence déjà
@@ -973,6 +1075,7 @@ function renderPropositions() {
             'Sélectionnez-en une pour la voir prendre forme.',
           ),
         ),
+        isUnmet() ? unmetBanner(project) : null,
         ...project.propositions.map((proposition) =>
           propositionCard(proposition, proposition === current),
         ),
@@ -981,9 +1084,19 @@ function renderPropositions() {
     h(
       'div',
       { class: 'actionbar' },
-      button('Parler à un expert', () => $('#to-expert').click(), 'secondary'),
+      isUnmet() && isDraft()
+        ? button('Parler à un expert', requestExpert, 'primary')
+        : button(
+            'Parler à un expert',
+            () => $('#to-expert').click(),
+            'secondary',
+          ),
       button(
-        isDraft() ? 'Affiner cette proposition →' : 'Voir le profil affiné →',
+        isDraft()
+          ? isUnmet()
+            ? 'Affiner quand même →'
+            : 'Affiner cette proposition →'
+          : 'Voir le profil affiné →',
         (event) =>
           run(clicked(event), 'Un instant…', async () => {
             // Le choix n'est enregistré qu'ici, au passage à l'affinage
@@ -997,7 +1110,7 @@ function renderPropositions() {
             }
             show('affinage');
           }),
-        'primary',
+        isUnmet() && isDraft() ? 'secondary' : 'primary',
         { disabled: !isDraft() && !selected() },
       ),
     ),
@@ -1028,6 +1141,7 @@ function propositionCard(proposition: Proposition, active: boolean) {
         h('span', { class: 'match' }, `${proposition.matchScore} %`),
       ),
       h('span', { class: 'muted small' }, proposition.summary),
+      compatibilityBadge(proposition.compatibility),
       chosen && !isDraft()
         ? h('span', { class: 'tag-accent' }, 'Retenue pour votre projet')
         : null,
@@ -1086,6 +1200,14 @@ function propositionDetail(proposition: Proposition) {
         ),
       ),
     ),
+    proposition.compatibility
+      ? h(
+          'div',
+          { class: 'notes' },
+          h('span', { class: 'eyebrow' }, 'Compatibilité avec votre besoin'),
+          compatibilityList(proposition.compatibility),
+        )
+      : null,
     factSheet(product),
   );
 }
@@ -1283,6 +1405,19 @@ function renderAffinage() {
           proposition,
         ),
         sensory?.element,
+        proposition.compatibility
+          ? h(
+              'section',
+              { class: 'card compat-card', 'aria-label': 'Compatibilité' },
+              h('h2', {}, 'Compatibilité de la référence'),
+              h(
+                'p',
+                { class: 'muted small' },
+                'Critères à part du radar : ils ne changent pas le score sensoriel.',
+              ),
+              compatibilityList(proposition.compatibility),
+            )
+          : null,
       ),
       h(
         'aside',
@@ -1615,11 +1750,15 @@ function renderEchantillon() {
     project.status === 'brief_validated' ||
     project.status === 'expert_requested';
   const copy = offerCopy(project);
+  const proposition = selected();
+  // ADR 0020 : la recommandation est confirmée avant l'échantillon
+  const confirmed = Boolean(project.recommendationConfirmedAt);
+  const expertFirst = offer?.decision === 'expert' || isUnmet();
 
   // ADR 0016 : l'API décide de l'offre à partir des 4 réponses
   const sampleCard = h(
     'article',
-    { class: 'card choice highlight' },
+    { class: expertFirst ? 'card choice' : 'card choice highlight' },
     h('span', { class: 'eyebrow' }, 'Tester'),
     h('h2', {}, 'Recevoir mon échantillon'),
     h(
@@ -1634,18 +1773,26 @@ function renderEchantillon() {
           ...offer.reasons.map((reason) => h('li', {}, reason)),
         )
       : null,
-    h('p', { class: 'choice-note' }, copy.note),
+    h(
+      'p',
+      { class: 'choice-note' },
+      offer && offer.decision !== 'expert' && !confirmed
+        ? 'Confirmez d’abord la recommandation ci-dessus'
+        : copy.note,
+    ),
     button(
       copy.label,
       offer
         ? chooseNextStep('sample', 'Commande en cours…')
         : () => show('affinage'),
       'primary wide',
-      { disabled: offer?.decision === 'expert' },
+      {
+        disabled:
+          offer?.decision === 'expert' || (Boolean(offer) && !confirmed),
+      },
     ),
   );
 
-  const expertFirst = offer?.decision === 'expert';
   const expertCard = h(
     'article',
     { class: expertFirst ? 'card choice highlight' : 'card choice' },
@@ -1654,11 +1801,13 @@ function renderEchantillon() {
     h(
       'p',
       {},
-      expertFirst
-        ? 'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.'
-        : restricted
-          ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
-          : 'Un expert Givaudan reçoit ce résumé : vous n’avez rien à réexpliquer.',
+      isUnmet()
+        ? 'Recommandé : aucune référence du catalogue ne couvre entièrement votre besoin. Un spécialiste vous propose une solution sur mesure.'
+        : expertFirst
+          ? 'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.'
+          : restricted
+            ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
+            : 'Un expert Givaudan reçoit ce résumé : vous n’avez rien à réexpliquer.',
     ),
     project.status === 'expert_requested'
       ? h(
@@ -1707,13 +1856,16 @@ function renderEchantillon() {
         ),
       ),
       summaryCard(project),
+      sampleOpen && proposition ? confirmCard(project, proposition) : null,
       sampleOpen
         ? h(
             'div',
             { class: 'choices' },
-            sampleCard,
-            expertCard,
-            saveCard(project),
+            ...(!proposition
+              ? [expertCard, saveCard(project)]
+              : expertFirst
+                ? [expertCard, sampleCard, saveCard(project)]
+                : [sampleCard, expertCard, saveCard(project)]),
           )
         : h(
             'div',
@@ -1728,6 +1880,62 @@ function renderEchantillon() {
             'Les coordonnées et l’adresse de livraison sont confirmées à l’étape suivante.',
           )
         : null,
+    ),
+  );
+}
+
+// ADR 0020 : « Cette recommandation correspond à mon besoin ». Horodatée par
+// l'API, elle ouvre la demande d'échantillon et compte dans la North Star.
+function confirmCard(project: Project, proposition: Proposition) {
+  if (project.recommendationConfirmedAt) {
+    return h(
+      'div',
+      { class: 'card confirm is-done', role: 'status' },
+      h(
+        'p',
+        {},
+        h('strong', {}, '✓ Recommandation confirmée'),
+        ` le ${formatDateTime(project.recommendationConfirmedAt)} : ${productLabel(proposition)} correspond à votre besoin.`,
+      ),
+    );
+  }
+  const compatibility = proposition.compatibility;
+  const facts = [
+    project.sensory && `profil sensoriel ${project.sensory.score}/100`,
+    compatibility &&
+      (compatibility.compatible
+        ? 'compatible avec vos critères'
+        : `non conforme : ${compatibility.criteria
+            .filter((criterion) => !criterion.ok)
+            .map((criterion) => criterion.label.toLowerCase())
+            .join(', ')}`),
+  ].filter(Boolean);
+  return h(
+    'div',
+    { class: 'card confirm' },
+    h('h2', {}, 'Cette recommandation correspond-elle à votre besoin ?'),
+    h(
+      'p',
+      {},
+      h('strong', {}, productLabel(proposition)),
+      facts.length > 0 ? ` · ${facts.join(' · ')}` : '',
+    ),
+    h(
+      'p',
+      { class: 'muted small' },
+      'Votre confirmation garantit que l’échantillon part sur la bonne référence. Si elle ne vous convient pas, parlez à un expert : il reprend votre demande telle quelle.',
+    ),
+    button(
+      'Oui, cette recommandation correspond à mon besoin',
+      (event) =>
+        run(clicked(event), 'Confirmation…', async () => {
+          state.project = await api<Project>(
+            'POST',
+            `/projects/${project.id}/confirm-recommendation`,
+          );
+          renderEchantillon();
+        }),
+      'primary',
     ),
   );
 }
