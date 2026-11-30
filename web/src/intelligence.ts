@@ -220,12 +220,20 @@ async function load() {
   render();
 }
 
-// Recharge l'instantané : les parcours de démo récents y apparaissent
+// « Actualiser » (ADR 0021) : l'API exporte les projets, appelle le
+// pipeline Data et enregistre l'instantané ; les parcours de démo récents y
+// apparaissent. Les filtres en cours sont gardés.
 async function refresh(button: HTMLButtonElement) {
   button.disabled = true;
   button.textContent = 'Actualisation…';
   try {
-    await load();
+    state.snapshot = await call<Snapshot>('POST', '/internal/kpi/refresh');
+    notify(
+      state.snapshot.source === 'data'
+        ? 'Instantané actualisé par le pipeline Data.'
+        : 'Instantané actualisé sans le pipeline Data : voir l’encadré de l’instantané.',
+    );
+    render();
   } catch (error) {
     notify(
       error instanceof HttpError
