@@ -27,4 +27,10 @@ export const config = {
   // Simulation de démo : délai avant qu'un échantillon commandé passe à
   // « expédié » (voir projects.ts). 0 désactive la simulation.
   demoShippingDelayMs: Number(env.DEMO_SHIPPING_DELAY_MS ?? 6000),
+  // ADR 0020 : clé HMAC des pseudonymes de client envoyés au service Data
+  pseudonymKey: env.PSEUDONYM_KEY ?? '',
+  // ADR 0021 : instantané des KPI livré par l'équipe Data (repli)
+  analyticsSnapshotFile:
+    env.ANALYTICS_SNAPSHOT_FILE ??
+    resolve(import.meta.dirname, '../../docs/contrats/analytics-snapshot.json'),
 };

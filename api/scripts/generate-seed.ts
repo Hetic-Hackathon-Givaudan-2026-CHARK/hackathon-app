@@ -398,6 +398,9 @@ const DEMO_PROJECTS: DemoProject[] = [
 
 const byId = new Map(catalogue.map(({ product }) => [product.id, product]));
 
+// Projets qui ont des versions d'échantillon
+const SAMPLE_STATUSES = ['sample_preparing', 'shipped', 'testing'];
+
 const projects = DEMO_PROJECTS.map((project) => {
   const propositions = project.propositions.map(([id, score, reason]) => {
     const product = byId.get(id);
@@ -413,6 +416,14 @@ const projects = DEMO_PROJECTS.map((project) => {
     throw new Error(`${project.name} : référence choisie hors propositions`);
   }
   const updatedAt = `now() - interval '${project.updatedDaysAgo} days'`;
+  // Un projet avec des versions d'échantillon est créé 2 jours avant sa V1
+  // (voir `versions` plus bas : une version tous les 21 jours, la dernière il
+  // y a une semaine). Sinon, la veille de sa dernière mise à jour.
+  const sampled = SAMPLE_STATUSES.includes(project.status);
+  const firstVersionDaysAgo = 7 + 21 * (project.versions?.length ?? 0);
+  const createdAt = sampled
+    ? `now() - interval '${firstVersionDaysAgo + 2} days'`
+    : `${updatedAt} - interval '1 day'`;
   return `  (${[
     text(project.id),
     text(project.clientId),
@@ -428,7 +439,7 @@ const projects = DEMO_PROJECTS.map((project) => {
     project.deliveryInDays === undefined
       ? 'NULL'
       : `CURRENT_DATE + ${project.deliveryInDays}`,
-    `${updatedAt} - interval '1 day'`,
+    createdAt,
     updatedAt,
   ].join(', ')})`;
 });
@@ -467,7 +478,6 @@ const orders = readCsv('orders.csv')
   });
 
 // Une ligne par version : les versions notées, puis la version en cours
-const SAMPLE_STATUSES = ['sample_preparing', 'shipped', 'testing'];
 const versions = DEMO_PROJECTS.flatMap((project) => {
   if (!SAMPLE_STATUSES.includes(project.status)) return [];
   const rated = project.versions ?? [];

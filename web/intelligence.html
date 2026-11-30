@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#BE5800" />
+    <meta name="robots" content="noindex" />
+    <title>CHARK Intelligence · Givaudan</title>
+  </head>
+  <body>
+    <!-- Tableau de bord interne (ADR 0020 et 0021) : réservé au compte
+         interne Givaudan, distinct des comptes clients -->
+    <header class="topbar">
+      <a class="brand" href="/intelligence">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <strong>Givaudan · CHARK Intelligence</strong>
+      </a>
+      <nav id="account" class="topnav" aria-label="Compte" hidden>
+        <span id="staff-name" class="muted"></span>
+        <button type="button" class="link" id="logout">Se déconnecter</button>
+      </nav>
+    </header>
+
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <main>
+      <section id="login" class="view login" hidden>
+        <span class="brand-dot big" aria-hidden="true"></span>
+        <h1>CHARK Intelligence</h1>
+        <p class="lead">
+          Le tableau de bord interne de Givaudan : l'autonomie des clients
+          (North Star), la conversion vers l'échantillon et les besoins que le
+          catalogue ne couvre pas encore.
+        </p>
+        <div class="accounts">
+          <button type="button" class="account" id="staff-login">
+            <strong>Continuer avec le compte interne</strong>
+            <span>Équipe CHARK Intelligence · Givaudan</span>
+          </button>
+        </div>
+        <p class="hint">
+          Compte de démonstration, sans mot de passe. Il n'ouvre aucune page
+          client, et un compte client n'ouvre pas ce tableau de bord.
+        </p>
+        <p class="hint"><a href="/">Aller à l'espace client</a></p>
+      </section>
+
+      <section id="dashboard" class="view dash" hidden></section>
+    </main>
+
+    <script type="module" src="/src/intelligence.ts"></script>
+  </body>
+</html>
