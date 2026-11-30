@@ -6,6 +6,7 @@ import type {
   Qualification,
   Status,
   Universe,
+  UnmetReason,
 } from './api';
 
 export const UNIVERSE_LABELS: Record<Universe, string> = {
@@ -554,6 +555,24 @@ export const formatDate = (iso: string): string =>
     /^1 /,
     '1er ',
   );
+
+const TIME = new Intl.DateTimeFormat('fr-FR', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+// « 30 novembre à 14:02 »
+export const formatDateTime = (iso: string): string =>
+  `${formatDate(iso)} à ${TIME.format(new Date(iso))}`;
+
+// Raison principale d'un besoin non couvert (ADR 0020), dite au client
+export const UNMET_TEXT: Record<UnmetReason, string> = {
+  allergen: 'les allergènes à déclarer ne respectent pas votre demande',
+  certification: 'les certifications demandées manquent',
+  application: 'elles ne sont pas conçues pour votre produit',
+  status: 'elles sont en diffusion restreinte',
+  no_match: 'aucune référence du catalogue ne répond à votre demande',
+};
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   confirmed: 'Confirmée',
