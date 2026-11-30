@@ -1,6 +1,12 @@
 # Hackathon App
 
-Prototype de commande accompagnée pour les petites entreprises clientes de Givaudan (thématique 2) : le client décrit son besoin avec ses mots, reçoit trois références expliquées simplement, répond à 4 questions sur son projet et affine le profil, suit son projet, puis commande un échantillon (offert, facturé ou préparé avec un expert selon ses réponses, [ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)) ou demande un expert.
+Prototype de commande accompagnée pour les petites entreprises clientes de Givaudan (thématique 2) :
+
+- le client décrit son besoin avec ses mots et reçoit trois références expliquées simplement ;
+- il affine le profil en suivant un radar sensoriel ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)) ;
+- il confirme que la recommandation lui convient, puis commande un échantillon (offert, facturé ou préparé avec un expert, [ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)) ou demande un expert.
+
+Côté Givaudan, le tableau de bord interne **CHARK Intelligence** suit la North Star et les besoins que le catalogue ne couvre pas ([ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md), [ADR 0021](./docs/adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)).
 
 Stack : Node 24, Express 5 (TypeScript), Vite + TypeScript sans framework, PostgreSQL 17, un assistant IA local (Ollama et `llama3.2:1b` via l'API compatible `/chat/completions`, [ADR 0013](./docs/adr/0013-assistant-local-ollama.md)) et le service RAG de l'équipe Data appelé par l'API ([ADR 0008](./docs/adr/0008-integration-du-service-data.md)). Architecture du prototype : [ADR 0007](./docs/adr/0007-architecture-du-prototype.md). Contrat d'API : [`openapi.yaml`](./openapi.yaml).
 
@@ -39,16 +45,18 @@ Tout se fait dans le dev container, jamais sur l'hôte Windows.
 
 Le fichier n'est jamais commité. Les valeurs par défaut sont dans [`api/.env.example`](./api/.env.example).
 
-| Variable                 | Rôle                                                                                            | Valeur pour la démo                    |
-| ------------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `DATABASE_URL`           | Connexion PostgreSQL                                                                            | `postgres://app:app@db:5432/app`       |
-| `AI_BASE_URL`            | API compatible `/chat/completions` : Ollama sur l'hôte                                          | `http://host.docker.internal:11434/v1` |
-| `AI_MODEL`               | Modèle de l'assistant                                                                           | `llama3.2:1b`                          |
-| `AI_API_KEY`             | Inutile avec Ollama                                                                             | vide                                   |
-| `AI_TIMEOUT_MS`          | Attente maximale du LLM, relance comprise, avant le repli sur les textes des fiches             | `30000`                                |
-| `DATA_API_URL`           | URL ngrok du service Data, sans `/docs` ni `/` final, à recopier à chaque redémarrage du tunnel | fournie par l'équipe Data              |
-| `DATA_API_TIMEOUT_MS`    | Délai maximal d'un appel au service Data                                                        | `8000`                                 |
-| `DEMO_SHIPPING_DELAY_MS` | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)    | `6000`                                 |
+| Variable                    | Rôle                                                                                                      | Valeur pour la démo                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `DATABASE_URL`              | Connexion PostgreSQL                                                                                      | `postgres://app:app@db:5432/app`       |
+| `AI_BASE_URL`               | API compatible `/chat/completions` : Ollama sur l'hôte                                                    | `http://host.docker.internal:11434/v1` |
+| `AI_MODEL`                  | Modèle de l'assistant                                                                                     | `llama3.2:1b`                          |
+| `AI_API_KEY`                | Inutile avec Ollama                                                                                       | vide                                   |
+| `AI_TIMEOUT_MS`             | Attente maximale du LLM, relance comprise, avant le repli sur les textes des fiches                       | `30000`                                |
+| `DATA_API_URL`              | URL du service Data (Modal ou ngrok), sans `/docs` ni `/` final                                           | fournie par l'équipe Data              |
+| `DATA_API_TIMEOUT_MS`       | Délai maximal d'un appel au service Data                                                                  | `8000`                                 |
+| `DATA_ANALYTICS_TIMEOUT_MS` | Délai maximal du calcul des KPI par le pipeline Data (« Actualiser »)                                     | `30000`                                |
+| `PSEUDONYM_KEY`             | Clé HMAC des pseudonymes de client envoyés au service Data ; sans elle, ils changent à chaque redémarrage | `openssl rand -hex 32`                 |
+| `DEMO_SHIPPING_DELAY_MS`    | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)              | `6000`                                 |
 
 Le service Data vit dans un dépôt séparé : [Hetic-Hackathon-Givaudan-2026-CHARK/equipe10](https://github.com/Hetic-Hackathon-Givaudan-2026-CHARK/equipe10). Son contrat est copié dans [`docs/contrats/data-api.openapi.json`](./docs/contrats/data-api.openapi.json).
 
@@ -78,7 +86,10 @@ npm run dev
 
 - **Interface Web :** [http://localhost:5173](http://localhost:5173)
 - **API :** [http://localhost:3000](http://localhost:3000)
+- **Tableau de bord interne CHARK Intelligence :** [http://localhost:5173/intelligence](http://localhost:5173/intelligence) (avec `docker compose` : [http://localhost:8080/intelligence](http://localhost:8080/intelligence))
 - **PostgreSQL :** `localhost:5432` (utilisateur `app`, mot de passe `app`, base `app`)
+
+Après un `git pull` qui ajoute un fichier à `db/init/` (ici `003` à `005`), remettez la base à jour : `npm run db:reset -w api`. Ces scripts sont rejouables : ils s'appliquent aussi à une base existante avec `psql -f`.
 
 Sous Windows, les changements de fichiers ne sont pas toujours détectés dans le conteneur : après un `git pull` ou un changement de branche, arrêtez puis relancez `npm run dev`.
 
@@ -91,12 +102,50 @@ L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](
 3. **Votre idée** : décrivez le projet à l'assistant, par exemple « Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée, vendue en France ». Il redit ce qu'il a compris (type de produit, contrainte, marché, volume, échéance) et ne pose que les questions de qualification restantes ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)) : ici, le volume annuel et le lancement. Les réponses se donnent en un clic. Sous les trois façons de commencer, « Repartir d'une de vos références » propose les produits déjà commandés ou testés par le client.
 4. **Propositions** : trois références, la scène de leurs notes, leurs badges (statut, certifications), leur fiche (prix indicatif, commande minimale, délai, marchés), « En clair » et « Pourquoi cette référence ? ». Le petit assistant accepte un détail (« plutôt pour une gamme bio ») et relance la recherche.
 5. **Affinage** : trois réglages indépendants, sans dosage ni total, et la synthèse en direct. Les 4 réponses sur le projet restent corrigeables, y compris celles que l'assistant a déduites de la phrase.
-6. **Échantillon** : le résumé de la demande, puis trois choix : l'échantillon (offert, facturé ou expert d'abord selon les réponses), un expert, ou enregistrer le projet. Avec « Vanille Amande » (diffusion restreinte), l'écran oriente vers un expert.
+   - Le **radar sensoriel** ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)) superpose trois tracés : le besoin initial, la référence recommandée et le profil personnalisé.
+   - Le **score** dit en points ce que chaque axe apporte. Bouger un curseur met à jour la scène, le radar et le score (« +17 pts »).
+   - La **compatibilité** (application, allergènes, certifications, statut) est affichée à part, en conforme / non conforme.
+6. **Échantillon** : le résumé de la demande, puis la confirmation « Oui, cette recommandation correspond à mon besoin ». Elle est horodatée et ouvre la demande d'échantillon ([ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md)).
+   - Ensuite, trois choix : l'échantillon (offert, facturé ou expert d'abord selon les réponses), un expert, ou enregistrer le projet.
+   - Avec « Vanille Amande » (diffusion restreinte), l'écran oriente vers un expert.
 7. **Suivi** : la frise passe à « Expédié » après quelques secondes (simulation de démo). Ouvrez ensuite, depuis le **Tableau de bord**, « Shake mangue passion allégé en sucre ». L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle coûte 350 €, car V1 à V3 sont incluses d'après la FAQ Data.
 8. **Commande et réassort** ([ADR 0017](./docs/adr/0017-commandes-et-reassorts.md)) : une fois la version validée, le suivi propose de commander, avec un devis recalculé à chaque changement (prix de la fiche, remise de 5 % dès 500 kg et de 10 % dès 1 000 kg, quantité minimale, livraison estimée). Dans le **Tableau de bord**, « Mes commandes » reprend les commandes du jeu Data, et « Commander à nouveau » relance un réassort en un clic.
 9. **Tableau de bord** : « À suivre » rassemble les notifications proactives, calculées à partir des projets et commandes du client : avis attendu sur un échantillon, version validée à commander, commande en retard, livraison proche et prochain réassort estimé d'après le rythme des commandes passées (Léa : Mangue Passion tous les 75 jours environ, avec la quantité moyenne préremplie). Le compteur de l'en-tête affiche ce qui demande une action.
 
 Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
+
+### CHARK Intelligence : le tableau de bord interne
+
+Ouvrez [/intelligence](http://localhost:5173/intelligence) (lien aussi sous l'écran de connexion client), puis **Continuer avec le compte interne** (compte de démo `givaudan`, sans mot de passe).
+
+Ce compte n'ouvre aucune route client, et un compte client reçoit 403 sur `/api/internal/*`.
+
+Le tableau de bord montre :
+
+- la North Star et trois KPI : conversion proposition → échantillon, temps médian avant échantillon, briefs sans référence compatible ;
+- la validation de l'échantillon physique, en KPI distinct ;
+- l'entonnoir, la carte de chaleur des besoins non couverts (application × famille, par univers), les familles recherchées et le tableau des briefs concernés.
+
+Les filtres (période, univers, application, famille, statut) recalculent tout avec les formules du contrat commun (`web/src/kpi.ts`). La date et la source de l'instantané restent affichées en haut à droite. Les formules sont dans l'[ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md).
+
+**Actualiser** exporte les projets de l'application (client pseudonymisé) et appelle le pipeline Pandas de l'équipe Data (`POST {DATA_API_URL}/analytics/refresh`). L'API enregistre ensuite l'instantané.
+
+Si le service Data ne répond pas, ou n'a pas encore cette route (cas au 2026-11-30), l'API repart des lignes synthétiques du dernier instantané, sinon du fichier livré `docs/contrats/analytics-snapshot.json`. Elle y ajoute les projets de l'application exportés à l'instant et le signale dans l'encadré de l'instantané ([ADR 0021](./docs/adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)).
+
+**Parcours 1, succès autonome :**
+
+1. Sur `/intelligence`, notez la North Star.
+2. Dans un autre onglet, en Léa (arômes), écrivez « Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée, vendue en France ».
+3. Choisissez une référence marquée « ✓ Compatible avec votre besoin ».
+4. À l'affinage, passez « Frais / Gourmand » à « Plutôt gourmand » et « Sucrosité perçue » à « Discrète » : le radar et le score bougent.
+5. Validez le brief, confirmez « Cette recommandation correspond à mon besoin », puis commandez l'échantillon, sans expert.
+6. Revenez sur `/intelligence` et cliquez **Actualiser** : la North Star augmente.
+
+**Parcours 2, besoin non couvert :**
+
+1. En Marc (parfums), écrivez « Un parfum d'ambiance pour nos bougies, sans allergène à déclarer ».
+2. Les trois références sont « non conformes : allergènes ». Le bandeau « Aucune référence ne couvre entièrement votre besoin » propose l'expert en premier : cliquez **Parler à un expert**.
+3. Sur `/intelligence`, cliquez **Actualiser** : le besoin apparaît dans la carte de chaleur (Bougie ou parfum d'ambiance × famille) et dans le tableau des briefs, avec la raison « Allergènes » et le badge « application ».
 
 ### Comment l'assistant choisit et explique
 
@@ -118,7 +167,10 @@ Le journal de l'API indique `Assistant : N/3 explications` ou `Explications tir�
 - **Le paiement** : un échantillon « facturé » n'est pas encaissé, seule la condition (`sample_terms`) est enregistrée ; une commande est enregistrée sans paiement ni ERP, et ses statuts n'avancent pas tout seuls.
 - **L'expédition** : après « Commander mon échantillon », le projet passe à « Expédié » au bout de quelques secondes (`DEMO_SHIPPING_DELAY_MS`). Il n'y a pas de logistique derrière. L'écran le dit sous la frise.
 - **La demande d'expert** : le projet passe à « Expert demandé », mais personne n'est prévenu. L'écran le dit aussi.
-- **La connexion** : deux comptes de démo sans mot de passe (Léa, Marc). Le cloisonnement, lui, est réel : chaque requête SQL filtre par client ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)).
+- **La connexion** : deux comptes clients de démo (Léa, Marc) et un compte interne (`givaudan`), sans mot de passe. Le cloisonnement, lui, est réel : chaque requête SQL filtre par client, et une session est soit client, soit interne ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md), [ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md)).
+- **Les données synthétiques du tableau de bord** : les lignes `source = "synthetic"` viennent du jeu généré par l'équipe Data. Elles portent le badge « synthétique » ; seules les lignes « application » sont des parcours faits dans ce prototype.
+  - Au 2026-11-30, l'équipe Data n'a livré ni la route `/analytics/refresh`, ni l'instantané, ni `filter_cases.json` : le tableau de bord ne montre donc que les projets de l'application.
+- **Le score sensoriel** : un indicateur d'aide à la décision, sans validation scientifique. Ses positions viennent d'un lexique documenté (`api/src/lexicon.ts`), et ses poids sont des hypothèses à étalonner ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)).
 - **Les données** : 100 % fictives, générées à partir des CSV de l'équipe Data (10 clients, 30 références, 12 projets, 17 échantillons, 10 commandes). Le catalogue et les comptes sont dans PostgreSQL ; l'historique (projets, échantillons, commandes) est lu dans le service Data, filtré par client.
 - **L'envoi d'un brief PDF** : le bouton est affiché mais désactivé.
 - **Les replis** : sans service Data, le classement repose sur les mots du brief ; sans Ollama, les explications viennent des fiches ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md)).
@@ -151,6 +203,21 @@ npm run db:generate-seed -w api
    curl -b marc.txt localhost:3000/api/projects/0b6f3a52-8c1d-4e7a-9f20-000000000201   # projet de Léa : 404
    ```
 3. **Assistant :** déroulez le parcours de démo ci-dessus et regardez le journal de l'API.
+4. **Tests :** `npm test`, dans le conteneur, avec la base démarrée. Il lance `node:test` avec `tsx`, sans dépendance de plus. Les tests couvrent :
+   - radar et score ;
+   - compatibilité ;
+   - formules des KPI et filtres ;
+   - cloisonnement (403 croisés, aucune fuite entre clients) ;
+   - les deux parcours de démo de bout en bout, avec un faux service Data qui respecte le contrat.
+
+   Ils suppriment ce qu'ils créent. La CI les lance avec un service PostgreSQL 17. Le cas `filter_cases.json` est sauté tant que l'équipe Data ne l'a pas livré dans `docs/contrats/`.
+
+5. **Accès interne :**
+   ```bash
+   curl -b lea.txt -o /dev/null -w '%{http_code}\n' localhost:3000/api/internal/kpi   # 403 : session client
+   curl -c gv.txt -X POST localhost:3000/api/internal/session -H 'Content-Type: application/json' -d '{"account":"givaudan"}'
+   curl -b gv.txt -o /dev/null -w '%{http_code}\n' localhost:3000/api/projects       # 403 : session interne
+   ```
 
 ---
 

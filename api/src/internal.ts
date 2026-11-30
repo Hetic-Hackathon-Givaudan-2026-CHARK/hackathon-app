@@ -2,7 +2,7 @@
 // Session interne Givaudan obligatoire : une session client reçoit 403.
 import { Router } from 'express';
 import { openStaffSession, requireInternal, staffOf } from './session.js';
-import { currentSnapshot } from './snapshots.js';
+import { currentSnapshot, refreshSnapshot } from './snapshots.js';
 
 export const internal = Router();
 
@@ -24,4 +24,9 @@ internal.get('/me', (_req, res) => {
 
 internal.get('/kpi', async (_req, res) => {
   res.json(await currentSnapshot());
+});
+
+// « Actualiser » : le pipeline Pandas de l'équipe Data, ou le repli (ADR 0021)
+internal.post('/kpi/refresh', async (_req, res) => {
+  res.json(await refreshSnapshot());
 });

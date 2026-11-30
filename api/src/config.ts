@@ -24,6 +24,8 @@ export const config = {
   // Service RAG de l'équipe Data (ADR 0008)
   dataApiUrl: env.DATA_API_URL?.replace(/\/+$/, ''),
   dataApiTimeoutMs: Number(env.DATA_API_TIMEOUT_MS ?? 8000),
+  // ADR 0021 : un calcul du pipeline Pandas est plus long qu'une recherche
+  dataAnalyticsTimeoutMs: Number(env.DATA_ANALYTICS_TIMEOUT_MS ?? 30000),
   // Simulation de démo : délai avant qu'un échantillon commandé passe à
   // « expédié » (voir projects.ts). 0 désactive la simulation.
   demoShippingDelayMs: Number(env.DEMO_SHIPPING_DELAY_MS ?? 6000),
