@@ -1230,6 +1230,258 @@ input[type='range']:disabled {
   cursor: default;
 }
 
+/* --- 4 bis. Affinage : la scène suit les curseurs, radar et score (ADR 0019) --- */
+
+.stage.is-tuned {
+  --tune-temperature: 0.5;
+  --tune-sweetness: 0.5;
+  --tune-naturalness: 0.5;
+  padding-top: 40px;
+  justify-content: flex-start;
+  gap: 24px;
+  isolation: isolate;
+}
+
+/* Deux voiles, frais et chaud, dosés par le curseur Frais / Chaud */
+.stage.is-tuned::before,
+.stage.is-tuned::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.stage.is-tuned::before {
+  background: radial-gradient(
+    ellipse at 50% 30%,
+    #dcebf3 0%,
+    rgba(220, 235, 243, 0) 70%
+  );
+  opacity: calc((1 - var(--tune-temperature)) * 0.9);
+}
+
+.stage.is-tuned::after {
+  background: radial-gradient(
+    ellipse at 50% 30%,
+    #f6dcc0 0%,
+    rgba(246, 220, 192, 0) 70%
+  );
+  opacity: calc(var(--tune-temperature) * 0.9);
+}
+
+/* Le 2e curseur (sucrosité, ou intensité en parfums) grossit les notes ; la
+   naturalité les rend plus ou moins vives */
+.stage.is-tuned .scene-item {
+  transform: scale(calc(0.85 + var(--tune-sweetness) * 0.3));
+  transform-origin: bottom center;
+  transition: transform 0.4s;
+}
+
+.stage.is-tuned .scene {
+  filter: saturate(calc(0.7 + var(--tune-naturalness) * 0.6));
+  transition: filter 0.4s;
+}
+
+.sensory {
+  width: 100%;
+  max-width: 680px;
+  align-self: center;
+  gap: 16px;
+}
+
+.sensory-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.sensory-head h2 {
+  font-size: 18px;
+}
+
+.sensory-score {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.score-value {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.score-max {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.score-delta {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.score-delta.is-up {
+  color: var(--ok);
+}
+
+.score-delta.is-down {
+  color: var(--accent-dark);
+}
+
+.score-delta.is-hint {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.sensory-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+.radar {
+  flex: 1 1 300px;
+  max-width: 400px;
+  height: auto;
+  overflow: visible;
+}
+
+.radar-grid polygon,
+.radar-grid line {
+  fill: none;
+  stroke: #e2ddd5;
+  stroke-width: 1;
+}
+
+.radar-grid polygon:last-of-type {
+  stroke: #c9c2b6;
+}
+
+.trace {
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transition: all 0.3s;
+}
+
+.trace-reference {
+  fill: rgba(37, 125, 224, 0.12);
+  stroke: #257de0;
+}
+
+.trace-custom {
+  fill: rgba(190, 88, 0, 0.16);
+  stroke: var(--accent);
+}
+
+.trace-need {
+  fill: none;
+  stroke: var(--ink);
+  stroke-dasharray: 6 4;
+}
+
+.radar-dots circle {
+  fill: var(--accent);
+  stroke: var(--paper);
+  stroke-width: 2;
+  transition: all 0.3s;
+}
+
+.radar-labels text {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--muted);
+}
+
+.radar-legend {
+  flex: 1 1 180px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.radar-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key {
+  flex: none;
+  width: 22px;
+  height: 0;
+  border-top: 2px solid;
+}
+
+.key-need {
+  border-top-style: dashed;
+  border-color: var(--ink);
+}
+
+.key-reference {
+  border-color: #257de0;
+}
+
+.key-custom {
+  border-color: var(--accent);
+}
+
+.sensory-axes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.axis-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.axis-points {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis-bar {
+  display: block;
+  height: 6px;
+  margin: 6px 0;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.axis-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.sensory-notice {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+}
+
 /* --- 5. Échantillon --- */
 
 .summary {

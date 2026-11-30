@@ -4,6 +4,7 @@
 // l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
 import { type Alert, alertsFor, isLate, pendingCount } from './alerts';
+import { type SensoryPanel, sensoryPanel } from './radar';
 import {
   api,
   ApiError,
@@ -1240,6 +1241,9 @@ function sideAssistant() {
 let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
 let answers: Qualification = {};
 let saveTimer: number | undefined;
+// Radar et score de l'affinage (ADR 0019) : ils suivent le même état que les
+// curseurs et la scène
+let sensory: SensoryPanel | null = null;
 
 function renderAffinage() {
   const project = state.project!;
@@ -1253,6 +1257,9 @@ function renderAffinage() {
   const missing = questionsFor(project.universe).filter(
     (question) => answers[question.key] === undefined,
   );
+  sensory = project.sensory
+    ? sensoryPanel(project.sensory, adjustments, proposition.product.name)
+    : null;
 
   view('affinage').replaceChildren(
     h(
@@ -1270,11 +1277,12 @@ function renderAffinage() {
       { class: 'stage-layout' },
       h(
         'section',
-        { class: 'stage' },
+        { class: 'stage is-tuned' },
         scene(
           `Votre ${word} prend forme · ${proposition.product.name}`,
           proposition,
         ),
+        sensory?.element,
       ),
       h(
         'aside',
@@ -1353,6 +1361,20 @@ function renderAffinage() {
       ),
     ),
   );
+  syncTuning();
+}
+
+// Un seul état, les réglages, pilote les curseurs, la scène, le radar et le
+// score (ADR 0019)
+function syncTuning() {
+  const stage = view('affinage').querySelector<HTMLElement>('.stage');
+  for (const setting of settingsFor(universe())) {
+    const level = levelIndex(setting, adjustments[setting.key]) / 2;
+    stage?.style.setProperty(`--tune-${setting.key}`, String(level));
+  }
+  if (sensory && state.project?.sensory) {
+    sensory.update(state.project.sensory, adjustments);
+  }
 }
 
 const synthesisItems = () =>
@@ -1385,6 +1407,7 @@ function slider(setting: Setting, editable: boolean) {
       input.style.setProperty('--fill', `${Number(input.value) * 50}%`);
       output.textContent = level.label;
       renderSynthesis();
+      syncTuning();
       scheduleSave();
     },
   });
@@ -1459,6 +1482,9 @@ async function saveAdjustments() {
     `/projects/${state.project!.id}`,
     { adjustments, qualification: answers },
   );
+  // La réponse porte le calcul de l'API : une réponse aux questions peut
+  // avoir déplacé le besoin initial
+  if (state.step === 'affinage') syncTuning();
   const label = document.querySelector('#save-state');
   if (label) label.textContent = 'Préférences enregistrées.';
 }
