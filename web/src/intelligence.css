@@ -1,0 +1,249 @@
+/* Tableau de bord CHARK Intelligence (ADR 0020) : mêmes jetons et mêmes
+   composants que l'application (style.css), plus la mise en page des
+   cartes, des filtres et des graphiques. */
+
+.dash {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px var(--gutter) 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+
+.dash-head > div:first-child {
+  flex: 1 1 360px;
+}
+
+.snapshot {
+  flex: 0 1 380px;
+  gap: 4px;
+}
+
+.snapshot .primary {
+  margin-top: 8px;
+  align-self: flex-start;
+}
+
+.warning {
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--paper);
+  border-radius: 4px;
+}
+
+.filters {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+  padding: 16px 20px;
+}
+
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.filter label,
+.filter-label {
+  font-weight: 600;
+}
+
+.filter select,
+.filter input {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font: inherit;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.segmented button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: none;
+  background: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+
+.kpi {
+  gap: 6px;
+}
+
+.kpi h2 {
+  font-size: 15px;
+}
+
+.kpi-value {
+  font-size: 36px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+
+/* La validation de l'échantillon physique est un KPI distinct : cadre en
+   pointillés, à part de la North Star */
+.kpi-distinct {
+  border-style: dashed;
+  background: var(--stage);
+}
+
+.panel {
+  gap: 12px;
+}
+
+.panel h2 {
+  font-size: 18px;
+}
+
+.panel h3 {
+  font-size: 15px;
+}
+
+.chart {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.chart-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 13px;
+}
+
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chart-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px;
+}
+
+.chart-scroll,
+.table-scroll {
+  overflow-x: auto;
+}
+
+/* Dans un conteneur à défilement, un graphique garde sa taille naturelle :
+   son texte reste lisible sur téléphone */
+.chart-scroll > .chart {
+  max-width: none;
+}
+
+.briefs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.briefs th,
+.briefs td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  vertical-align: top;
+}
+
+.briefs th {
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.briefs td:first-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.brief-cell {
+  min-width: 260px;
+}
+
+.badge-source {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-source.is-synthetic {
+  background: #ecebf9;
+  color: #3e3a8f;
+}
+
+.badge-source.is-app {
+  background: var(--soft);
+  color: var(--accent-dark);
+}
+
+.coherence {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.coherence.is-ok {
+  color: var(--ok);
+}
+
+.coherence.is-ko {
+  color: #b3261e;
+}

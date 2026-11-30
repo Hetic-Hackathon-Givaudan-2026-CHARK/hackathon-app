@@ -15,6 +15,10 @@ COPY api api
 COPY web web
 RUN npm run build
 
+# L'instantané des KPI livré par l'équipe Data, repli du tableau de bord
+# CHARK Intelligence (ADR 0021), et le contrat qui le décrit
+COPY docs/contrats docs/contrats
+
 # Les secrets ne sont jamais copiés : compose lit api/.env au démarrage
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000

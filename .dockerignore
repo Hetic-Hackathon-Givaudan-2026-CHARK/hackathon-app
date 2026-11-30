@@ -9,3 +9,4 @@
 .husky
 db/data
 docs
+!docs/contrats
