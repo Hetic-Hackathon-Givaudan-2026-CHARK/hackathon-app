@@ -16,6 +16,7 @@ import {
   parseQualification,
   type Qualification,
 } from './qualification.js';
+import { sensoryProfile } from './sensory.js';
 import { clientOf } from './session.js';
 import {
   feeFor,
@@ -72,6 +73,9 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
   const products = new Map(
     (catalogue ?? (await loadCatalogue(row.universe))).map((p) => [p.id, p]),
   );
+  const chosen = row.selected_product_id
+    ? products.get(row.selected_product_id)
+    : undefined;
   return {
     id: row.id,
     name: row.name,
@@ -97,6 +101,17 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
     ...(row.sample_terms && { sampleTerms: row.sample_terms }),
     ...(row.estimated_delivery && {
       estimatedDelivery: row.estimated_delivery,
+    }),
+    // ADR 0019 : radar et score, recalculés à chaque lecture (réglages,
+    // réponses ou référence ont pu changer)
+    ...(chosen && {
+      sensory: sensoryProfile({
+        universe: row.universe,
+        brief: row.brief,
+        qualification: row.qualification,
+        product: chosen,
+        adjustments: row.adjustments,
+      }),
     }),
   };
 }

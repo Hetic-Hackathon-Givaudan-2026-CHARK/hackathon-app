@@ -27,6 +27,11 @@ export type Product = {
   status?: ProductStatus;
   statusNote?: string;
   naturalness?: string;
+  // Intensité de la fiche (faible, moyenne, forte) : axe du radar (ADR 0019)
+  intensity?: string;
+  // Allergènes à déclarer, tels que la fiche les écrit : critère de
+  // compatibilité, jamais sur le radar (ADR 0020)
+  allergens?: string;
   certifications?: string[];
   priceEurKg?: number;
   moqKg?: number;

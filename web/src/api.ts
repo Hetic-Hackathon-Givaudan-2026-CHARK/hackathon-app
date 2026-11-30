@@ -28,6 +28,8 @@ export type Product = {
   status?: 'approved' | 'restricted' | 'development';
   statusNote?: string;
   naturalness?: string;
+  intensity?: string;
+  allergens?: string;
   certifications?: string[];
   priceEurKg?: number;
   moqKg?: number;
@@ -113,6 +115,32 @@ export type ProjectSummary = {
   version?: number;
 };
 
+// Radar et score sensoriels (ADR 0019), calculés par l'API
+export type SensoryLevel = {
+  value: string;
+  position: number;
+  contribution: number;
+};
+
+export type SensoryAxis = {
+  key: 'intensity' | 'naturalness' | 'warmth' | 'sweetness';
+  label: string;
+  ends: [string, string];
+  need: number;
+  needExpressed: boolean;
+  needCues: string[];
+  reference: number;
+  referenceCues: string[];
+  custom: number;
+  slider?: keyof Adjustments;
+  levels?: SensoryLevel[];
+  weight: number;
+  contribution: number;
+  maxContribution: number;
+};
+
+export type Sensory = { score: number; axes: SensoryAxis[]; notice: string };
+
 export type Project = ProjectSummary & {
   brief: string;
   universe: Universe;
@@ -124,6 +152,7 @@ export type Project = ProjectSummary & {
   sampleTerms?: 'free' | 'paid';
   versions?: SampleVersion[];
   estimatedDelivery?: string;
+  sensory?: Sensory;
 };
 
 export class ApiError extends Error {
