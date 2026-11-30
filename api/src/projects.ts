@@ -167,11 +167,22 @@ export const projects = Router();
 
 projects.get('/', async (_req, res) => {
   const { rows } = await db.query(
-    `SELECT id, name, status, updated_at AS "updatedAt"
-     FROM projects WHERE client_id = $1 ORDER BY updated_at DESC`,
+    `SELECT p.id, p.name, p.status, p.updated_at AS "updatedAt", p.universe,
+            pr.name AS "productName",
+            (SELECT max(version) FROM sample_versions v
+             WHERE v.project_id = p.id) AS version
+     FROM projects p LEFT JOIN products pr ON pr.id = p.selected_product_id
+     WHERE p.client_id = $1 ORDER BY p.updated_at DESC`,
     [clientOf(res).id],
   );
-  res.json(rows);
+  // Un champ vide n'est pas renvoyé (schéma ProjectSummary facultatif)
+  res.json(
+    rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([, value]) => value !== null),
+      ),
+    ),
+  );
 });
 
 projects.post('/', async (req, res) => {

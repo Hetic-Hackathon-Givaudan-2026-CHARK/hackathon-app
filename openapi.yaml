@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.6.0
+  version: 0.7.0
   description: >
     Contrat d'API du prototype (thématique 2), aligné sur les wireframes Figma
     « Maquettes Givaudan G10 » (5 étapes : besoin, propositions, affinage,
@@ -555,13 +555,22 @@ components:
         ]
     ProjectSummary:
       type: object
-      description: Une ligne de « Mes projets enregistrés »
+      description: Une carte du tableau de bord « Mes projets »
       required: [id, name, status, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Projet Boisson protéinée 2027 }
         status: { $ref: '#/components/schemas/ProjectStatus' }
         updatedAt: { type: string, format: date-time }
+        universe: { $ref: '#/components/schemas/Universe' }
+        productName:
+          type: string
+          description: Nom de la référence choisie, s'il y en a une
+          example: Mangue Passion
+        version:
+          type: integer
+          description: Dernière version d'échantillon, s'il y en a une
+          example: 3
     Project:
       allOf:
         - $ref: '#/components/schemas/ProjectSummary'
