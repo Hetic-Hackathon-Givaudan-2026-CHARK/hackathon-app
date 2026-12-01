@@ -8,17 +8,22 @@ export type Universe = 'flavor' | 'fragrance';
 export type UnmetReason =
   'no_match' | 'allergen' | 'certification' | 'application' | 'status';
 
+// Une ligne projects_fact, telle que le schéma ProjectFact de l'équipe Data
+// la décrit (docs/contrats/data-api.openapi.json). Ses lignes synthétiques
+// peuvent avoir un client, une application, un statut ou un brief absents
+// (signalés dans data_quality_flags). La date et l'univers, eux, sont garantis
+// par l'API (isFact, api/src/snapshots.ts).
 export type FactRow = {
   project_id: string;
   source: 'synthetic' | 'app';
   is_synthetic: boolean;
-  client_id: string;
+  client_id: string | null;
   created_at: string;
   universe: Universe;
-  application: string;
+  application: string | null;
   family_requested: string | null;
-  status: string;
-  brief: string;
+  status: string | null;
+  brief: string | null;
   has_compatible_reference: boolean;
   unmet_reason: UnmetReason | null;
   recommendation_confirmed_at: string | null;
@@ -59,7 +64,7 @@ export type Kpis = {
   funnel: { stage: FunnelStage; count: number }[];
   unmet_heatmap: {
     universe: Universe;
-    application: string;
+    application: string | null;
     family_requested: string | null;
     count: number;
   }[];
@@ -73,6 +78,20 @@ export type Kpis = {
 const DAY = 24 * 60 * 60 * 1000;
 const dayStart = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const time = (iso: string) => Date.parse(iso);
+
+// Les choix d'un filtre : les valeurs présentes dans les lignes, sans doublon
+// ni valeur absente, triées. Une ligne sans application reste visible sans
+// filtre ; on ne propose simplement pas de la filtrer sur une valeur vide.
+export function choicesOf(
+  rows: FactRow[],
+  field: 'application' | 'family_requested' | 'status',
+): string[] {
+  const values = rows.flatMap((row) => {
+    const value = row[field];
+    return typeof value === 'string' && value !== '' ? [value] : [];
+  });
+  return [...new Set(values)].sort((a, b) => a.localeCompare(b, 'fr'));
+}
 
 export function applyFilters(
   rows: FactRow[],

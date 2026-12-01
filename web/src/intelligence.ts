@@ -7,6 +7,7 @@ import './intelligence.css';
 import { bars, groupedBars, heatmap, UNIVERSE_COLORS } from './charts';
 import {
   applyFilters,
+  choicesOf,
   computeKpis,
   type FactRow,
   type Filters,
@@ -145,8 +146,12 @@ const SOURCE_LABELS: Record<Snapshot['source'], string> = {
 const plural = (count: number, one: string, many: string) =>
   `${count} ${count > 1 ? many : one}`;
 
+// Valeurs absentes des lignes synthétiques (contrat Data) : un libellé
+// plutôt qu'une case vide
 const NO_FAMILY = 'Non précisée';
 const familyOf = (row: FactRow) => row.family_requested ?? NO_FAMILY;
+const NO_APPLICATION = 'Non précisée';
+const applicationOf = (row: FactRow) => row.application ?? NO_APPLICATION;
 const UNIVERSES: Universe[] = ['flavor', 'fragrance'];
 
 // --- État ---
@@ -193,6 +198,9 @@ async function enter() {
     } else if (error instanceof HttpError && error.status === 401) {
       showLogin();
     } else {
+      // Une erreur imprévue (réseau, ou rendu du tableau de bord) : la garder
+      // visible dans la console du navigateur
+      console.error(error);
       showLogin('L’application ne répond pas. Réessayez dans un instant.');
     }
   }
@@ -351,8 +359,6 @@ function filtersBar(all: FactRow[]) {
   const scope = filters.universe
     ? all.filter((row) => row.universe === filters.universe)
     : all;
-  const distinct = (values: string[]) =>
-    [...new Set(values)].sort((a, b) => a.localeCompare(b, 'fr'));
   const update = (patch: Partial<Filters>) => {
     state.filters = { ...state.filters, ...patch };
     render();
@@ -441,23 +447,19 @@ function filtersBar(all: FactRow[]) {
     ),
     select(
       'Application',
-      distinct(scope.map((row) => row.application)),
+      choicesOf(scope, 'application'),
       filters.application,
       (application) => update({ application }),
     ),
     select(
       'Famille',
-      distinct(
-        scope.flatMap((row) =>
-          row.family_requested ? [row.family_requested] : [],
-        ),
-      ),
+      choicesOf(scope, 'family_requested'),
       filters.family,
       (family) => update({ family }),
     ),
     select(
       'Statut',
-      distinct(scope.map((row) => row.status)),
+      choicesOf(scope, 'status'),
       filters.status,
       (status) => update({ status }),
       (status) => STATUS_LABELS[status as keyof typeof STATUS_LABELS] ?? status,
@@ -667,13 +669,12 @@ function heatmapPanel(rows: FactRow[]) {
           ),
         );
       }
-      const applications = [
-        ...new Set(cells.map((row) => row.application)),
-      ].sort();
+      const applications = [...new Set(cells.map(applicationOf))].sort();
       const families = [...new Set(cells.map(familyOf))].sort();
       const count = (application: string, family: string) =>
         cells.filter(
-          (row) => row.application === application && familyOf(row) === family,
+          (row) =>
+            applicationOf(row) === application && familyOf(row) === family,
         ).length;
       return h(
         'div',
@@ -785,9 +786,14 @@ function briefsPanel(rows: FactRow[]) {
                   {},
                   h('td', {}, DAY.format(new Date(row.created_at))),
                   h('td', {}, UNIVERSE_LABELS[row.universe]),
-                  h('td', {}, row.application),
+                  h('td', {}, applicationOf(row)),
                   h('td', {}, familyOf(row)),
-                  h('td', { class: 'brief-cell' }, row.brief),
+                  h(
+                    'td',
+                    { class: 'brief-cell' },
+                    row.brief ??
+                      h('span', { class: 'muted' }, 'Brief non renseigné'),
+                  ),
                   h(
                     'td',
                     {},
@@ -810,7 +816,8 @@ function briefsPanel(rows: FactRow[]) {
                     'td',
                     {},
                     STATUS_LABELS[row.status as keyof typeof STATUS_LABELS] ??
-                      row.status,
+                      row.status ??
+                      '—',
                     row.expert_requested && row.status !== 'expert_requested'
                       ? ' · expert demandé'
                       : '',
