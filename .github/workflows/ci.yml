@@ -42,10 +42,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t app-prod .
-      - name: Aucun secret dans l'historique de l'image
+      # Seulement les couches ajoutées par notre Dockerfile : celles de
+      # l'image node officielle téléchargent les clés GPG de Node (« keys »)
+      - name: Aucun secret dans l'historique ni l'environnement de l'image
         run: |
-          if docker history --no-trunc app-prod | grep -iE 'key|secret|password'; then
+          base=$(docker history -q node:24-trixie-slim | wc -l)
+          ours=$(docker history --no-trunc --format '{{.CreatedBy}}' app-prod | head -n -"$base")
+          echo "$ours"
+          if echo "$ours" | grep -iE 'key|secret|password'; then
             echo "Secret possible dans l'image"; exit 1
+          fi
+          if docker inspect --format '{{json .Config.Env}}' app-prod | grep -iE 'key|secret|password'; then
+            echo "Secret possible dans l'environnement de l'image"; exit 1
           fi
       - name: Aucun fichier .env dans l'image
         run: |
