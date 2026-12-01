@@ -55,6 +55,7 @@ Le fichier n'est jamais commité. Les valeurs par défaut sont dans [`api/.env.e
 | `DATA_ANALYTICS_TIMEOUT_MS`  | Délai maximal du calcul des KPI par le pipeline Data (« Actualiser »)                                                                 | `30000`                                                     |
 | `DATA_API_WARMUP_TIMEOUT_MS` | Au démarrage de l'API, délai pour réveiller le service Data (1 à 2 min après 5 min sans requête)                                      | `180000`                                                    |
 | `DATA_API_KEEPALIVE_MS`      | Option de démo : `/health` toutes les N ms garde le service Data éveillé ; consomme les crédits Modal de l'équipe Data                | `0` (désactivé), `240000` le temps d'une démo               |
+| `COOKIE_SECURE`              | En production seulement : `1` marque le cookie de session `Secure` (HTTPS)                                                            | vide en local                                               |
 | `PSEUDONYM_KEY`              | Clé HMAC des pseudonymes de client envoyés au service Data ; sans elle, ils changent à chaque redémarrage                             | `openssl rand -hex 32`                                      |
 | `DEMO_SHIPPING_DELAY_MS`     | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)                                          | `6000`                                                      |
 
@@ -197,6 +198,15 @@ Le seed est généré à partir des CSV de l'équipe Data, pour que les identifi
 git clone https://github.com/Hetic-Hackathon-Givaudan-2026-CHARK/equipe10 .scratch/equipe10
 npm run db:generate-seed -w api
 ```
+
+### Production : Render et Neon
+
+La démo est en ligne sur Render (image Docker), avec PostgreSQL chez Neon ([ADR 0024](./docs/adr/0024-deploiement.md)). Render redéploie à chaque fusion sur `main` ; pour revenir en arrière, « Rollback » dans sa console.
+
+- **Variables, dans la console Render (jamais dans l'image) :** `DATABASE_URL` (Neon, avec `sslmode=require`), `DATA_API_URL`, `PSEUDONYM_KEY` (propre à la production), `NODE_ENV=production`, `COOKIE_SECURE=1`. Contrôle de santé : `/api/health`.
+- **Base :** `db/init/` n'est pas joué sur une base managée. Une seule fois, dans l'ordre : `psql "$DATABASE_URL" -f db/init/001-schema.sql`, puis `002` à `005`. Si le port 5432 est bloqué, collez les scripts dans l'éditeur SQL de la console Neon.
+- **Avant une démo :** ouvrez le lien et `/api/health` 10 minutes avant. Render, Neon et le service Data sur Modal se mettent en veille sans visite.
+- **Image :** `docker build -t app-prod .` ; la CI (job `image`) vérifie qu'elle ne contient ni secret ni fichier `.env`, et qu'elle ne tourne pas en root.
 
 ---
 

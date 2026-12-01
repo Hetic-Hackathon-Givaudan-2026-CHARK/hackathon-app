@@ -40,6 +40,8 @@ export const config = {
   demoShippingDelayMs: Number(env.DEMO_SHIPPING_DELAY_MS ?? 6000),
   // ADR 0020 : clé HMAC des pseudonymes de client envoyés au service Data
   pseudonymKey: env.PSEUDONYM_KEY ?? '',
+  // ADR 0024 : cookie de session marqué Secure derrière l'HTTPS de l'hébergeur
+  cookieSecure: env.COOKIE_SECURE === '1',
   // ADR 0021 : instantané des KPI livré par l'équipe Data (repli)
   analyticsSnapshotFile:
     env.ANALYTICS_SNAPSHOT_FILE ??
