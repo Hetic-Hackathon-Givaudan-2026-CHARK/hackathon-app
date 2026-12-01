@@ -169,7 +169,7 @@ Le journal de l'API indique `Assistant : N/3 explications` ou `Explications tir�
 - **La demande d'expert** : le projet passe à « Expert demandé », mais personne n'est prévenu. L'écran le dit aussi.
 - **La connexion** : deux comptes clients de démo (Léa, Marc) et un compte interne (`givaudan`), sans mot de passe. Le cloisonnement, lui, est réel : chaque requête SQL filtre par client, et une session est soit client, soit interne ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md), [ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md)).
 - **Les données synthétiques du tableau de bord** : les lignes `source = "synthetic"` viennent du jeu généré par l'équipe Data. Elles portent le badge « synthétique » ; seules les lignes « application » sont des parcours faits dans ce prototype.
-  - Au 2026-11-30, l'équipe Data n'a livré ni la route `/analytics/refresh`, ni l'instantané, ni `filter_cases.json` : le tableau de bord ne montre donc que les projets de l'application.
+  - Depuis le 2026-12-01, le service Data expose `/analytics/refresh` (contrat 1.0) : « Actualiser » fusionne les 100 projets synthétiques et ceux de l'application. S'il ne répond pas, le tableau de bord repart de l'instantané livré dans `docs/contrats/analytics-snapshot.json`.
 - **Le score sensoriel** : un indicateur d'aide à la décision, sans validation scientifique. Ses positions viennent d'un lexique documenté (`api/src/lexicon.ts`), et ses poids sont des hypothèses à étalonner ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)).
 - **Les données** : 100 % fictives, générées à partir des CSV de l'équipe Data (10 clients, 30 références, 12 projets, 17 échantillons, 10 commandes). Le catalogue et les comptes sont dans PostgreSQL ; l'historique (projets, échantillons, commandes) est lu dans le service Data, filtré par client.
 - **L'envoi d'un brief PDF** : le bouton est affiché mais désactivé.
@@ -210,7 +210,7 @@ npm run db:generate-seed -w api
    - cloisonnement (403 croisés, aucune fuite entre clients) ;
    - les deux parcours de démo de bout en bout, avec un faux service Data qui respecte le contrat.
 
-   Ils suppriment ce qu'ils créent. La CI les lance avec un service PostgreSQL 17. Le cas `filter_cases.json` est sauté tant que l'équipe Data ne l'a pas livré dans `docs/contrats/`.
+   Ils suppriment ce qu'ils créent. La CI les lance avec un service PostgreSQL 17. Les 12 cas de `docs/contrats/filter_cases.json` et l'instantané `docs/contrats/analytics-snapshot.json`, livrés par l'équipe Data, vérifient que le tableau de bord retrouve exactement les KPI calculés par Pandas.
 
 5. **Accès interne :**
    ```bash

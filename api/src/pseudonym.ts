@@ -18,3 +18,12 @@ export function pseudonymize(clientId: string): string {
   }
   return `app-${createHmac('sha256', key).update(clientId).digest('hex').slice(0, 12)}`;
 }
+
+// Les lignes synthétiques du service Data reprennent les identifiants du
+// catalogue (CL-002 est aussi le compte de démo de Léa). L'API interne n'en
+// expose aucun : un identifiant CL-… y devient un pseudonyme syn-…, distinct
+// de ceux des projets de l'application. Les autres valeurs passent telles quelles.
+export function pseudonymizeSynthetic(clientId: string): string {
+  if (!/^CL-\d+$/.test(clientId)) return clientId;
+  return `syn-${pseudonymize(`synthetic:${clientId}`).slice(4)}`;
+}

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { config } from './config.js';
 import { db } from './db.js';
 import { exportFacts, type ProjectFact } from './facts.js';
+import { pseudonymize, pseudonymizeSynthetic } from './pseudonym.js';
 
 // Version du contrat commun Data ↔ Tech (docs/contrats/analytics-contrat.md)
 export const CONTRACT_VERSION = '1.0';
@@ -44,6 +45,20 @@ function isFact(row: unknown): row is ProjectFact {
   );
 }
 
+// Cloisonnement (ADR 0020) : aucune ligne venue du service Data ou de
+// l'instantané livré n'expose un identifiant CL-… dans l'API interne
+function withoutClientIds(row: ProjectFact): ProjectFact {
+  const clientId = row.client_id;
+  if (typeof clientId !== 'string' || !/^CL-\d+$/.test(clientId)) return row;
+  return {
+    ...row,
+    client_id:
+      row.source === 'synthetic'
+        ? pseudonymizeSynthetic(clientId)
+        : pseudonymize(clientId),
+  };
+}
+
 export function parseEnvelope(value: unknown): DataEnvelope | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const { generated_at, projects_fact, kpis } = value as Record<
@@ -59,7 +74,7 @@ export function parseEnvelope(value: unknown): DataEnvelope | undefined {
   }
   return {
     generated_at: new Date(generated_at).toISOString(),
-    projects_fact: projects_fact.filter(isFact),
+    projects_fact: projects_fact.filter(isFact).map(withoutClientIds),
     ...(typeof kpis === 'object' && kpis !== null
       ? { kpis: kpis as Kpis }
       : {}),
