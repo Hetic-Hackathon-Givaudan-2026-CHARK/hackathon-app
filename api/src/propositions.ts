@@ -11,7 +11,7 @@ import {
 import { config } from './config.js';
 import { type DataSource, searchData } from './data.js';
 import { db } from './db.js';
-import { rankCatalogue } from './ranking.js';
+import { explainRanking, rankCatalogue } from './ranking.js';
 import type { Client } from './session.js';
 
 // ADR 0010 : on ne lit jamais le catalogue sans préciser l'univers
@@ -115,14 +115,23 @@ export async function buildPropositions(
       `Réponse de l'assistant rejetée (essai ${attempt}, ${seconds} s)`,
     );
   }
+  // Sans LLM (ADR 0023), c'est le cas normal : la phrase vient du classement
   if (reasons.size === 0) {
-    console.warn(`Explications tirées des fiches (${universe})`);
+    const message = `Explications tirées du classement (${universe})`;
+    if (config.aiBaseUrl) console.warn(message);
+    else console.log(message);
   }
 
+  // Une phrase valable du LLM, s'il est branché pour les tests, passe en
+  // premier ; sinon celle du classement ; sinon le texte de la fiche
   return {
     universe,
-    propositions: ranked.map(({ product, matchScore }) =>
-      defaultProposition(product, matchScore, reasons.get(product.id)),
+    propositions: ranked.map((entry) =>
+      defaultProposition(
+        entry.product,
+        entry.matchScore,
+        reasons.get(entry.product.id) ?? explainRanking(brief, entry),
+      ),
     ),
   };
 }
