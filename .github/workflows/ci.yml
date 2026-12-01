@@ -34,3 +34,22 @@ jobs:
       # Schéma et comptes de démo : db/init, comme au premier démarrage
       - run: npm run db:reset -w api
       - run: npm test
+
+  # L'image de production se construit, et ne contient aucun secret
+  # (ADR 0024, vérifications du cours « Hackathon semaine 2 : déployer »)
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t app-prod .
+      - name: Aucun secret dans l'historique de l'image
+        run: |
+          if docker history --no-trunc app-prod | grep -iE 'key|secret|password'; then
+            echo "Secret possible dans l'image"; exit 1
+          fi
+      - name: Aucun fichier .env dans l'image
+        run: |
+          found=$(docker run --rm --entrypoint sh app-prod -c 'find / -name .env -not -path "/proc/*" 2>/dev/null')
+          if [ -n "$found" ]; then echo "$found"; exit 1; fi
+      - name: L'image tourne sans root
+        run: test "$(docker run --rm --entrypoint id app-prod -un)" = node

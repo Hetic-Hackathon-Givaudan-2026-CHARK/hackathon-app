@@ -6,6 +6,7 @@
 // routes internes refusent une session client (403).
 import { createHash, randomBytes } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { config } from './config.js';
 import { db } from './db.js';
 
 export type Client = { id: string; name: string; company: string };
@@ -13,8 +14,11 @@ export type StaffMember = { id: string; name: string; team: string };
 
 const COOKIE = 'sid';
 const MAX_AGE_SECONDS = 12 * 60 * 60;
-// En production (HTTPS), ajouter l'attribut Secure
-const COOKIE_ATTRIBUTES = 'HttpOnly; SameSite=Lax; Path=/';
+// En production (HTTPS, ADR 0024), COOKIE_SECURE=1 ajoute l'attribut Secure ;
+// docker compose en local reste en HTTP, sans lui
+const COOKIE_ATTRIBUTES = `HttpOnly; SameSite=Lax; Path=/${
+  config.cookieSecure ? '; Secure' : ''
+}`;
 
 const hash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
