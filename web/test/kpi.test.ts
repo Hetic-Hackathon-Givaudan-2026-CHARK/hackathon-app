@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import {
   applyFilters,
+  choicesOf,
   computeKpis,
   type FactRow,
   type Filters,
@@ -300,4 +301,61 @@ describe('cas de filtres de l’équipe Data', () => {
       );
     },
   );
+
+  // #56 : des lignes synthétiques ont une application, un statut ou un brief
+  // absents (le contrat Data le permet). Les choix des filtres du tableau de
+  // bord ne doivent ni planter ni proposer une valeur vide.
+  test(
+    'analytics-snapshot.json : choix des filtres malgré les valeurs absentes',
+    {
+      skip: existsSync(SNAPSHOT)
+        ? false
+        : 'docs/contrats/analytics-snapshot.json pas encore livré',
+    },
+    () => {
+      const rows: FactRow[] = JSON.parse(
+        readFileSync(SNAPSHOT, 'utf8'),
+      ).projects_fact;
+      assert.ok(
+        rows.some((item) => item.application === null),
+        'l’instantané livré contient une application absente',
+      );
+      for (const field of [
+        'application',
+        'family_requested',
+        'status',
+      ] as const) {
+        const choices = choicesOf(rows, field);
+        assert.ok(choices.length > 0, field);
+        assert.ok(
+          choices.every(
+            (choice) => typeof choice === 'string' && choice !== '',
+          ),
+          field,
+        );
+        assert.deepEqual(
+          choices,
+          [...new Set(choices)].sort((a, b) => a.localeCompare(b, 'fr')),
+          `${field} : sans doublon, trié`,
+        );
+      }
+    },
+  );
+});
+
+describe('choix des filtres', () => {
+  test('valeurs distinctes et triées, sans valeur absente ni vide', () => {
+    const rows = [
+      row({ application: 'Produit laitier' }),
+      row({ application: null }),
+      row({ application: 'Biscuit ou confiserie' }),
+      row({ application: '' }),
+      row({ application: 'Produit laitier' }),
+    ];
+    assert.deepEqual(choicesOf(rows, 'application'), [
+      'Biscuit ou confiserie',
+      'Produit laitier',
+    ]);
+    assert.deepEqual(choicesOf([row({ status: null })], 'status'), []);
+  });
 });
