@@ -46,8 +46,8 @@ jobs:
       # l'image node officielle téléchargent les clés GPG de Node (« keys »)
       - name: Aucun secret dans l'historique ni l'environnement de l'image
         run: |
-          base=$(docker history -q node:24-trixie-slim | wc -l)
-          ours=$(docker history --no-trunc --format '{{.CreatedBy}}' app-prod | head -n -"$base")
+          # Du plus récent au plus ancien, jusqu'au WORKDIR de l'étape finale
+          ours=$(docker history --no-trunc --format '{{.CreatedBy}}' app-prod | awk '{ print } /^WORKDIR \/app/ { exit }')
           echo "$ours"
           if echo "$ours" | grep -iE 'key|secret|password'; then
             echo "Secret possible dans l'image"; exit 1
