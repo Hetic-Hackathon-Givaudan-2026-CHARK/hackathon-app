@@ -1,6 +1,6 @@
 # 0015. Le LLM local explique une référence par appel, en texte simple
 
-- Statut : proposée
+- Statut : remplacée par [0023](0023-pas-de-llm-cote-tech.md)
 - Date : 2026-11-12
 - Décideurs : Bryan (tech)
 

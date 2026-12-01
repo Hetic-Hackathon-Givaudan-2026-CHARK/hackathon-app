@@ -27,3 +27,4 @@ Nous choisissons l'option 2. Elle amende 0009 sur un seul point (le comportement
 - Positives : la démo tourne sans Ollama ni réseau ; les références restent pertinentes même en repli ; le parcours n'a qu'un seul chemin côté front.
 - Négatives, à accepter : en repli, le bloc « Pourquoi cette référence ? » est générique et l'interface ne le signale pas ; le code 502 du contrat ne sert plus que si le catalogue de l'univers est vide.
 - À revoir si : le prototype est testé par de vrais clients. Il faudrait alors signaler à l'écran qu'une explication est générique.
+- Précisé par : [0023](0023-pas-de-llm-cote-tech.md) (2026-12-01). Sans LLM côté Tech, la phrase « Pourquoi cette référence ? » est construite à partir du classement, différente pour chaque carte. Le texte générique de la fiche ne sert plus que si le classement n'a rien à dire.
