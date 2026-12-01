@@ -76,7 +76,7 @@ Ils sont définis par le contrat commun Data ↔ Tech ([`docs/contrats/analytics
 - **Temps médian avant échantillon** (`median_time_to_sample_hours`) = médiane des `time_to_sample_hours` renseignés. Avec un nombre pair de valeurs, c'est la moyenne des deux valeurs centrales ; sans valeur, `null`.
 - **Briefs sans référence compatible** (`no_compatible_reference_rate`) = projets avec `has_compatible_reference = false` ÷ projets.
 - **Validation de l'échantillon physique** (`sample_validation_rate`, distinct) = projets avec `sample_feedback_decision = "validate"` ÷ projets avec un avis.
-- **Entonnoir** (`funnel`) : projets initiés, avec une référence compatible, avec une recommandation confirmée, avec un échantillon demandé, puis avec un échantillon validé. Chaque étape compte les projets qui remplissent sa condition. Cette lecture est à confirmer par les cas de test de l'équipe Data.
+- **Entonnoir** (`funnel`) : projets initiés, avec une référence compatible, avec une recommandation confirmée, avec un échantillon demandé, puis avec un échantillon validé. L'entonnoir est cumulatif : chaque étape ne compte que les projets qui ont aussi rempli toutes les étapes précédentes, donc les effectifs ne peuvent que baisser. Lecture confirmée avec l'équipe Data le 2026-12-01 (contrat 1.0, voir [le contrat](../contrats/analytics-contrat.md)).
 - **Besoins non couverts** (`unmet_heatmap`) : projets sans référence compatible, comptés par application × `family_requested`, séparément pour chaque univers.
 - **Familles recherchées** (`families_requested`) : projets comptés par `family_requested` et univers.
 

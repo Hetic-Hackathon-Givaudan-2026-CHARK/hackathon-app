@@ -15,6 +15,8 @@ Les deux équipes ont fixé un contrat commun : une ligne `projects_fact` par pr
 
 Constat du 2026-11-30 : le service Data est déployé sur Modal, à une adresse stable (commit `a70d267`). Il n'expose pas encore `/analytics/refresh`, et l'équipe Data n'a livré ni `filter_cases.json` ni instantané de référence.
 
+Mise à jour du 2026-12-01 : l'équipe Data a déployé `/analytics/refresh` et `/analytics/snapshot` au format d'échange 1.0 de ce dépôt (`equipe10`, PR #9), et livré `filter_cases.json` (12 cas, 100 lignes) et un instantané, ajoutés dans `docs/contrats/`. L'entonnoir est cumulatif ([0020](0020-chark-intelligence-et-north-star.md)).
+
 ## Options
 
 1. **Le pipeline Data calcule ; l'API exporte, l'appelle et garde des instantanés (retenue).**
@@ -56,5 +58,5 @@ Les filtres (période, univers, application, famille, statut) s'appliquent dans 
 ## Conséquences
 
 - Positives : une seule définition des KPI, partagée par les deux équipes ; la démonstration survit à une coupure du service Data ; les instantanés gardent l'historique des actualisations.
-- Négatives, à accepter : l'enveloppe HTTP (en plus des colonnes du contrat) reste à valider par l'équipe Data ; en repli, les lignes de l'application ne passent pas par le nettoyage Pandas ; les KPI sont recalculés côté navigateur pour les filtres.
+- Négatives, à accepter : en repli, les lignes de l'application ne passent pas par le nettoyage Pandas ; les KPI sont recalculés côté navigateur pour les filtres.
 - À revoir si : l'équipe Data publie `/analytics/refresh` avec une autre enveloppe (on suit la sienne) ; ou si le volume de lignes rend le filtrage dans le navigateur trop lent.

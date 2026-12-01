@@ -625,7 +625,7 @@ function funnelPanel(rows: FactRow[]) {
   });
   return panel(
     'Entonnoir',
-    'Projets initiés, puis ceux qui remplissent chaque condition. Une barre par univers.',
+    'Entonnoir cumulatif : chaque étape ne garde que les projets passés par la précédente. Une barre par univers.',
     legend(universes),
     h(
       'div',

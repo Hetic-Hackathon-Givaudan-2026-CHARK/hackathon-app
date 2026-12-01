@@ -113,13 +113,25 @@ export const autonomousSuccess = (row: FactRow): boolean =>
   time(row.recommendation_confirmed_at) <= time(row.sample_requested_at) &&
   !row.expert_requested;
 
-const STAGE_TEST: Record<FunnelStage, (row: FactRow) => boolean> = {
+// Entonnoir cumulatif (contrat 1.0, validé avec l'équipe Data le 2026-12-01) :
+// chaque étape exige la précédente, donc les effectifs ne peuvent que baisser.
+const STAGE_CONDITION: Record<FunnelStage, (row: FactRow) => boolean> = {
   initiated: () => true,
   compatible_reference: (row) => row.has_compatible_reference,
   recommendation_confirmed: (row) => row.recommendation_confirmed_at !== null,
   sample_requested: (row) => row.sample_requested_at !== null,
   sample_validated: (row) => row.sample_feedback_decision === 'validate',
 };
+
+const STAGE_TEST = Object.fromEntries(
+  FUNNEL_STAGES.map((stage, index) => [
+    stage,
+    (row: FactRow) =>
+      FUNNEL_STAGES.slice(0, index + 1).every((step) =>
+        STAGE_CONDITION[step](row),
+      ),
+  ]),
+) as Record<FunnelStage, (row: FactRow) => boolean>;
 
 function countBy<T extends Record<string, unknown>>(
   rows: FactRow[],

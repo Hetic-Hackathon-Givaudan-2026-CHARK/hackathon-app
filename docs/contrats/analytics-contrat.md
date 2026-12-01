@@ -25,15 +25,15 @@ KPI (calculés sur les lignes non exclues, après filtres) :
 - `median_time_to_sample_hours` = médiane de `time_to_sample_hours` (valeurs non nulles)
 - `no_compatible_reference_rate` = projets avec `has_compatible_reference` = false / projets
 - `sample_validation_rate` (KPI distinct de la North Star) = projets avec `sample_feedback_decision` = `"validate"` / projets avec un avis
-- `funnel` : initiés → référence compatible → recommandation confirmée → échantillon demandé → échantillon validé
+- `funnel` : initiés → référence compatible → recommandation confirmée → échantillon demandé → échantillon validé (cumulatif : chaque étape exige la précédente)
 - `unmet_heatmap` : comptage des projets sans référence compatible par application × `family_requested`, séparé par univers
 - `families_requested` : comptage par `family_requested` et univers
 
 Filtres : période (sur `created_at`), univers, application, famille, statut. Un taux dont le dénominateur vaut 0 renvoie null, jamais 0.
 
-## Proposition de l'équipe Tech, à valider par l'équipe Data
+## Échange HTTP, version 1.0 (validée par l'équipe Data le 2026-12-01)
 
-Le contrat ci-dessus fixe les colonnes et les formules, pas l'échange HTTP. Voici ce que l'API de l'application envoie et attend. Tant que l'équipe Data ne l'a pas validé, c'est une proposition.
+Le contrat ci-dessus fixe les colonnes et les formules ; cette section fixe l'échange HTTP. L'équipe Data l'a implémenté et déployé sur Modal le 2026-12-01 (dépôt `equipe10`, PR #9). Sa réponse garde aussi, en alias, ses anciens champs `projects`, `kpi` et `quality`, que l'application ignore.
 
 ### `POST {DATA_API_URL}/analytics/refresh`
 
@@ -109,7 +109,8 @@ Réponse attendue (`200`), qui est aussi le format de `docs/contrats/analytics-s
 
 - `projects_fact` contient toutes les lignes après le pipeline : les lignes synthétiques et les lignes de l'application, nettoyées. Les valeurs de l'exemple sont illustratives.
 - `kpis` est facultatif : le tableau de bord recalcule les KPI avec les mêmes formules (`web/src/kpi.ts`). Quand il est présent, le tableau de bord vérifie que les deux calculs concordent.
-- Chaque étape de `funnel` compte les projets qui remplissent sa condition (lecture de l'ADR 0020, à confirmer par les cas de test).
+- `funnel` est cumulatif : chaque étape ne compte que les projets qui ont aussi rempli toutes les étapes précédentes (référence compatible, puis recommandation confirmée, puis échantillon demandé, puis échantillon validé).
+- Le service Data conserve tels quels les pseudonymes `app-…` et les `data_quality_flags` envoyés par l'application.
 - `family_requested` à `null` est compté comme une famille « non précisée ».
 
 ### Période
@@ -118,7 +119,7 @@ Un filtre de période `{ "from": "2026-10-01", "to": "2026-10-31" }` garde les l
 
 ### `filter_cases.json`
 
-Cas de test fournis par l'équipe Data, rejoués par `npm test` contre `web/src/kpi.ts` :
+Cas de test fournis par l'équipe Data (12 cas, 100 lignes, livrés le 2026-12-01 dans `docs/contrats/filter_cases.json`), rejoués par `npm test` contre `web/src/kpi.ts`. L'instantané de secours `docs/contrats/analytics-snapshot.json` (100 lignes synthétiques, sans projet de l'application) est vérifié de la même façon, entonnoir compris :
 
 ```json
 {

@@ -122,13 +122,35 @@ describe('formules du contrat', () => {
     assert.equal(kpis.sample_validation_rate, 1 / 2);
   });
 
-  test('funnel : chaque étape compte les projets qui remplissent sa condition', () => {
+  test('funnel : cumulatif, chaque étape exige la précédente', () => {
     assert.deepEqual(kpis.funnel, [
       { stage: 'initiated', count: 5 },
       { stage: 'compatible_reference', count: 4 },
       { stage: 'recommendation_confirmed', count: 4 },
       { stage: 'sample_requested', count: 4 },
       { stage: 'sample_validated', count: 1 },
+    ]);
+    // Un échantillon demandé sans confirmation (projet ancien) ou sans
+    // référence compatible ne compte plus aux étapes suivantes
+    const legacy = computeKpis([
+      row({
+        project_id: 'L',
+        sample_requested_at: '2026-10-01T10:00:00Z',
+        sample_feedback_decision: 'validate',
+      }),
+      row({
+        project_id: 'N',
+        has_compatible_reference: false,
+        recommendation_confirmed_at: '2026-10-01T10:00:00Z',
+        sample_requested_at: '2026-10-01T11:00:00Z',
+      }),
+    ]);
+    assert.deepEqual(legacy.funnel, [
+      { stage: 'initiated', count: 2 },
+      { stage: 'compatible_reference', count: 1 },
+      { stage: 'recommendation_confirmed', count: 0 },
+      { stage: 'sample_requested', count: 0 },
+      { stage: 'sample_validated', count: 0 },
     ]);
   });
 
@@ -257,6 +279,25 @@ describe('cas de filtres de l’équipe Data', () => {
           `Cas « ${item.name} » : KPI différents`,
         );
       }
+    },
+  );
+
+  // L'instantané livré porte aussi les KPI calculés par Pandas, entonnoir et
+  // carte de chaleur compris : le tableau de bord doit retrouver les mêmes.
+  test(
+    'analytics-snapshot.json : mêmes KPI que le pipeline, sans filtre',
+    {
+      skip: existsSync(SNAPSHOT)
+        ? false
+        : 'docs/contrats/analytics-snapshot.json pas encore livré',
+    },
+    () => {
+      const snapshot = JSON.parse(readFileSync(SNAPSHOT, 'utf8'));
+      assert.equal(snapshot.contract_version, '1.0');
+      assert.deepEqual(
+        sameKpis(computeKpis(snapshot.projects_fact), snapshot.kpis),
+        [],
+      );
     },
   );
 });
