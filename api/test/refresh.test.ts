@@ -3,7 +3,7 @@
 // service Data qui respecte le contrat commun (docs/contrats). Le test
 // supprime ce qu'il crée : projets, instantanés, sessions.
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import type { QueryResultRow } from 'pg';
@@ -43,6 +43,7 @@ const GENERATED_AT = '2026-11-30T12:00:00.000Z';
 let pipelineDown = false;
 let received: { contract_version: string; projects_fact: FactRow[] } | null =
   null;
+let receivedHeaders: IncomingHttpHeaders = {};
 const pipeline = createServer((req, res) => {
   if (req.method !== 'POST' || req.url !== '/analytics/refresh') {
     res.writeHead(404).end();
@@ -52,6 +53,7 @@ const pipeline = createServer((req, res) => {
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
     received = JSON.parse(body);
+    receivedHeaders = req.headers;
     if (pipelineDown) {
       res.writeHead(503).end();
       return;
@@ -228,6 +230,9 @@ describe('parcours 1 : succès autonome', () => {
     assert.equal(received?.contract_version, '1.0');
     assert.ok(received!.projects_fact.every((item) => item.source === 'app'));
     assert.doesNotMatch(JSON.stringify(received), /CL-\d+/);
+    // Service sur Modal (ADR 0022) : plus d'en-tête de ngrok
+    assert.equal(receivedHeaders['content-type'], 'application/json');
+    assert.equal(receivedHeaders['ngrok-skip-browser-warning'], undefined);
   });
 });
 

@@ -8,7 +8,7 @@ Prototype de commande accompagnée pour les petites entreprises clientes de Giva
 
 Côté Givaudan, le tableau de bord interne **CHARK Intelligence** suit la North Star et les besoins que le catalogue ne couvre pas ([ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md), [ADR 0021](./docs/adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)).
 
-Stack : Node 24, Express 5 (TypeScript), Vite + TypeScript sans framework, PostgreSQL 17, un assistant IA local (Ollama et `llama3.2:1b` via l'API compatible `/chat/completions`, [ADR 0013](./docs/adr/0013-assistant-local-ollama.md)) et le service RAG de l'équipe Data appelé par l'API ([ADR 0008](./docs/adr/0008-integration-du-service-data.md)). Architecture du prototype : [ADR 0007](./docs/adr/0007-architecture-du-prototype.md). Contrat d'API : [`openapi.yaml`](./openapi.yaml).
+Stack : Node 24, Express 5 (TypeScript), Vite + TypeScript sans framework, PostgreSQL 17, un assistant IA local (Ollama et `llama3.2:1b` via l'API compatible `/chat/completions`, [ADR 0013](./docs/adr/0013-assistant-local-ollama.md)) et le service RAG de l'équipe Data, hébergé sur Modal et appelé par l'API ([ADR 0008](./docs/adr/0008-integration-du-service-data.md), [ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)). Architecture du prototype : [ADR 0007](./docs/adr/0007-architecture-du-prototype.md). Contrat d'API : [`openapi.yaml`](./openapi.yaml).
 
 Pour le détail et la justification des choix techniques, consultez le registre d'architecture : [docs/adr/](./docs/adr/).
 
@@ -20,9 +20,8 @@ Pour le détail et la justification des choix techniques, consultez le registre 
 - **Docker Desktop** (lancé et en cours d'exécution)
 - **Visual Studio Code** avec l'extension **[Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)**
 - **[Ollama](https://ollama.com)** sur la machine hôte, avec le modèle de l'assistant : `ollama pull llama3.2:1b`. Le conteneur l'appelle par `host.docker.internal:11434`.
-- L'**URL ngrok du service Data**, fournie par l'équipe Data.
 
-Sans Ollama ni service Data, le prototype tourne quand même (voir la section 4).
+Le service Data ne demande rien sur la machine : il est hébergé sur Modal par l'équipe Data, à une URL fixe (section 3). Sans Ollama ni service Data, le prototype tourne quand même (voir la section 4).
 
 ---
 
@@ -45,20 +44,24 @@ Tout se fait dans le dev container, jamais sur l'hôte Windows.
 
 Le fichier n'est jamais commité. Les valeurs par défaut sont dans [`api/.env.example`](./api/.env.example).
 
-| Variable                    | Rôle                                                                                                      | Valeur pour la démo                    |
-| --------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `DATABASE_URL`              | Connexion PostgreSQL                                                                                      | `postgres://app:app@db:5432/app`       |
-| `AI_BASE_URL`               | API compatible `/chat/completions` : Ollama sur l'hôte                                                    | `http://host.docker.internal:11434/v1` |
-| `AI_MODEL`                  | Modèle de l'assistant                                                                                     | `llama3.2:1b`                          |
-| `AI_API_KEY`                | Inutile avec Ollama                                                                                       | vide                                   |
-| `AI_TIMEOUT_MS`             | Attente maximale du LLM, relance comprise, avant le repli sur les textes des fiches                       | `30000`                                |
-| `DATA_API_URL`              | URL du service Data (Modal ou ngrok), sans `/docs` ni `/` final                                           | fournie par l'équipe Data              |
-| `DATA_API_TIMEOUT_MS`       | Délai maximal d'un appel au service Data                                                                  | `8000`                                 |
-| `DATA_ANALYTICS_TIMEOUT_MS` | Délai maximal du calcul des KPI par le pipeline Data (« Actualiser »)                                     | `30000`                                |
-| `PSEUDONYM_KEY`             | Clé HMAC des pseudonymes de client envoyés au service Data ; sans elle, ils changent à chaque redémarrage | `openssl rand -hex 32`                 |
-| `DEMO_SHIPPING_DELAY_MS`    | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)              | `6000`                                 |
+| Variable                     | Rôle                                                                                                                   | Valeur pour la démo                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `DATABASE_URL`               | Connexion PostgreSQL                                                                                                   | `postgres://app:app@db:5432/app`                            |
+| `AI_BASE_URL`                | API compatible `/chat/completions` : Ollama sur l'hôte                                                                 | `http://host.docker.internal:11434/v1`                      |
+| `AI_MODEL`                   | Modèle de l'assistant                                                                                                  | `llama3.2:1b`                                               |
+| `AI_API_KEY`                 | Inutile avec Ollama                                                                                                    | vide                                                        |
+| `AI_TIMEOUT_MS`              | Attente maximale du LLM, relance comprise, avant le repli sur les textes des fiches                                    | `30000`                                                     |
+| `DATA_API_URL`               | URL du service Data sur Modal, sans `/docs` ni `/` final                                                               | `https://nadiner28--equipe10-rag-api-web.us-east.modal.run` |
+| `DATA_API_TIMEOUT_MS`        | Délai maximal d'une recherche pour le brief d'un client ; au-delà, repli                                               | `8000`                                                      |
+| `DATA_ANALYTICS_TIMEOUT_MS`  | Délai maximal du calcul des KPI par le pipeline Data (« Actualiser »)                                                  | `30000`                                                     |
+| `DATA_API_WARMUP_TIMEOUT_MS` | Au démarrage de l'API, délai pour réveiller le service Data (1 à 2 min après 5 min sans requête)                       | `180000`                                                    |
+| `DATA_API_KEEPALIVE_MS`      | Option de démo : `/health` toutes les N ms garde le service Data éveillé ; consomme les crédits Modal de l'équipe Data | `0` (désactivé), `240000` le temps d'une démo               |
+| `PSEUDONYM_KEY`              | Clé HMAC des pseudonymes de client envoyés au service Data ; sans elle, ils changent à chaque redémarrage              | `openssl rand -hex 32`                                      |
+| `DEMO_SHIPPING_DELAY_MS`     | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)                           | `6000`                                                      |
 
-Le service Data vit dans un dépôt séparé : [Hetic-Hackathon-Givaudan-2026-CHARK/equipe10](https://github.com/Hetic-Hackathon-Givaudan-2026-CHARK/equipe10). Son contrat est copié dans [`docs/contrats/data-api.openapi.json`](./docs/contrats/data-api.openapi.json).
+Le service Data vit dans un dépôt séparé : [Hetic-Hackathon-Givaudan-2026-CHARK/equipe10](https://github.com/Hetic-Hackathon-Givaudan-2026-CHARK/equipe10). L'équipe Data l'héberge sur Modal, à une URL fixe ([ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)) ; sa documentation Swagger est sur [`/docs`](https://nadiner28--equipe10-rag-api-web.us-east.modal.run/docs). Son contrat est copié dans [`docs/contrats/data-api.openapi.json`](./docs/contrats/data-api.openapi.json).
+
+Si votre `api/.env` date d'avant le 2026-12-01, il contient encore une URL ngrok : remplacez-la par l'URL Modal ci-dessus, puis relancez l'API.
 
 ---
 
@@ -130,7 +133,7 @@ Les filtres (période, univers, application, famille, statut) recalculent tout a
 
 **Actualiser** exporte les projets de l'application (client pseudonymisé) et appelle le pipeline Pandas de l'équipe Data (`POST {DATA_API_URL}/analytics/refresh`). L'API enregistre ensuite l'instantané.
 
-Si le service Data ne répond pas, ou n'a pas encore cette route (cas au 2026-11-30), l'API repart des lignes synthétiques du dernier instantané, sinon du fichier livré `docs/contrats/analytics-snapshot.json`. Elle y ajoute les projets de l'application exportés à l'instant et le signale dans l'encadré de l'instantané ([ADR 0021](./docs/adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)).
+Si le service Data ne répond pas en 30 s, l'API repart des lignes synthétiques du dernier instantané, sinon du fichier livré `docs/contrats/analytics-snapshot.json`. Elle y ajoute les projets de l'application exportés à l'instant et le signale dans l'encadré de l'instantané ([ADR 0021](./docs/adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)). C'est le cas quand le serveur Modal dort : cliquez de nouveau sur **Actualiser** une fois qu'il est réveillé, quand `/api/health` affiche `data: "ok"`.
 
 **Parcours 1, succès autonome :**
 
@@ -151,7 +154,11 @@ Si le service Data ne répond pas, ou n'a pas encore cette route (cas au 2026-11
 
 La recherche sémantique du service Data et les mots du brief classent les références de l'univers ; le LLM local rédige seulement « Pourquoi cette référence ? » pour les 3 premières ([ADR 0013](./docs/adr/0013-assistant-local-ollama.md)). Sur un poste sans GPU, comptez de 10 à 30 s après « Voir mes propositions ».
 
-Au démarrage, l'API envoie une première demande au service Data et à Ollama pour qu'ils chargent leurs modèles : le journal affiche `Service Data prêt` et `Assistant prêt`. Attendez ces deux lignes avant de commencer une démo, sinon le premier brief paie ce chargement (12 s mesurées côté Data, plus que `DATA_API_TIMEOUT_MS`).
+Au démarrage, l'API réveille le service Data et demande à Ollama de charger son modèle ; le journal affiche `Service Data prêt (N s)` et `Assistant prêt`. Attendez ces deux lignes avant de commencer une démo.
+
+Le serveur Modal du service Data s'endort après 5 min sans requête et met 1 à 2 min à se réveiller ([ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)). Le réveil au démarrage a son propre délai (`DATA_API_WARMUP_TIMEOUT_MS`, 3 min). Au-delà, le journal affiche `Service Data en cours de réveil`. Un client n'attend jamais ce réveil : sa recherche garde ses 8 s, puis passe par le repli.
+
+Pendant une démo, pour que le serveur ne s'endorme pas entre deux parcours, mettez `DATA_API_KEEPALIVE_MS=240000` dans `api/.env` : l'API appelle `/health` toutes les 4 min. Chaque minute éveillée consomme les crédits Modal de l'équipe Data, donc remettez `0` après la démo.
 
 ### Si Ollama ou le service Data ne répondent pas
 
@@ -194,7 +201,7 @@ npm run db:generate-seed -w api
 
 ## 5. Vérifier la chaîne complète
 
-1. **API, base et service Data :** [http://localhost:3000/api/health](http://localhost:3000/api/health) doit répondre `{"status":"ok", "db": "…", "data": "ok"}` (`"indisponible"` si le tunnel ngrok est coupé).
+1. **API, base et service Data :** [http://localhost:3000/api/health](http://localhost:3000/api/health) doit répondre `{"status":"ok", "db": "…", "data": "ok"}` (`"indisponible"` si le service Data est injoignable, ou s'il dort : il répond en moins d'une seconde une fois réveillé).
 2. **Session et cloisonnement :**
    ```bash
    curl -c lea.txt -X POST localhost:3000/api/session -H 'Content-Type: application/json' -d '{"account":"lea"}'

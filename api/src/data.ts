@@ -1,15 +1,27 @@
-// Service RAG de l'équipe Data (ADR 0008) : on n'utilise que la recherche,
-// avec les métadonnées de chaque document (contrat Data 2.2). Tout échec (URL
-// absente, délai dépassé, réponse illisible) renvoie [] : l'assistant répond
-// alors à partir du catalogue PostgreSQL seul.
+// Service RAG de l'équipe Data (ADR 0008), hébergé sur Modal (ADR 0022) : on
+// n'utilise que la recherche, avec les métadonnées de chaque document
+// (docs/contrats/data-api.openapi.json). Tout échec (URL absente, délai
+// dépassé, réponse illisible) renvoie [] : l'assistant répond alors à partir
+// du catalogue PostgreSQL seul.
 import type { Universe } from './catalogue.js';
 import { config } from './config.js';
 
-// Sans cet en-tête, ngrok renvoie sa page d'avertissement au lieu du JSON
-const HEADERS = {
-  'Content-Type': 'application/json',
-  'ngrok-skip-browser-warning': 'true',
-};
+// Tous les appels au service Data : URL de base et corps JSON. Le délai vient
+// de l'appelant, car chaque usage a le sien (ADR 0022) : recherche d'un
+// client, /api/health, « Actualiser », réveil au démarrage.
+export function callData(
+  path: string,
+  signal: AbortSignal,
+  body?: unknown,
+): Promise<Response> {
+  const json = body !== undefined;
+  return fetch(`${config.dataApiUrl}${path}`, {
+    method: json ? 'POST' : 'GET',
+    headers: json ? { 'Content-Type': 'application/json' } : {},
+    body: json ? JSON.stringify(body) : undefined,
+    signal,
+  });
+}
 
 // Une source renvoyée par POST /search, réduite à ce dont l'API a besoin
 export type DataSource = {
@@ -75,16 +87,13 @@ export async function searchData(
 ): Promise<DataSource[]> {
   if (!config.dataApiUrl) return [];
   try {
-    const response = await fetch(`${config.dataApiUrl}/search`, {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({
-        question,
-        domain: DATA_DOMAINS[universe],
-        top_k: 10,
-      }),
-      signal: AbortSignal.timeout(config.dataApiTimeoutMs),
-    });
+    // Le délai d'un client : si le serveur Modal dort, le brief passe par le
+    // repli au lieu d'attendre son réveil
+    const response = await callData(
+      '/search',
+      AbortSignal.timeout(config.dataApiTimeoutMs),
+      { question, domain: DATA_DOMAINS[universe], top_k: 10 },
+    );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sources: unknown = await response.json();
     if (!Array.isArray(sources)) throw new Error('réponse inattendue');
@@ -99,10 +108,10 @@ export async function searchData(
 export async function dataStatus(): Promise<'ok' | 'indisponible'> {
   if (!config.dataApiUrl) return 'indisponible';
   try {
-    const response = await fetch(`${config.dataApiUrl}/health`, {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(Math.min(config.dataApiTimeoutMs, 3000)),
-    });
+    const response = await callData(
+      '/health',
+      AbortSignal.timeout(Math.min(config.dataApiTimeoutMs, 3000)),
+    );
     const health = await response.json();
     // Un service qui répond avec un index vide ne trouvera rien
     if (health?.indexed_documents === 0) return 'indisponible';
@@ -112,27 +121,64 @@ export async function dataStatus(): Promise<'ok' | 'indisponible'> {
   }
 }
 
-// Au démarrage de l'API : la première recherche charge le modèle d'embeddings
-// du service Data et dépasse souvent DATA_API_TIMEOUT_MS (12 s mesurées à
-// froid, 3 s ensuite). On la paie ici plutôt que sur le premier brief du
-// client. Le délai reste celui de l'ADR 0008 : si l'appel est coupé, le
-// service finit quand même de charger son modèle.
+// Au démarrage de l'API (ADR 0022) : le serveur Modal s'endort après 5 min
+// sans requête et met 1 à 2 min à se réveiller, puis la première recherche
+// charge le modèle d'embeddings (4 s environ). On paie ce réveil ici, dans
+// son propre délai (DATA_API_WARMUP_TIMEOUT_MS), jamais sur le brief d'un
+// client : pendant ce temps, une recherche garde ses 8 s, puis le repli.
 export async function warmUpData(): Promise<void> {
   if (!config.dataApiUrl) return;
   const started = Date.now();
   try {
-    const response = await fetch(`${config.dataApiUrl}/search`, {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({ question: 'arôme vanille', top_k: 1 }),
-      signal: AbortSignal.timeout(config.dataApiTimeoutMs),
+    // Un seul délai pour les deux appels
+    const deadline = AbortSignal.timeout(config.dataWarmupTimeoutMs);
+    const health = await callData('/health', deadline);
+    if (!health.ok) throw new Error(`HTTP ${health.status}`);
+    await health.json();
+    const search = await callData('/search', deadline, {
+      question: 'arôme vanille',
+      domain: 'all',
+      top_k: 1,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!search.ok) throw new Error(`HTTP ${search.status}`);
+    await search.json();
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
     console.log(`Service Data prêt (${seconds} s)`);
   } catch (error) {
+    const { name, message } = error as Error;
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      console.warn(
+        `Service Data en cours de réveil : pas de réponse en ${config.dataWarmupTimeoutMs / 1000} s. Les briefs utilisent le repli tant qu'il ne répond pas.`,
+      );
+      return;
+    }
     console.warn(
-      `Service Data pas encore prêt : ${(error as Error).message}. Le classement se fera sur les mots du brief tant qu'il ne répond pas.`,
+      `Service Data indisponible : ${message}. Le classement se fera sur les mots du brief tant qu'il ne répond pas.`,
     );
   }
+}
+
+// Option de démo (ADR 0022) : avec DATA_API_KEEPALIVE_MS supérieur à 0, un
+// appel léger à /health toutes les N ms empêche le serveur Modal de
+// s'endormir. Désactivé par défaut : chaque minute éveillée consomme les
+// crédits Modal de l'équipe Data. Renvoie de quoi l'arrêter.
+export function keepDataAwake(
+  intervalMs = config.dataKeepaliveMs,
+): (() => void) | undefined {
+  if (!config.dataApiUrl || !(intervalMs > 0)) return undefined;
+  const ping = () =>
+    callData(
+      '/health',
+      // S'il s'est endormi quand même, l'appel attend son réveil
+      AbortSignal.timeout(Math.min(intervalMs, config.dataWarmupTimeoutMs)),
+    )
+      .then((response) => response.arrayBuffer())
+      .catch(() => undefined);
+  const timer = setInterval(() => void ping(), intervalMs);
+  // Le minuteur ne retient pas le processus : l'API s'arrête normalement
+  timer.unref();
+  console.log(
+    `Service Data maintenu éveillé : /health toutes les ${intervalMs / 1000} s (crédits Modal de l'équipe Data)`,
+  );
+  return () => clearInterval(timer);
 }

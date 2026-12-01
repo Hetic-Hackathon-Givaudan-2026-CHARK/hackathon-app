@@ -2,6 +2,7 @@
 // tableau de bord CHARK Intelligence, avec leur date et leur source.
 import { readFile } from 'node:fs/promises';
 import { config } from './config.js';
+import { callData } from './data.js';
 import { db } from './db.js';
 import { exportFacts, type ProjectFact } from './facts.js';
 import { pseudonymize, pseudonymizeSynthetic } from './pseudonym.js';
@@ -203,20 +204,17 @@ function fallbackWarning(reason: string, base: Base | undefined): string {
 // --- Le pipeline Pandas de l'équipe Data ---
 
 async function callPipeline(rows: ProjectFact[]): Promise<DataEnvelope> {
-  const response = await fetch(`${config.dataApiUrl}/analytics/refresh`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      // Sans cet en-tête, ngrok renvoie sa page d'avertissement (ADR 0008)
-      'ngrok-skip-browser-warning': 'true',
-    },
-    body: JSON.stringify({
+  // Le délai d'« Actualiser » : si le serveur Modal dort, le repli
+  // s'applique au lieu d'attendre son réveil (ADR 0022)
+  const response = await callData(
+    '/analytics/refresh',
+    AbortSignal.timeout(config.dataAnalyticsTimeoutMs),
+    {
       contract_version: CONTRACT_VERSION,
       exported_at: new Date().toISOString(),
       projects_fact: rows,
-    }),
-    signal: AbortSignal.timeout(config.dataAnalyticsTimeoutMs),
-  });
+    },
+  );
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const envelope = parseEnvelope(await response.json());
   if (!envelope) throw new Error('réponse hors contrat');
