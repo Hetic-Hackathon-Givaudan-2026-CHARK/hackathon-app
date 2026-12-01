@@ -106,7 +106,13 @@ function dataOrder(sources: DataSource[]): string[] {
   return order;
 }
 
-export type Ranked = { product: Product; matchScore: number };
+export type Ranked = {
+  product: Product;
+  matchScore: number;
+  // Rang de la fiche dans la recherche du service Data (0 : en tête), -1 si
+  // elle n'y figure pas. Il explique le classement (explainRanking).
+  dataRank: number;
+};
 
 export function rankCatalogue(
   brief: string,
@@ -122,7 +128,95 @@ export function rankCatalogue(
       return {
         product,
         matchScore: Math.min(98, base + 3 * wordScore(brief, product)),
+        dataRank: rank,
       };
     })
     .sort((a, b) => b.matchScore - a.matchScore);
+}
+
+// --- « Pourquoi cette référence ? » sans LLM (ADR 0023) ---
+
+// Un mot nié n'est jamais cité comme repris par la fiche : « sans sucre »,
+// « zéro alcool », « peu d'allergènes »
+const NEGATIONS = new Set(['sans', 'zero', 'peu', 'pas', 'moins', 'aucun']);
+
+const plain = (word: string) =>
+  word
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '');
+
+// Les mots du brief que la fiche reprend tels quels (même racine), dans
+// l'ordre du brief et sans doublon. Les synonymes comptent dans le score mais
+// ne sont pas cités : la fiche ne contient pas le mot du client.
+export function sharedWords(brief: string, product: Product): string[] {
+  const sheet = new Set(
+    stems(
+      [
+        product.name,
+        product.family,
+        product.profile,
+        product.application,
+        product.naturalness ?? '',
+        ...(product.certifications ?? []),
+      ].join(' '),
+    ),
+  );
+  const shared: string[] = [];
+  const seen = new Set<string>();
+  let negated = false;
+  for (const word of brief.split(/[^\p{L}]+/u).filter(Boolean)) {
+    if (NEGATIONS.has(plain(word))) {
+      negated = true;
+      continue;
+    }
+    // Les mots courts (« d' », « de ») ne lèvent pas la négation
+    const [stem] = stems(word);
+    if (!stem) continue;
+    if (!negated && sheet.has(stem) && !seen.has(stem)) {
+      seen.add(stem);
+      shared.push(word.toLowerCase());
+    }
+    negated = false;
+  }
+  return shared;
+}
+
+const POSITIONS = ['en tête', 'en 2e position', 'en 3e position'];
+
+const listOf = (items: string[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}`
+    : items[0];
+
+// Ce que le classement sait de la fiche, en phrases vérifiables : son rang
+// dans la recherche du service Data, les mots du brief qu'elle reprend (trois
+// au plus) et ses applications. Sans rang ni mot repris : undefined, et la
+// carte garde le texte de sa fiche (ADR 0012).
+export function explainRanking(
+  brief: string,
+  { product, dataRank }: Ranked,
+): string | undefined {
+  const words = sharedWords(brief, product).slice(0, 3);
+  const search =
+    dataRank === -1
+      ? undefined
+      : `Notre recherche dans le catalogue la place ${
+          POSITIONS[dataRank] ?? `en ${dataRank + 1}e position`
+        } pour votre brief`;
+  const echo =
+    words.length === 0
+      ? undefined
+      : `sa fiche reprend ${words.length > 1 ? 'vos mots' : 'votre mot'} ${listOf(
+          words.map((word) => `« ${word} »`),
+        )}`;
+  let first: string;
+  if (search && echo) first = `${search}, et ${echo}.`;
+  else if (search) first = `${search}.`;
+  else if (echo) first = `${echo.charAt(0).toUpperCase()}${echo.slice(1)}.`;
+  else return undefined;
+  const usage = product.application.includes(',')
+    ? 'Applications prévues'
+    : 'Application prévue';
+  return `${first} ${usage} : ${product.application}.`;
 }

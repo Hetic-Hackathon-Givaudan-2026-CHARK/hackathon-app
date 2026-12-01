@@ -32,7 +32,7 @@ services:
       DATABASE_URL: postgres://app:app@db:5432/app
       PORT: '3000'
     extra_hosts:
-      # Ollama tourne sur l'hôte (ADR 0013)
+      # Ollama sur l'hôte, seulement pour les tests (ADR 0013, 0023)
       - host.docker.internal:host-gateway
     depends_on:
       db:
