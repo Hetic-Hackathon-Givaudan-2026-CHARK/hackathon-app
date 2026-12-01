@@ -111,6 +111,7 @@ Réponse attendue (`200`), qui est aussi le format de `docs/contrats/analytics-s
 - `kpis` est facultatif : le tableau de bord recalcule les KPI avec les mêmes formules (`web/src/kpi.ts`). Quand il est présent, le tableau de bord vérifie que les deux calculs concordent.
 - `funnel` est cumulatif : chaque étape ne compte que les projets qui ont aussi rempli toutes les étapes précédentes (référence compatible, puis recommandation confirmée, puis échantillon demandé, puis échantillon validé).
 - Le service Data conserve tels quels les pseudonymes `app-…` et les `data_quality_flags` envoyés par l'application.
+- Les lignes synthétiques reprennent les identifiants du catalogue (`CL-…`). À la réception, l'API de l'application les remplace par un pseudonyme `syn-…` (HMAC avec `PSEUDONYM_KEY`) : aucune route interne n'expose un identifiant `CL-…`, et un client synthétique ne peut pas être confondu avec un compte de démo (`CL-002` est aussi Léa).
 - `family_requested` à `null` est compté comme une famille « non précisée ».
 
 ### Période
