@@ -21,10 +21,29 @@ export const config = {
   aiApiKey: env.AI_API_KEY ?? '',
   aiTimeoutMs: Number(env.AI_TIMEOUT_MS ?? 30000),
   aiDebug: env.AI_DEBUG === '1',
-  // Service RAG de l'équipe Data (ADR 0008)
+  // Service RAG de l'équipe Data (ADR 0008), hébergé sur Modal (ADR 0022).
+  // Chaque usage a son délai : une recherche pour le brief d'un client
+  // n'attend jamais le réveil d'un serveur endormi.
   dataApiUrl: env.DATA_API_URL?.replace(/\/+$/, ''),
   dataApiTimeoutMs: Number(env.DATA_API_TIMEOUT_MS ?? 8000),
+  // ADR 0021 : un calcul du pipeline Pandas est plus long qu'une recherche
+  dataAnalyticsTimeoutMs: Number(env.DATA_ANALYTICS_TIMEOUT_MS ?? 30000),
+  // ADR 0022 : au démarrage de l'API, le temps de réveiller le serveur Modal
+  // (1 à 2 min après 5 min sans requête)
+  dataWarmupTimeoutMs: Number(env.DATA_API_WARMUP_TIMEOUT_MS ?? 180000),
+  // ADR 0022 : un appel à /health toutes les N ms garde le serveur éveillé
+  // pendant une démo. 0 désactive : chaque minute éveillée consomme les
+  // crédits Modal de l'équipe Data.
+  dataKeepaliveMs: Number(env.DATA_API_KEEPALIVE_MS ?? 0),
   // Simulation de démo : délai avant qu'un échantillon commandé passe à
   // « expédié » (voir projects.ts). 0 désactive la simulation.
   demoShippingDelayMs: Number(env.DEMO_SHIPPING_DELAY_MS ?? 6000),
+  // ADR 0020 : clé HMAC des pseudonymes de client envoyés au service Data
+  pseudonymKey: env.PSEUDONYM_KEY ?? '',
+  // ADR 0024 : cookie de session marqué Secure derrière l'HTTPS de l'hébergeur
+  cookieSecure: env.COOKIE_SECURE === '1',
+  // ADR 0021 : instantané des KPI livré par l'équipe Data (repli)
+  analyticsSnapshotFile:
+    env.ANALYTICS_SNAPSHOT_FILE ??
+    resolve(import.meta.dirname, '../../docs/contrats/analytics-snapshot.json'),
 };

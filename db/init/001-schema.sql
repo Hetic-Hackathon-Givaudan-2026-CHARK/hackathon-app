@@ -24,9 +24,23 @@ CREATE TABLE products (
   universe    TEXT NOT NULL CHECK (universe IN ('fragrance', 'flavor')),
   family      TEXT,
   profile     TEXT,
+  -- Applications recommandées, séparées par des virgules
   application TEXT,
+  intensity   TEXT,
+  naturalness TEXT,
+  certifications TEXT[] NOT NULL DEFAULT '{}',
+  allergens   TEXT,
+  stability   TEXT,
+  dosage      TEXT,
+  price_eur_kg   NUMERIC,
+  moq_kg         NUMERIC,
+  lead_time_days INTEGER,
   markets     TEXT[] NOT NULL DEFAULT '{}',
-  status      TEXT NOT NULL,
+  -- approved : disponible ; restricted : diffusion restreinte ;
+  -- development : en développement (échantillons seulement)
+  status      TEXT NOT NULL CHECK (status IN ('approved', 'restricted', 'development')),
+  -- Précision du statut tirée du catalogue (« revue réglementaire en cours… »)
+  status_note TEXT,
   badges      TEXT[] NOT NULL DEFAULT '{}',
   UNIQUE (id, universe)
 );
@@ -42,9 +56,13 @@ CREATE TABLE projects (
   selected_product_id TEXT,
   -- { temperature, sweetness, naturalness } : les réglages de l'écran 3
   adjustments         JSONB,
+  -- { market, volume, launch, constraint } : les 4 questions de l'écran 3 (ADR 0016)
+  qualification       JSONB,
+  -- Conditions de l'échantillon commandé : offert ou facturé (ADR 0016)
+  sample_terms        TEXT CHECK (sample_terms IN ('free', 'paid')),
   status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN (
     'draft', 'brief_validated', 'sample_preparing',
-    'shipped', 'testing', 'expert_requested'
+    'shipped', 'testing', 'validated', 'ordered', 'expert_requested'
   )),
   estimated_delivery  DATE,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -55,6 +73,47 @@ CREATE TABLE projects (
 
 -- Toutes les lectures filtrent par client (ADR 0011), du plus récent au plus ancien
 CREATE INDEX projects_client_idx ON projects (client_id, updated_at DESC);
+
+-- Versions d'échantillon d'un projet (V1, V2…) et l'avis du client sur
+-- chacune. Toujours lues à travers projects.client_id (ADR 0011).
+CREATE TABLE sample_versions (
+  project_id  UUID NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  version     INTEGER NOT NULL CHECK (version >= 1),
+  ordered_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- 0 € jusqu'à la V3, 350 € ensuite (FAQ du service Data)
+  fee         INTEGER NOT NULL DEFAULT 0,
+  score       SMALLINT CHECK (score BETWEEN 0 AND 10),
+  comment     TEXT,
+  decision    TEXT CHECK (decision IN ('validate', 'modify')),
+  answered_at TIMESTAMPTZ,
+  PRIMARY KEY (project_id, version),
+  CHECK ((score IS NULL) = (decision IS NULL))
+);
+
+-- Commandes et réassorts (ADR 0017). Montants calculés par l'API à partir de
+-- la fiche produit et de la FAQ Data ; jamais envoyés par le front.
+CREATE SEQUENCE order_number;
+
+CREATE TABLE orders (
+  id                 TEXT PRIMARY KEY,
+  client_id          TEXT NOT NULL REFERENCES clients (id),
+  product_id         TEXT NOT NULL REFERENCES products (id),
+  -- Projet de l'application dont la commande est issue (NULL : réassort ou
+  -- commande reprise du jeu Data)
+  project_id         UUID REFERENCES projects (id),
+  quantity_kg        NUMERIC NOT NULL CHECK (quantity_kg > 0),
+  unit_price_eur_kg  NUMERIC NOT NULL,
+  discount_pct       INTEGER NOT NULL CHECK (discount_pct IN (0, 5, 10)),
+  amount_eur         NUMERIC NOT NULL,
+  market             TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN (
+    'confirmed', 'preparing', 'producing', 'shipped', 'delivered', 'cancelled'
+  )),
+  ordered_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  estimated_delivery DATE
+);
+
+CREATE INDEX orders_client_idx ON orders (client_id, ordered_at DESC);
 
 CREATE TABLE sessions (
   -- SHA-256 du jeton du cookie `sid` : le jeton en clair n'est jamais stocké

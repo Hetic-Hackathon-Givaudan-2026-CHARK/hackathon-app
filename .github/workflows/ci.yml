@@ -10,9 +10,55 @@ jobs:
     runs-on: ubuntu-latest
     # Même Node et même Debian que le dev container
     container: node:24-trixie
+    # Les tests de cloisonnement tournent contre une vraie base (ADR 0021)
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://app:app@postgres:5432/app
     steps:
       - uses: actions/checkout@v7
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
       - run: npm run build
+      # Schéma et comptes de démo : db/init, comme au premier démarrage
+      - run: npm run db:reset -w api
+      - run: npm test
+
+  # L'image de production se construit, et ne contient aucun secret
+  # (ADR 0024, vérifications du cours « Hackathon semaine 2 : déployer »)
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t app-prod .
+      # Seulement les couches ajoutées par notre Dockerfile : celles de
+      # l'image node officielle téléchargent les clés GPG de Node (« keys »)
+      - name: Aucun secret dans l'historique ni l'environnement de l'image
+        run: |
+          # Du plus récent au plus ancien, jusqu'au WORKDIR de l'étape finale
+          ours=$(docker history --no-trunc --format '{{.CreatedBy}}' app-prod | awk '{ print } /^WORKDIR \/app/ { exit }')
+          echo "$ours"
+          if echo "$ours" | grep -iE 'key|secret|password'; then
+            echo "Secret possible dans l'image"; exit 1
+          fi
+          if docker inspect --format '{{json .Config.Env}}' app-prod | grep -iE 'key|secret|password'; then
+            echo "Secret possible dans l'environnement de l'image"; exit 1
+          fi
+      - name: Aucun fichier .env dans l'image
+        run: |
+          # En root : l'image tourne en node, qui ne lit pas tous les dossiers
+          found=$(docker run --rm --user root --entrypoint sh app-prod -c 'find / -name .env -not -path "/proc/*" 2>/dev/null; true')
+          if [ -n "$found" ]; then echo "$found"; exit 1; fi
+      - name: L'image tourne sans root
+        run: test "$(docker run --rm --entrypoint id app-prod -un)" = node

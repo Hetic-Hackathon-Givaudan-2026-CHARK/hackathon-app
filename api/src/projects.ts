@@ -7,10 +7,31 @@ import {
   type StoredProposition,
   type Universe,
 } from './catalogue.js';
+import {
+  applicationOf,
+  type Compatibility,
+  evaluate,
+  type Need,
+  projectCompatibility,
+} from './compatibility.js';
 import { config } from './config.js';
 import { db } from './db.js';
+import { recordEvent, recordUnmet } from './events.js';
 import { buildPropositions, loadCatalogue } from './propositions.js';
+import {
+  isComplete,
+  offerFor,
+  parseQualification,
+  type Qualification,
+} from './qualification.js';
+import { sensoryProfile } from './sensory.js';
 import { clientOf } from './session.js';
+import {
+  feeFor,
+  loadVersions,
+  parseFeedback,
+  RECTIFICATION_DAYS,
+} from './versions.js';
 
 const ADJUSTMENTS = {
   temperature: ['fresh', 'balanced', 'warm'],
@@ -22,19 +43,26 @@ type Adjustments = Partial<Record<keyof typeof ADJUSTMENTS, string>>;
 
 type ProjectRow = {
   id: string;
+  client_id: string;
   name: string;
   universe: Universe;
   brief: string;
   propositions: StoredProposition[];
   selected_product_id: string | null;
   adjustments: Adjustments | null;
+  qualification: Qualification | null;
+  sample_terms: 'free' | 'paid' | null;
   status: string;
   estimated_delivery: string | null;
   updated_at: Date;
+  application: string | null;
+  recommendation_confirmed_at: Date | null;
 };
 
-const COLUMNS = `id, name, universe, brief, propositions, selected_product_id,
-  adjustments, status, estimated_delivery::text AS estimated_delivery, updated_at`;
+const COLUMNS = `id, client_id, name, universe, brief, propositions,
+  selected_product_id, adjustments, qualification, sample_terms, status,
+  estimated_delivery::text AS estimated_delivery, updated_at, application,
+  recommendation_confirmed_at`;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -50,12 +78,74 @@ async function findProject(
   return rows[0];
 }
 
-// Forme du contrat (schéma Project) : les fiches produit sont relues dans le
-// catalogue de l'univers du projet, jamais dans l'autre.
-async function toProject(row: ProjectRow, catalogue?: Product[]) {
+const needOf = (row: ProjectRow): Need => ({
+  universe: row.universe,
+  brief: row.brief,
+  application: row.application,
+  qualification: row.qualification,
+});
+
+// ADR 0020 : après le classement, inchangé, chaque référence proposée est
+// évaluée sur les critères de compatibilité
+async function compatibilityOf(row: ProjectRow, catalogue?: Product[]) {
   const products = new Map(
     (catalogue ?? (await loadCatalogue(row.universe))).map((p) => [p.id, p]),
   );
+  const need = needOf(row);
+  const evaluated = row.propositions.flatMap(({ productId, ...rest }) => {
+    const product = products.get(productId);
+    return product
+      ? [{ product, ...rest, compatibility: evaluate(product, need) }]
+      : [];
+  });
+  return {
+    products,
+    propositions: evaluated,
+    summary: projectCompatibility(
+      evaluated.map(({ compatibility }) => compatibility),
+    ),
+  };
+}
+
+// Après chaque changement des propositions ou du besoin : un besoin non
+// couvert devient l'événement no_compatible_reference (une fois par raison)
+async function trackCompatibility(row: ProjectRow): Promise<void> {
+  const { propositions, summary } = await compatibilityOf(row);
+  if (summary.hasCompatibleReference) return;
+  await recordUnmet(row.id, {
+    unmet_reason: summary.unmetReason!,
+    failing: propositions.map(({ product, compatibility }) => ({
+      productId: product.id,
+      criteria: failedCriteria(compatibility),
+    })),
+  });
+}
+
+const failedCriteria = (compatibility: Compatibility) =>
+  compatibility.criteria.filter((item) => !item.ok).map((item) => item.key);
+
+async function recordShown(row: ProjectRow): Promise<void> {
+  const { propositions } = await compatibilityOf(row);
+  await recordEvent(row.id, 'propositions_shown', {
+    productIds: propositions.map(({ product }) => product.id),
+    compatibleIds: propositions
+      .filter(({ compatibility }) => compatibility.compatible)
+      .map(({ product }) => product.id),
+  });
+  await trackCompatibility(row);
+}
+
+// Forme du contrat (schéma Project) : les fiches produit sont relues dans le
+// catalogue de l'univers du projet, jamais dans l'autre.
+async function toProject(row: ProjectRow, catalogue?: Product[]) {
+  const { products, propositions, summary } = await compatibilityOf(
+    row,
+    catalogue,
+  );
+  const chosen = row.selected_product_id
+    ? products.get(row.selected_product_id)
+    : undefined;
+  const application = applicationOf(needOf(row));
   return {
     id: row.id,
     name: row.name,
@@ -63,36 +153,86 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
     updatedAt: row.updated_at.toISOString(),
     brief: row.brief,
     universe: row.universe,
-    propositions: row.propositions.flatMap(({ productId, ...rest }) => {
-      const product = products.get(productId);
-      return product ? [{ product, ...rest }] : [];
+    propositions,
+    ...(application && { application: application.label }),
+    compatibility: summary,
+    ...(row.recommendation_confirmed_at && {
+      recommendationConfirmedAt: row.recommendation_confirmed_at.toISOString(),
     }),
     ...(row.selected_product_id && {
       selectedProductId: row.selected_product_id,
     }),
     ...(row.adjustments && { adjustments: row.adjustments }),
+    ...(row.qualification && { qualification: row.qualification }),
+    ...(await offerOf(row).then(
+      (sampleOffer) => sampleOffer && { sampleOffer },
+    )),
+    ...(await loadVersions(row.id).then(
+      (versions) => versions.length > 0 && { versions },
+    )),
+    ...(row.sample_terms && { sampleTerms: row.sample_terms }),
     ...(row.estimated_delivery && {
       estimatedDelivery: row.estimated_delivery,
     }),
+    // ADR 0019 : radar et score, recalculés à chaque lecture (réglages,
+    // réponses ou référence ont pu changer)
+    ...(chosen && {
+      sensory: sensoryProfile({
+        universe: row.universe,
+        brief: row.brief,
+        qualification: row.qualification,
+        product: chosen,
+        adjustments: row.adjustments,
+      }),
+    }),
   };
 }
+
+// ADR 0016 : l'offre d'échantillon, dès que la référence et les 4 réponses
+// sont connues
+const offerOf = (row: ProjectRow) =>
+  row.selected_product_id && isComplete(row.qualification)
+    ? offerFor(
+        row.client_id,
+        row.selected_product_id,
+        row.qualification!,
+        row.id,
+      )
+    : Promise.resolve(undefined);
 
 const badRequest = (res: Response, error: string) =>
   res.status(400).json({ error });
 const notFound = (res: Response) =>
   res.status(404).json({ error: 'Projet inconnu pour ce client' });
 
-function parseBrief(
-  body: unknown,
-): { brief: string; universe?: Universe } | string {
-  const { brief, universe } = (body ?? {}) as Record<string, unknown>;
+function parseBrief(body: unknown):
+  | {
+      brief: string;
+      universe?: Universe;
+      application?: string;
+      qualification?: unknown;
+    }
+  | string {
+  const { brief, universe, application, qualification } = (body ??
+    {}) as Record<string, unknown>;
   if (typeof brief !== 'string' || brief.trim().length < 10) {
     return 'Brief manquant (10 caractères au minimum)';
   }
   if (universe !== undefined && !UNIVERSES.includes(universe as Universe)) {
     return 'Univers inconnu (fragrance ou flavor)';
   }
-  return { brief: brief.trim(), universe: universe as Universe | undefined };
+  if (
+    application !== undefined &&
+    (typeof application !== 'string' || application.trim().length > 80)
+  ) {
+    return 'Produit invalide (80 caractères au plus)';
+  }
+  return {
+    brief: brief.trim(),
+    universe: universe as Universe | undefined,
+    application: (application as string | undefined)?.trim() || undefined,
+    qualification,
+  };
 }
 
 function parseAdjustments(value: unknown): Adjustments | undefined {
@@ -131,11 +271,22 @@ export const projects = Router();
 
 projects.get('/', async (_req, res) => {
   const { rows } = await db.query(
-    `SELECT id, name, status, updated_at AS "updatedAt"
-     FROM projects WHERE client_id = $1 ORDER BY updated_at DESC`,
+    `SELECT p.id, p.name, p.status, p.updated_at AS "updatedAt", p.universe,
+            pr.name AS "productName",
+            (SELECT max(version) FROM sample_versions v
+             WHERE v.project_id = p.id) AS version
+     FROM projects p LEFT JOIN products pr ON pr.id = p.selected_product_id
+     WHERE p.client_id = $1 ORDER BY p.updated_at DESC`,
     [clientOf(res).id],
   );
-  res.json(rows);
+  // Un champ vide n'est pas renvoyé (schéma ProjectSummary facultatif)
+  res.json(
+    rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([, value]) => value !== null),
+      ),
+    ),
+  );
 });
 
 projects.post('/', async (req, res) => {
@@ -150,18 +301,36 @@ projects.post('/', async (req, res) => {
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
   }
+  // Réponses déjà données dans la conversation : enregistrées dès la
+  // création, pour la compatibilité et le radar
+  let qualification: Qualification | null = null;
+  if (parsed.qualification !== undefined) {
+    const answers = parseQualification(parsed.qualification, universe);
+    if (!answers) return badRequest(res, 'Réponse inconnue');
+    qualification = answers;
+  }
   const { rows } = await db.query(
-    `INSERT INTO projects (client_id, name, universe, brief, propositions)
-     VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING ${COLUMNS}`,
+    `INSERT INTO projects
+       (client_id, name, universe, brief, propositions, application,
+        qualification)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb) RETURNING ${COLUMNS}`,
     [
       clientOf(res).id,
       nameFromBrief(parsed.brief),
       universe,
       parsed.brief,
       JSON.stringify(propositions),
+      parsed.application ?? null,
+      qualification && JSON.stringify(qualification),
     ],
   );
-  res.status(201).json(await toProject(rows[0]));
+  const created: ProjectRow = rows[0];
+  await recordEvent(created.id, 'created', {
+    universe,
+    application: applicationOf(needOf(created))?.label ?? null,
+  });
+  await recordShown(created);
+  res.status(201).json(await toProject(created));
 });
 
 projects.get('/:id', async (req, res) => {
@@ -205,6 +374,8 @@ projects.patch('/:id', async (req, res) => {
       }
       selected = id as string;
       set('selected_product_id', selected);
+      // ADR 0020 : la confirmation portait sur l'ancienne référence
+      set('recommendation_confirmed_at', null);
     }
   }
 
@@ -224,6 +395,20 @@ projects.patch('/:id', async (req, res) => {
     );
   }
 
+  let qualification = project.qualification;
+  if (body.qualification !== undefined) {
+    const answers = parseQualification(body.qualification, project.universe);
+    if (!answers) return badRequest(res, 'Réponse inconnue');
+    if (!['draft', 'brief_validated'].includes(project.status)) {
+      return badRequest(
+        res,
+        "Les réponses sont figées une fois l'étape suivante choisie",
+      );
+    }
+    qualification = { ...qualification, ...answers };
+    set('qualification', JSON.stringify(qualification), '::jsonb');
+  }
+
   // Seule transition permise ici : draft → brief_validated
   if (body.status !== undefined) {
     if (
@@ -238,6 +423,12 @@ projects.patch('/:id', async (req, res) => {
         'Choisissez une référence avant de valider le brief',
       );
     }
+    if (!isComplete(qualification)) {
+      return badRequest(
+        res,
+        'Répondez aux 4 questions sur votre projet avant de valider le brief',
+      );
+    }
     if (project.status === 'draft') set('status', 'brief_validated');
   }
 
@@ -250,6 +441,8 @@ projects.patch('/:id', async (req, res) => {
   if (rows.length === 0) {
     return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');
   }
+  // De nouvelles réponses peuvent rendre le besoin non couvert
+  if (body.qualification !== undefined) await trackCompatibility(rows[0]);
   res.json(await toProject(rows[0]));
 });
 
@@ -272,8 +465,10 @@ projects.post('/:id/propositions', async (req, res) => {
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
   }
-  // Nouvelles propositions : le choix et les réglages précédents tombent. Le
-  // nom suit le brief tant que le client ne l'a pas personnalisé.
+  // Nouvelles propositions : le choix et les réglages précédents tombent. Les
+  // réponses aux questions restent, sauf si l'univers change (la question sur
+  // la contrainte en dépend). Le nom suit le brief tant que le client ne l'a
+  // pas personnalisé.
   const name =
     project.name === nameFromBrief(project.brief)
       ? nameFromBrief(parsed.brief)
@@ -281,7 +476,11 @@ projects.post('/:id/propositions', async (req, res) => {
   const { rows } = await db.query(
     `UPDATE projects
      SET name = $3, universe = $4, brief = $5, propositions = $6::jsonb,
-         selected_product_id = NULL, adjustments = NULL, updated_at = now()
+         selected_product_id = NULL, adjustments = NULL,
+         qualification = CASE WHEN universe = $4 THEN qualification END,
+         application = COALESCE($7, application),
+         recommendation_confirmed_at = NULL,
+         updated_at = now()
      WHERE id = $1 AND client_id = $2 AND status = 'draft' RETURNING ${COLUMNS}`,
     [
       project.id,
@@ -290,9 +489,49 @@ projects.post('/:id/propositions', async (req, res) => {
       universe,
       parsed.brief,
       JSON.stringify(propositions),
+      parsed.application ?? null,
     ],
   );
   if (rows.length === 0) return badRequest(res, 'Le brief est déjà validé');
+  await recordShown(rows[0]);
+  res.json(await toProject(rows[0]));
+});
+
+// ADR 0020 : le client confirme que la recommandation correspond à son
+// besoin, avant de demander l'échantillon. Pas exigé par next-step : sans
+// confirmation, le projet ne compte pas dans la North Star.
+projects.post('/:id/confirm-recommendation', async (req, res) => {
+  const clientId = clientOf(res).id;
+  const project = await findProject(clientId, req.params.id);
+  if (!project) return notFound(res);
+  if (!project.selected_product_id) {
+    return badRequest(res, 'Choisissez une référence avant de la confirmer');
+  }
+  if (
+    !['draft', 'brief_validated', 'expert_requested'].includes(project.status)
+  ) {
+    return badRequest(
+      res,
+      "L'échantillon est déjà demandé : il n'y a plus de recommandation à confirmer",
+    );
+  }
+  // Rejouer la confirmation ne change pas son horodatage
+  if (project.recommendation_confirmed_at) {
+    return res.json(await toProject(project));
+  }
+  const { rows } = await db.query(
+    `UPDATE projects SET recommendation_confirmed_at = now(), updated_at = now()
+     WHERE id = $1 AND client_id = $2 AND status = $3
+       AND selected_product_id = $4 AND recommendation_confirmed_at IS NULL
+     RETURNING ${COLUMNS}`,
+    [project.id, clientId, project.status, project.selected_product_id],
+  );
+  if (rows.length === 0) {
+    return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');
+  }
+  await recordEvent(project.id, 'recommendation_confirmed', {
+    productId: project.selected_product_id,
+  });
   res.json(await toProject(rows[0]));
 });
 
@@ -305,34 +544,147 @@ projects.post('/:id/next-step', async (req, res) => {
   const project = await findProject(clientId, req.params.id);
   if (!project) return notFound(res);
   if (project.status === 'draft') {
-    return badRequest(res, 'Brief pas encore validé');
+    // ADR 0020 : sans référence compatible, l'expert passe en premier, dès
+    // le brouillon
+    const unmet =
+      choice === 'expert' &&
+      !(await compatibilityOf(project)).summary.hasCompatibleReference;
+    if (!unmet) return badRequest(res, 'Brief pas encore validé');
   }
 
   const target = choice === 'sample' ? 'sample_preparing' : 'expert_requested';
   // Rejouer le même choix ne change rien ; commander l'échantillon après avoir
   // demandé un expert reste possible, pas l'inverse.
-  const sampleOrdered = ['sample_preparing', 'shipped', 'testing'];
+  const sampleOrdered = [
+    'sample_preparing',
+    'shipped',
+    'testing',
+    'validated',
+    'ordered',
+  ];
   const alreadyDone =
     choice === 'sample'
       ? sampleOrdered.includes(project.status)
       : project.status === 'expert_requested';
   if (alreadyDone) return res.json(await toProject(project));
-  if (choice === 'expert' && project.status !== 'brief_validated') {
+  if (
+    choice === 'expert' &&
+    !['draft', 'brief_validated'].includes(project.status)
+  ) {
     return badRequest(res, "L'échantillon est déjà commandé");
   }
 
+  // ADR 0016 : l'échantillon n'est commandable en ligne que si le projet est
+  // qualifié et que la référence est autorisée sur le marché visé
+  let terms: 'free' | 'paid' | null = null;
+  if (choice === 'sample') {
+    const offer = await offerOf(project);
+    if (!offer) {
+      return badRequest(res, 'Répondez aux 4 questions sur votre projet');
+    }
+    if (offer.decision === 'expert') {
+      return badRequest(res, offer.reasons[0]);
+    }
+    terms = offer.decision;
+  }
+
+  // La commande de l'échantillon ouvre la V1, dans la même requête
   const { rows } = await db.query(
-    `UPDATE projects
-     SET status = $3,
-         estimated_delivery = CASE WHEN $3 = 'sample_preparing'
-           THEN CURRENT_DATE + 7 ELSE estimated_delivery END,
-         updated_at = now()
-     WHERE id = $1 AND client_id = $2 AND status = $4 RETURNING ${COLUMNS}`,
-    [project.id, clientId, target, project.status],
+    `WITH updated AS (
+       UPDATE projects
+       SET status = $3,
+           sample_terms = COALESCE($5, sample_terms),
+           estimated_delivery = CASE WHEN $3 = 'sample_preparing'
+             THEN CURRENT_DATE + 7 ELSE estimated_delivery END,
+           updated_at = now()
+       WHERE id = $1 AND client_id = $2 AND status = $4 RETURNING *
+     ), first_version AS (
+       INSERT INTO sample_versions (project_id, version)
+       SELECT id, 1 FROM updated WHERE status = 'sample_preparing'
+       ON CONFLICT DO NOTHING
+     )
+     SELECT ${COLUMNS} FROM updated`,
+    [project.id, clientId, target, project.status, terms],
   );
   if (rows.length === 0) {
     return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');
   }
-  if (choice === 'sample') simulateShipping(project.id, clientId);
+  if (choice === 'sample') {
+    await recordEvent(project.id, 'sample_requested', { terms });
+    simulateShipping(project.id, clientId);
+  } else {
+    await recordEvent(project.id, 'expert_requested', {
+      from: project.status === 'draft' ? 'propositions' : 'echantillon',
+    });
+  }
+  res.json(await toProject(rows[0]));
+});
+
+// Retour après test : le client note la version reçue, puis la valide ou
+// demande une modification, qui ouvre la version suivante (préparée en
+// RECTIFICATION_DAYS jours, payante à partir de la V4).
+projects.post('/:id/feedback', async (req, res) => {
+  const clientId = clientOf(res).id;
+  const feedback = parseFeedback(req.body);
+  if (typeof feedback === 'string') return badRequest(res, feedback);
+  const project = await findProject(clientId, req.params.id);
+  if (!project) return notFound(res);
+  if (!['shipped', 'testing'].includes(project.status)) {
+    return badRequest(
+      res,
+      project.status === 'validated' || project.status === 'ordered'
+        ? 'Cette version est déjà validée'
+        : "Vous pourrez donner votre avis quand l'échantillon sera arrivé",
+    );
+  }
+
+  const next = feedback.decision === 'modify';
+  const versions = await loadVersions(project.id);
+  const { rows } = await db.query(
+    `WITH current_version AS (
+       UPDATE sample_versions v
+       SET score = $3, comment = NULLIF($4, ''), decision = $5,
+           answered_at = now()
+       FROM projects p
+       WHERE v.project_id = p.id AND p.id = $1 AND p.client_id = $2
+         AND p.status = $6 AND v.decision IS NULL
+         AND v.version = (SELECT max(version) FROM sample_versions
+                          WHERE project_id = p.id)
+       RETURNING v.version
+     ), next_version AS (
+       INSERT INTO sample_versions (project_id, version, fee)
+       SELECT $1, version + 1, $7 FROM current_version WHERE $5 = 'modify'
+     ), updated AS (
+       UPDATE projects
+       SET status = CASE WHEN $5 = 'modify' THEN 'sample_preparing'
+                         ELSE 'validated' END,
+           estimated_delivery = CASE WHEN $5 = 'modify'
+             THEN CURRENT_DATE + $8::int ELSE estimated_delivery END,
+           updated_at = now()
+       WHERE id = $1 AND client_id = $2 AND status = $6
+         AND EXISTS (SELECT 1 FROM current_version)
+       RETURNING *
+     )
+     SELECT ${COLUMNS} FROM updated`,
+    [
+      project.id,
+      clientId,
+      feedback.score,
+      feedback.comment,
+      feedback.decision,
+      project.status,
+      feeFor(versions.length + 1),
+      RECTIFICATION_DAYS,
+    ],
+  );
+  if (rows.length === 0) {
+    return badRequest(res, 'Le projet a changé entre-temps, rechargez-le');
+  }
+  await recordEvent(project.id, 'sample_feedback', {
+    version: versions.at(-1)?.version ?? null,
+    score: feedback.score,
+    decision: feedback.decision,
+  });
+  if (next) simulateShipping(project.id, clientId);
   res.json(await toProject(rows[0]));
 });

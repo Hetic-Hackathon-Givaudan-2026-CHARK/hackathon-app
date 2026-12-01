@@ -1,75 +1,103 @@
-// Service RAG de l'équipe Data (ADR 0008) : on n'utilise que la recherche.
-// Tout échec (URL absente, délai dépassé, réponse illisible) renvoie [] :
-// l'assistant répond alors à partir du catalogue PostgreSQL seul.
+// Service RAG de l'équipe Data (ADR 0008), hébergé sur Modal (ADR 0022) : on
+// n'utilise que la recherche, avec les métadonnées de chaque document
+// (docs/contrats/data-api.openapi.json). Tout échec (URL absente, délai
+// dépassé, réponse illisible) renvoie [] : l'assistant répond alors à partir
+// du catalogue PostgreSQL seul.
+import type { Universe } from './catalogue.js';
 import { config } from './config.js';
 
-// Sans cet en-tête, ngrok renvoie sa page d'avertissement au lieu du JSON
-const HEADERS = {
-  'Content-Type': 'application/json',
-  'ngrok-skip-browser-warning': 'true',
-};
-
-const CATALOGUE =
-  /PRODUIT \||MATIÈRE PREMIÈRE \||\b(product_PR|raw_material_RM)-/;
-const HISTORY = /COMMANDE \||ÉCHANTILLON \||\b(order_ORD|sample_SMP)-/;
-const CLIENT_RECORD = /CLIENT \||\bclient_CL-/;
-const HEADING_ONLY = /^(chapter|chapitre)\s+\d+\s*[:.][^\n]*$/i;
-
-// Cloisonnement (ADR 0008 et 0011). Le service Data renvoie les données de
-// tous les clients et regroupe plusieurs fiches dans un même passage : on
-// découpe donc chaque passage en paragraphes et on ne garde que
-// - les fiches produit et matière première ;
-// - les commandes et échantillons dont le seul client cité est celui de la
-//   session.
-// Tout le reste (fiches client, autre client, type inconnu) est écarté. Le
-// filtrage lit le texte tant que le service ne renvoie pas de métadonnées.
-export function filterForClient(text: string, clientId: string): string[] {
-  const blocks: string[] = [];
-  let heading = '';
-  for (const paragraph of text.split(/\n\s*\n/).map((p) => p.trim())) {
-    if (!paragraph) continue;
-    if (HEADING_ONLY.test(paragraph)) {
-      heading = paragraph;
-      continue;
-    }
-    blocks.push(heading ? `${heading}\n${paragraph}` : paragraph);
-    heading = '';
-  }
-
-  return blocks.filter((block) => {
-    const clients = new Set(block.match(/CL-\d+/g) ?? []);
-    const onlyThisClient = clients.size === 1 && clients.has(clientId);
-    if (clients.size > 0 && !onlyThisClient) return false;
-    if (CLIENT_RECORD.test(block)) return false;
-    if (HISTORY.test(block)) return onlyThisClient;
-    return CATALOGUE.test(block);
+// Tous les appels au service Data : URL de base et corps JSON. Le délai vient
+// de l'appelant, car chaque usage a le sien (ADR 0022) : recherche d'un
+// client, /api/health, « Actualiser », réveil au démarrage.
+export function callData(
+  path: string,
+  signal: AbortSignal,
+  body?: unknown,
+): Promise<Response> {
+  const json = body !== undefined;
+  return fetch(`${config.dataApiUrl}${path}`, {
+    method: json ? 'POST' : 'GET',
+    headers: json ? { 'Content-Type': 'application/json' } : {},
+    body: json ? JSON.stringify(body) : undefined,
+    signal,
   });
 }
 
-// Passages utiles au brief, déjà filtrés pour le client de la session
+// Une source renvoyée par POST /search, réduite à ce dont l'API a besoin
+export type DataSource = {
+  type: string;
+  text: string;
+  productId?: string;
+  clientId?: string;
+  reference?: string;
+};
+
+// Les arômes s'appellent `dairy_aroma` côté Data
+const DATA_DOMAINS: Record<Universe, string> = {
+  flavor: 'dairy_aroma',
+  fragrance: 'fragrance',
+};
+
+const CATALOGUE_TYPES = new Set(['product', 'raw_material']);
+const HISTORY_TYPES = new Set(['order', 'sample', 'project']);
+
+const field = (metadata: Record<string, unknown>, key: string) =>
+  typeof metadata[key] === 'string' ? (metadata[key] as string) : undefined;
+
+// Cloisonnement (ADR 0008 et 0011). Le service Data renvoie les données de
+// tous les clients, mais chaque document porte maintenant ses métadonnées
+// (`document_type`, `client_id`, `product_id`). On garde :
+// - les fiches produit et matière première ;
+// - les commandes, échantillons et projets dont `client_id` est celui de la
+//   session.
+// Tout le reste (fiches client, FAQ, autre client, type inconnu, document
+// sans métadonnées) est écarté.
+export function keepForClient(
+  source: unknown,
+  clientId: string,
+): DataSource | undefined {
+  if (typeof source !== 'object' || source === null) return undefined;
+  const {
+    document_type: type,
+    text,
+    metadata,
+  } = source as Record<string, unknown>;
+  if (typeof type !== 'string' || typeof text !== 'string') return undefined;
+  const meta = (
+    typeof metadata === 'object' && metadata !== null ? metadata : {}
+  ) as Record<string, unknown>;
+  const kept: DataSource = {
+    type,
+    text,
+    productId: field(meta, 'product_id'),
+    clientId: field(meta, 'client_id'),
+    reference: field(meta, 'reference'),
+  };
+  if (CATALOGUE_TYPES.has(type)) return kept;
+  if (HISTORY_TYPES.has(type) && kept.clientId === clientId) return kept;
+  return undefined;
+}
+
+// Sources utiles au brief, dans l'univers du projet, déjà filtrées pour le
+// client de la session
 export async function searchData(
   question: string,
   clientId: string,
-): Promise<string[]> {
+  universe: Universe,
+): Promise<DataSource[]> {
   if (!config.dataApiUrl) return [];
   try {
-    const response = await fetch(`${config.dataApiUrl}/search`, {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({ question, top_k: 8 }),
-      signal: AbortSignal.timeout(config.dataApiTimeoutMs),
-    });
+    // Le délai d'un client : si le serveur Modal dort, le brief passe par le
+    // repli au lieu d'attendre son réveil
+    const response = await callData(
+      '/search',
+      AbortSignal.timeout(config.dataApiTimeoutMs),
+      { question, domain: DATA_DOMAINS[universe], top_k: 10 },
+    );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sources: unknown = await response.json();
     if (!Array.isArray(sources)) throw new Error('réponse inattendue');
-
-    const passages = sources.flatMap((source) =>
-      typeof source?.text === 'string'
-        ? filterForClient(source.text, clientId)
-        : [],
-    );
-    // Deux passages qui se recouvrent peuvent contenir la même fiche
-    return [...new Set(passages)].slice(0, 10);
+    return sources.flatMap((source) => keepForClient(source, clientId) ?? []);
   } catch (error) {
     console.warn(`Service Data indisponible : ${(error as Error).message}`);
     return [];
@@ -80,10 +108,10 @@ export async function searchData(
 export async function dataStatus(): Promise<'ok' | 'indisponible'> {
   if (!config.dataApiUrl) return 'indisponible';
   try {
-    const response = await fetch(`${config.dataApiUrl}/health`, {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(Math.min(config.dataApiTimeoutMs, 3000)),
-    });
+    const response = await callData(
+      '/health',
+      AbortSignal.timeout(Math.min(config.dataApiTimeoutMs, 3000)),
+    );
     const health = await response.json();
     // Un service qui répond avec un index vide ne trouvera rien
     if (health?.indexed_documents === 0) return 'indisponible';
@@ -93,27 +121,64 @@ export async function dataStatus(): Promise<'ok' | 'indisponible'> {
   }
 }
 
-// Au démarrage de l'API : la première recherche charge le modèle d'embeddings
-// du service Data et dépasse souvent DATA_API_TIMEOUT_MS (12 s mesurées à
-// froid, 3 s ensuite). On la paie ici plutôt que sur le premier brief du
-// client. Le délai reste celui de l'ADR 0008 : si l'appel est coupé, le
-// service finit quand même de charger son modèle.
+// Au démarrage de l'API (ADR 0022) : le serveur Modal s'endort après 5 min
+// sans requête et met 1 à 2 min à se réveiller, puis la première recherche
+// charge le modèle d'embeddings (4 s environ). On paie ce réveil ici, dans
+// son propre délai (DATA_API_WARMUP_TIMEOUT_MS), jamais sur le brief d'un
+// client : pendant ce temps, une recherche garde ses 8 s, puis le repli.
 export async function warmUpData(): Promise<void> {
   if (!config.dataApiUrl) return;
   const started = Date.now();
   try {
-    const response = await fetch(`${config.dataApiUrl}/search`, {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({ question: 'arôme vanille', top_k: 1 }),
-      signal: AbortSignal.timeout(config.dataApiTimeoutMs),
+    // Un seul délai pour les deux appels
+    const deadline = AbortSignal.timeout(config.dataWarmupTimeoutMs);
+    const health = await callData('/health', deadline);
+    if (!health.ok) throw new Error(`HTTP ${health.status}`);
+    await health.json();
+    const search = await callData('/search', deadline, {
+      question: 'arôme vanille',
+      domain: 'all',
+      top_k: 1,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!search.ok) throw new Error(`HTTP ${search.status}`);
+    await search.json();
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
     console.log(`Service Data prêt (${seconds} s)`);
   } catch (error) {
+    const { name, message } = error as Error;
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      console.warn(
+        `Service Data en cours de réveil : pas de réponse en ${config.dataWarmupTimeoutMs / 1000} s. Les briefs utilisent le repli tant qu'il ne répond pas.`,
+      );
+      return;
+    }
     console.warn(
-      `Service Data pas encore prêt : ${(error as Error).message}. Le classement se fera sur les mots du brief tant qu'il ne répond pas.`,
+      `Service Data indisponible : ${message}. Le classement se fera sur les mots du brief tant qu'il ne répond pas.`,
     );
   }
+}
+
+// Option de démo (ADR 0022) : avec DATA_API_KEEPALIVE_MS supérieur à 0, un
+// appel léger à /health toutes les N ms empêche le serveur Modal de
+// s'endormir. Désactivé par défaut : chaque minute éveillée consomme les
+// crédits Modal de l'équipe Data. Renvoie de quoi l'arrêter.
+export function keepDataAwake(
+  intervalMs = config.dataKeepaliveMs,
+): (() => void) | undefined {
+  if (!config.dataApiUrl || !(intervalMs > 0)) return undefined;
+  const ping = () =>
+    callData(
+      '/health',
+      // S'il s'est endormi quand même, l'appel attend son réveil
+      AbortSignal.timeout(Math.min(intervalMs, config.dataWarmupTimeoutMs)),
+    )
+      .then((response) => response.arrayBuffer())
+      .catch(() => undefined);
+  const timer = setInterval(() => void ping(), intervalMs);
+  // Le minuteur ne retient pas le processus : l'API s'arrête normalement
+  timer.unref();
+  console.log(
+    `Service Data maintenu éveillé : /health toutes les ${intervalMs / 1000} s (crédits Modal de l'équipe Data)`,
+  );
+  return () => clearInterval(timer);
 }

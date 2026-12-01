@@ -10,6 +10,8 @@ export type Status =
   | 'sample_preparing'
   | 'shipped'
   | 'testing'
+  | 'validated'
+  | 'ordered'
   | 'expert_requested';
 
 export type Client = { id: string; name: string; company: string };
@@ -23,6 +25,37 @@ export type Product = {
   profile?: string;
   application?: string;
   badges?: string[];
+  status?: 'approved' | 'restricted' | 'development';
+  statusNote?: string;
+  naturalness?: string;
+  intensity?: string;
+  allergens?: string;
+  certifications?: string[];
+  priceEurKg?: number;
+  moqKg?: number;
+  leadTimeDays?: number;
+  markets?: string[];
+};
+
+// Compatibilité avec le besoin, à part du radar (ADR 0020)
+export type CompatibilityCriterion = {
+  key: 'universe' | 'application' | 'allergens' | 'certifications' | 'status';
+  label: string;
+  ok: boolean;
+  detail: string;
+};
+
+export type Compatibility = {
+  compatible: boolean;
+  criteria: CompatibilityCriterion[];
+};
+
+export type UnmetReason =
+  'no_match' | 'allergen' | 'certification' | 'application' | 'status';
+
+export type ProjectCompatibility = {
+  hasCompatibleReference: boolean;
+  unmetReason?: UnmetReason;
 };
 
 export type Proposition = {
@@ -32,6 +65,7 @@ export type Proposition = {
   profileHighlight?: string;
   glossary?: { term: string; plain: string }[];
   reason: string;
+  compatibility?: Compatibility;
 };
 
 export type Adjustments = {
@@ -40,12 +74,94 @@ export type Adjustments = {
   naturalness?: 'none' | 'moderate' | 'high';
 };
 
+// Les 4 questions de l'écran 3 (ADR 0016)
+export type Qualification = {
+  market?: string;
+  volume?: string;
+  launch?: string;
+  constraint?: string;
+};
+
+export type SampleOffer = {
+  decision: 'free' | 'paid' | 'expert';
+  reasons: string[];
+};
+
+// Une version d'échantillon (V1, V2…) et l'avis du client
+export type SampleVersion = {
+  version: number;
+  orderedAt: string;
+  request?: string;
+  score?: number;
+  comment?: string;
+  decision?: 'validate' | 'modify';
+  fee: number;
+};
+
+// Commande et devis (ADR 0017) : prix et dates calculés par l'API
+export type Quote = {
+  productId: string;
+  quantityKg: number;
+  unitPriceEurKg: number;
+  discountPct: number;
+  amountEur: number;
+  moqKg: number;
+  estimatedDelivery: string;
+};
+
+export type OrderStatus =
+  | 'confirmed'
+  | 'preparing'
+  | 'producing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
+
+export type Order = Quote & {
+  id: string;
+  product: { id: string; reference: string; name: string; universe: Universe };
+  market: string;
+  projectId?: string;
+  status: OrderStatus;
+  orderedAt: string;
+  reorderable?: boolean;
+};
+
 export type ProjectSummary = {
   id: string;
   name: string;
   status: Status;
   updatedAt: string;
+  universe?: Universe;
+  productName?: string;
+  version?: number;
 };
+
+// Radar et score sensoriels (ADR 0019), calculés par l'API
+export type SensoryLevel = {
+  value: string;
+  position: number;
+  contribution: number;
+};
+
+export type SensoryAxis = {
+  key: 'intensity' | 'naturalness' | 'warmth' | 'sweetness';
+  label: string;
+  ends: [string, string];
+  need: number;
+  needExpressed: boolean;
+  needCues: string[];
+  reference: number;
+  referenceCues: string[];
+  custom: number;
+  slider?: keyof Adjustments;
+  levels?: SensoryLevel[];
+  weight: number;
+  contribution: number;
+  maxContribution: number;
+};
+
+export type Sensory = { score: number; axes: SensoryAxis[]; notice: string };
 
 export type Project = ProjectSummary & {
   brief: string;
@@ -53,7 +169,15 @@ export type Project = ProjectSummary & {
   propositions: Proposition[];
   selectedProductId?: string;
   adjustments?: Adjustments;
+  qualification?: Qualification;
+  sampleOffer?: SampleOffer;
+  sampleTerms?: 'free' | 'paid';
+  versions?: SampleVersion[];
   estimatedDelivery?: string;
+  sensory?: Sensory;
+  application?: string;
+  compatibility?: ProjectCompatibility;
+  recommendationConfirmedAt?: string;
 };
 
 export class ApiError extends Error {

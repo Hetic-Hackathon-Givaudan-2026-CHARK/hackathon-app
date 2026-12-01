@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.2.0
+  version: 0.8.0
   description: >
-    Contrat d'API du prototype (thématique 2), aligné sur les wireframes Figma
-    « Maquettes Givaudan G10 » (5 étapes : besoin, propositions, affinage,
-    suivi, échantillon ou expert). Toutes les routes sont
-    implémentées dans api/src/. Voir docs/adr/0005-contrat-api-openapi-first.md.
+    Contrat d'API du prototype (thématique 2) : le parcours client en 6
+    étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
+    interne CHARK Intelligence (ADR 0020 et 0021). Les routes client
+    exigent une session client ; les routes /api/internal/* exigent une
+    session interne Givaudan. Voir docs/adr/0005-contrat-api-openapi-first.md.
 servers:
   - url: http://localhost:3000
 security:
@@ -49,7 +50,8 @@ paths:
         '400':
           description: Compte inconnu
     delete:
-      summary: Ferme la session
+      summary: Ferme la session, client ou interne
+      security: []
       responses:
         '204':
           description: Session fermée
@@ -64,6 +66,7 @@ paths:
               schema: { $ref: '#/components/schemas/Client' }
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
   /api/projects:
     get:
       summary: Liste les projets du client connecté (écran 4, « Mes projets enregistrés »)
@@ -77,14 +80,18 @@ paths:
                 items: { $ref: '#/components/schemas/ProjectSummary' }
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
     post:
       summary: Crée un projet à partir d'un brief et renvoie les propositions (écrans 1 → 2)
       description: >
-        L'API interroge le service Data (ADR 0008), puis le LLM (ADR 0009), qui
-        détecte l'univers, choisit au plus 3 références du catalogue et explique
-        son choix. Seules les références existantes sont renvoyées. Si le LLM
-        échoue, l'API renvoie 3 références figées du catalogue de l'univers
-        (ADR 0012).
+        L'univers vient du brief ou de `universe` (ADR 0010). La recherche du
+        service Data et les mots du brief classent le catalogue de l'univers,
+        puis le LLM local explique les 3 premières références (ADR 0013). Si le
+        LLM échoue, chaque carte garde un texte tiré de sa fiche (ADR 0012).
+        Après ce classement, inchangé, chaque référence est évaluée sur les
+        critères de compatibilité (ADR 0020) ; l'API enregistre les événements
+        `created`, `propositions_shown` et, si aucune n'est compatible,
+        `no_compatible_reference`.
       requestBody:
         required: true
         content:
@@ -100,6 +107,7 @@ paths:
           description: Brief manquant
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
         '502':
           description: Aucune proposition exploitable (LLM en échec et catalogue de l'univers vide)
   /api/projects/{id}:
@@ -115,10 +123,15 @@ paths:
               schema: { $ref: '#/components/schemas/Project' }
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
         '404':
           description: Projet inconnu pour ce client
     patch:
       summary: Choisit la référence, enregistre les réglages et valide le brief (écrans 2 → 3 → 4)
+      description: >
+        La réponse porte le radar et le score sensoriels recalculés (`sensory`,
+        ADR 0019) dès qu'une référence est choisie. Changer de référence fait
+        tomber la confirmation de la recommandation.
       requestBody:
         required: true
         content:
@@ -131,9 +144,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Project' }
         '400':
-          description: Référence absente des propositions, ou transition de statut interdite
+          description: Référence absente des propositions, réponse inconnue, transition interdite ou questions sans réponse
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
         '404':
           description: Projet inconnu pour ce client
   /api/projects/{id}/propositions:
@@ -156,13 +170,45 @@ paths:
           description: Brief manquant, ou brief déjà validé
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
+        '404':
+          description: Projet inconnu pour ce client
+  /api/projects/{id}/confirm-recommendation:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      summary: Le client confirme que la recommandation correspond à son besoin (ADR 0020)
+      description: >
+        Enregistre l'horodatage `recommendationConfirmedAt` pour la référence
+        choisie et l'événement `recommendation_confirmed`. Rejouer la
+        confirmation ne change pas l'horodatage. La confirmation tombe si la
+        référence change ou si les propositions sont relancées. Elle n'est pas
+        exigée par `next-step` : sans elle, le projet ne compte simplement pas
+        dans la North Star.
+      responses:
+        '200':
+          description: Projet avec `recommendationConfirmedAt`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400':
+          description: Aucune référence choisie, ou échantillon déjà demandé
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
         '404':
           description: Projet inconnu pour ce client
   /api/projects/{id}/next-step:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
     post:
-      summary: Commande l'échantillon gratuit ou demande un expert (écran 5)
+      summary: Commande l'échantillon ou demande un expert (écran 5)
+      description: >
+        L'échantillon exige un brief validé. L'expert aussi, sauf quand aucune
+        référence proposée n'est compatible (`compatibility.hasCompatibleReference`
+        vaut false) : il est alors proposé en premier et peut être demandé
+        depuis le brouillon (ADR 0020). Chaque demande est enregistrée comme
+        événement (`sample_requested` ou `expert_requested`).
       requestBody:
         required: true
         content:
@@ -179,24 +225,209 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Project' }
         '400':
-          description: Brief pas encore validé
+          description: >
+            Brief pas encore validé (sauf expert pour un besoin non couvert),
+            ou échantillon impossible en ligne (`sampleOffer.decision` vaut
+            `expert`, ADR 0016)
         '401':
           description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
         '404':
           description: Projet inconnu pour ce client
+  /api/projects/{id}/feedback:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      summary: Donne son avis sur la version reçue, puis la valide ou demande une modification
+      description: >
+        Possible quand l'échantillon est expédié ou en test et que la version
+        en cours n'a pas encore d'avis. « validate » fait passer le projet à
+        `validated`. « modify » exige un commentaire et lance la version
+        suivante (statut `sample_preparing`) : V1 à V3 sont incluses, chaque
+        version à partir de la V4 coûte 350 € (FAQ du service Data).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Feedback' }
+      responses:
+        '200':
+          description: Projet mis à jour
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400':
+          description: >
+            Avis impossible à ce stade, note hors de 0 à 10, ou modification
+            demandée sans commentaire
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
+        '404':
+          description: Projet inconnu pour ce client
+  /api/orders:
+    get:
+      summary: Liste les commandes du client connecté (écran 4, « Mes commandes »)
+      responses:
+        '200':
+          description: Commandes, de la plus récente à la plus ancienne
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Order' }
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
+    post:
+      summary: Passe une commande, depuis un projet validé ou en réassort (ADR 0017)
+      description: >
+        Avec `projectId` : le projet doit être au statut `validated` et
+        `productId` être sa référence choisie. Sans `projectId` : la référence
+        doit être au statut `approved` (« disponible ») ou déjà commandée par
+        le client. Le prix, la remise et la date de livraison sont calculés
+        par l'API (voir `/api/orders/quote`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderRequest' }
+      responses:
+        '201':
+          description: >
+            Commande enregistrée (statut `confirmed`) ; le projet d'origine
+            passe à `ordered`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400':
+          description: >
+            Quantité sous le minimum, marché non autorisé, référence non
+            commandable, ou projet pas encore validé
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
+        '404':
+          description: Référence ou projet inconnu pour ce client
+  /api/orders/quote:
+    post:
+      summary: Calcule le prix et la date de livraison d'une commande, sans l'enregistrer
+      description: >
+        Règles de la FAQ du service Data : prix catalogue au kilo hors
+        transport, remise de 5 % dès 500 kg et de 10 % dès 1 000 kg, quantité
+        minimale de la fiche, délai = fabrication + 5 jours ouvrés de
+        transport. Une référence en développement n'est pas commandable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderRequest' }
+      responses:
+        '200':
+          description: Devis
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+        '400':
+          description: Commande impossible (la raison est dans `error`)
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
+        '404':
+          description: Référence ou projet inconnu pour ce client
+  /api/internal/session:
+    post:
+      summary: Ouvre une session interne Givaudan (CHARK Intelligence, ADR 0020)
+      description: >
+        Compte de démonstration interne, distinct des comptes clients. La
+        session interne n'ouvre aucune route client, et une session client
+        n'ouvre aucune route interne. La session se ferme par DELETE
+        /api/session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account]
+              properties:
+                account: { type: string, enum: [givaudan] }
+      responses:
+        '204':
+          description: Session interne ouverte (cookie HttpOnly `sid`)
+        '400':
+          description: Compte interne inconnu
+  /api/internal/me:
+    get:
+      summary: Renvoie le membre de l'équipe Givaudan connecté
+      responses:
+        '200':
+          description: Membre connecté
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffMember' }
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/InternalOnly' }
+  /api/internal/kpi:
+    get:
+      summary: Renvoie le dernier instantané des KPI, sans appeler le service Data (ADR 0021)
+      description: >
+        Le dernier instantané enregistré. Sans instantané, l'API assemble les
+        lignes synthétiques du fichier livré par l'équipe Data
+        (docs/contrats/analytics-snapshot.json, s'il existe) et l'export des
+        projets de l'application, sans l'enregistrer. Les filtres du tableau
+        de bord s'appliquent ensuite dans le navigateur.
+      responses:
+        '200':
+          description: Instantané
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiSnapshot' }
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/InternalOnly' }
+  /api/internal/kpi/refresh:
+    post:
+      summary: Actualise les KPI avec le pipeline Pandas de l'équipe Data (ADR 0021)
+      description: >
+        Exporte les projets de l'application au format `projects_fact`
+        (client pseudonymisé), appelle POST {DATA_API_URL}/analytics/refresh,
+        enregistre la réponse dans `kpi_snapshots` et la renvoie. Si le
+        service Data ne répond pas, repart du dernier instantané en base, sinon
+        du fichier livré, en remplaçant ses lignes de l'application par
+        l'export du moment (`source` vaut `app_export`, `warning` explique
+        pourquoi).
+      responses:
+        '200':
+          description: Nouvel instantané
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiSnapshot' }
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/InternalOnly' }
 components:
   securitySchemes:
     session:
       type: apiKey
       in: cookie
       name: sid
-      description: Cookie HttpOnly posé par POST /api/session (ADR 0011)
+      description: >
+        Cookie HttpOnly posé par POST /api/session (client, ADR 0011) ou POST
+        /api/internal/session (équipe Givaudan, ADR 0020)
   parameters:
     ProjectId:
       name: id
       in: path
       required: true
       schema: { type: string, format: uuid }
+  responses:
+    ClientOnly:
+      description: 'Session interne Givaudan : les routes client lui sont fermées (ADR 0020)'
+    InternalOnly:
+      description: 'Session client : les routes internes lui sont fermées (ADR 0020)'
   schemas:
     Universe:
       type: string
@@ -220,21 +451,83 @@ components:
         universe:
           description: Facultatif. Sans valeur, l'assistant le déduit du brief.
           $ref: '#/components/schemas/Universe'
+        application:
+          type: string
+          maxLength: 80
+          description: >
+            Facultatif. Le produit du client, donné dans la conversation
+            (« Boisson protéinée », « Bougie ou parfum d’ambiance »…). Sert au
+            critère de compatibilité « application » (ADR 0020). Sans valeur,
+            l'API le déduit du brief quand elle le peut.
+          example: Boisson protéinée
+        qualification:
+          description: >
+            Facultatif. Réponses déjà données dans la conversation, enregistrées
+            avec le projet (comme un PATCH) : elles servent dès la création aux
+            critères de compatibilité et au besoin initial du radar.
+          $ref: '#/components/schemas/Qualification'
     Product:
       type: object
       required: [id, reference, name, universe]
       properties:
-        id: { type: string, example: PR-007 }
-        reference: { type: string, example: FLV-203 }
-        name: { type: string, example: Vanille Amande }
+        id: { type: string, example: PR-001 }
+        reference: { type: string, example: FLV-201 }
+        name: { type: string, example: Mangue Passion }
         universe: { $ref: '#/components/schemas/Universe' }
-        family: { type: string, example: Gourmand }
-        profile: { type: string, example: 'vanille crémeuse, amande, biscuit' }
-        application: { type: string, example: shake protéiné }
+        family: { type: string, example: Fruité }
+        profile:
+          {
+            type: string,
+            example: 'mangue mûre, fruit de la passion, note tropicale',
+          }
+        application:
+          type: string
+          description: Applications recommandées, séparées par des virgules
+          example: 'boisson protéinée, smoothie, yaourt'
         badges:
           type: array
+          description: Statut, puis certifications
           items: { type: string }
-          example: [Kosher, Natural]
+          example: [Disponible, vegan, halal]
+        status:
+          type: string
+          description: >
+            approved = disponible ; restricted = diffusion restreinte ;
+            development = en développement (échantillon possible, pas encore
+            commandable)
+          enum: [approved, restricted, development]
+        statusNote:
+          type: string
+          example: revue réglementaire en cours pour les autres pays
+        naturalness: { type: string, example: 100 % naturel }
+        intensity:
+          type: string
+          description: Intensité de la fiche catalogue (axe intensité du radar, ADR 0019)
+          enum: [faible, moyenne, forte]
+        allergens:
+          type: string
+          description: Allergènes à déclarer, tels que la fiche les écrit (« aucun », « linalol, géraniol »)
+          example: aucun
+        certifications:
+          type: array
+          items: { type: string }
+          example: [vegan, halal]
+        priceEurKg:
+          type: number
+          description: Prix catalogue indicatif, hors transport
+          example: 48
+        moqKg:
+          type: number
+          description: Quantité minimale de commande
+          example: 5
+        leadTimeDays:
+          type: integer
+          description: Délai de fabrication, en jours ouvrés
+          example: 15
+        markets:
+          type: array
+          items: { type: string }
+          example: [France, Allemagne, Pays-Bas]
     Proposition:
       type: object
       description: Une carte de l'écran 2
@@ -264,6 +557,147 @@ components:
         reason:
           type: string
           description: Bloc « Pourquoi cette référence ? »
+        compatibility: { $ref: '#/components/schemas/Compatibility' }
+    CompatibilityCriterion:
+      type: object
+      description: Un critère de compatibilité, évalué à part du radar (ADR 0020)
+      required: [key, label, ok, detail]
+      properties:
+        key:
+          type: string
+          enum: [universe, application, allergens, certifications, status]
+        label: { type: string, example: Allergènes }
+        ok:
+          type: boolean
+          description: true = conforme ; un critère sans exigence du client est conforme
+        detail:
+          type: string
+          example: 'Allergènes à déclarer : linalol, géraniol'
+    Compatibility:
+      type: object
+      description: Compatibilité d'une référence proposée avec le besoin du client
+      required: [compatible, criteria]
+      properties:
+        compatible: { type: boolean }
+        criteria:
+          type: array
+          items: { $ref: '#/components/schemas/CompatibilityCriterion' }
+    ProjectCompatibility:
+      type: object
+      description: >
+        Le besoin est-il couvert par au moins une référence proposée ? Sinon,
+        la raison principale (critère en échec sur le plus grand nombre de
+        références ; à égalité allergen, certification, application, status ;
+        no_match quand rien n'est proposé).
+      required: [hasCompatibleReference]
+      properties:
+        hasCompatibleReference: { type: boolean }
+        unmetReason:
+          type: string
+          enum: [no_match, allergen, certification, application, status]
+    SensoryLevel:
+      type: object
+      description: Un niveau de curseur et ce qu'il vaudrait dans le score
+      required: [value, position, contribution]
+      properties:
+        value: { type: string, example: warm }
+        position: { type: number, minimum: 0, maximum: 100, example: 100 }
+        contribution:
+          type: number
+          description: Points de l'axe si le curseur était à ce niveau
+          example: 28.6
+    SensoryAxis:
+      type: object
+      required:
+        [
+          key,
+          label,
+          ends,
+          need,
+          needExpressed,
+          needCues,
+          reference,
+          referenceCues,
+          custom,
+          weight,
+          contribution,
+          maxContribution,
+        ]
+      properties:
+        key:
+          type: string
+          enum: [intensity, naturalness, warmth, sweetness]
+        label: { type: string, example: Fraîcheur ↔ chaleur }
+        ends:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: string }
+          example: [Frais, Gourmand]
+        need:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Position du besoin initial (brief et réponses)
+        needExpressed:
+          type: boolean
+          description: >
+            false = le besoin ne dit rien de cet axe : il prend la position de
+            la référence recommandée et compte moitié moins
+        needCues:
+          type: array
+          description: Mots du brief et réponses qui ont placé le besoin
+          items: { type: string }
+          example: [vanille, caramel]
+        reference:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Position de la référence recommandée (sa fiche)
+        referenceCues:
+          type: array
+          description: Champs de la fiche qui ont placé la référence
+          items: { type: string }
+          example: ['famille : Gourmand', 'note : vanille crémeuse']
+        custom:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Position du profil personnalisé (curseur, sinon la référence)
+        slider:
+          type: string
+          description: Curseur qui règle cet axe ; absent si aucun ne le règle
+          enum: [temperature, sweetness, naturalness]
+        levels:
+          type: array
+          description: Les 3 niveaux du curseur, pour mettre le score à jour sans attendre l'API
+          items: { $ref: '#/components/schemas/SensoryLevel' }
+        weight:
+          type: number
+          description: Part de l'axe dans le score (les parts font 1)
+        contribution:
+          type: number
+          description: Points apportés par l'axe ; la somme des contributions est le score
+        maxContribution:
+          type: number
+          description: Points de l'axe si le profil rejoignait le besoin
+    Sensory:
+      type: object
+      description: >
+        Radar et score sensoriels (ADR 0019). Le score mesure la similarité
+        pondérée entre le profil personnalisé et le besoin initial ; il ne
+        change pas l'ordre des références.
+      required: [score, axes, notice]
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100, example: 74 }
+        axes:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { $ref: '#/components/schemas/SensoryAxis' }
+        notice:
+          type: string
+          example: Indicateur d'aide à la décision, sans validation scientifique
     Adjustments:
       type: object
       description: Les trois réglages de l'écran 3, trois niveaux chacun
@@ -271,12 +705,140 @@ components:
         temperature: { type: string, enum: [fresh, balanced, warm] }
         sweetness: { type: string, enum: [discreet, moderate, pronounced] }
         naturalness: { type: string, enum: [none, moderate, high] }
+    Qualification:
+      type: object
+      description: >
+        Les 4 questions de l'écran 3 (ADR 0016). Toutes sont exigées pour
+        valider le brief. `constraint` dépend de l'univers : no_sugar,
+        stability, low_acidity pour les arômes ; allergens, longevity pour les
+        parfums ; none pour les deux.
+      properties:
+        market:
+          type: string
+          enum: [France, Belgique, Allemagne, Italie, Pays-Bas, Espagne, other]
+        volume: { type: string, enum: [lt20, '20to100', gt100, unknown] }
+        launch: { type: string, enum: [lt6m, 6to12m, none] }
+        constraint:
+          type: string
+          enum: [no_sugar, stability, low_acidity, allergens, longevity, none]
+    SampleOffer:
+      type: object
+      description: >
+        Offre d'échantillon calculée par l'API pour la référence choisie et
+        les réponses aux questions (ADR 0016) : offert, facturé (déduit de la
+        première commande) ou expert d'abord. Présente dès que la référence et
+        les 4 réponses sont connues.
+      required: [decision, reasons]
+      properties:
+        decision: { type: string, enum: [free, paid, expert] }
+        reasons:
+          type: array
+          items: { type: string }
+          example:
+            - Lancement prévu dans moins de 6 mois
+            - Volume annuel de 20 à 100 kg
+    Feedback:
+      type: object
+      required: [score, decision]
+      properties:
+        score: { type: integer, minimum: 0, maximum: 10, example: 7 }
+        comment:
+          type: string
+          maxLength: 1000
+          description: Obligatoire pour demander une modification
+          example: La mangue manque d'intensité.
+        decision: { type: string, enum: [validate, modify] }
+    SampleVersion:
+      type: object
+      description: Une version d'échantillon du projet (V1, V2…) et l'avis du client
+      required: [version, orderedAt, fee]
+      properties:
+        version: { type: integer, minimum: 1, example: 2 }
+        orderedAt: { type: string, format: date-time }
+        request:
+          type: string
+          description: Ce que le client a demandé de changer pour obtenir cette version
+        score: { type: integer, minimum: 0, maximum: 10 }
+        comment: { type: string }
+        decision: { type: string, enum: [validate, modify] }
+        fee:
+          type: integer
+          description: Coût de la version en euros (0 jusqu'à la V3, 350 ensuite)
+          example: 0
+    OrderRequest:
+      type: object
+      required: [productId, quantityKg, market]
+      properties:
+        productId: { type: string, example: PR-001 }
+        quantityKg: { type: number, exclusiveMinimum: 0, example: 800 }
+        market:
+          type: string
+          description: Pays de livraison, parmi les marchés de la référence
+          example: France
+        projectId:
+          type: string
+          format: uuid
+          description: Projet validé dont la commande est issue
+    Quote:
+      type: object
+      required:
+        [
+          productId,
+          quantityKg,
+          unitPriceEurKg,
+          discountPct,
+          amountEur,
+          moqKg,
+          estimatedDelivery,
+        ]
+      properties:
+        productId: { type: string, example: PR-001 }
+        quantityKg: { type: number, example: 800 }
+        unitPriceEurKg: { type: number, example: 48 }
+        discountPct: { type: integer, enum: [0, 5, 10], example: 5 }
+        amountEur:
+          type: number
+          description: Montant hors transport, remise déduite
+          example: 36480
+        moqKg: { type: number, example: 5 }
+        estimatedDelivery: { type: string, format: date }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/Quote'
+        - type: object
+          required: [id, product, market, status, orderedAt]
+          properties:
+            id: { type: string, example: CMD-2026-0001 }
+            product:
+              type: object
+              required: [id, reference, name, universe]
+              properties:
+                id: { type: string }
+                reference: { type: string }
+                name: { type: string }
+                universe: { $ref: '#/components/schemas/Universe' }
+            market: { type: string, example: France }
+            projectId: { type: string, format: uuid }
+            status:
+              type: string
+              description: >
+                confirmed = confirmée ; preparing = en préparation ;
+                producing = en production ; shipped = expédiée ;
+                delivered = livrée ; cancelled = annulée
+              enum:
+                [confirmed, preparing, producing, shipped, delivered, cancelled]
+            orderedAt: { type: string, format: date-time }
+            reorderable:
+              type: boolean
+              description: La référence peut être commandée à nouveau (réassort)
     ProjectStatus:
       type: string
       description: >
         Frise de l'écran 4. draft = brouillon ; brief_validated = brief validé ;
         sample_preparing = échantillon en préparation ; shipped = expédié ;
-        testing = test en cours ; expert_requested = expert demandé.
+        testing = test en cours ; validated = version validée ; ordered =
+        commandé (une commande est issue du projet) ;
+        expert_requested = expert demandé.
       enum:
         [
           draft,
@@ -284,17 +846,28 @@ components:
           sample_preparing,
           shipped,
           testing,
+          validated,
+          ordered,
           expert_requested,
         ]
     ProjectSummary:
       type: object
-      description: Une ligne de « Mes projets enregistrés »
+      description: Une carte du tableau de bord « Mes projets »
       required: [id, name, status, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Projet Boisson protéinée 2027 }
         status: { $ref: '#/components/schemas/ProjectStatus' }
         updatedAt: { type: string, format: date-time }
+        universe: { $ref: '#/components/schemas/Universe' }
+        productName:
+          type: string
+          description: Nom de la référence choisie, s'il y en a une
+          example: Mangue Passion
+        version:
+          type: integer
+          description: Dernière version d'échantillon, s'il y en a une
+          example: 3
     Project:
       allOf:
         - $ref: '#/components/schemas/ProjectSummary'
@@ -309,7 +882,29 @@ components:
               items: { $ref: '#/components/schemas/Proposition' }
             selectedProductId: { type: string, example: PR-007 }
             adjustments: { $ref: '#/components/schemas/Adjustments' }
+            qualification: { $ref: '#/components/schemas/Qualification' }
+            sampleOffer: { $ref: '#/components/schemas/SampleOffer' }
+            versions:
+              type: array
+              description: Versions d'échantillon, de la plus ancienne à la plus récente
+              items: { $ref: '#/components/schemas/SampleVersion' }
+            sampleTerms:
+              type: string
+              description: Conditions de l'échantillon commandé (ADR 0016)
+              enum: [free, paid]
             estimatedDelivery: { type: string, format: date }
+            application:
+              type: string
+              description: Produit du client (conversation, sinon déduit du brief)
+              example: Boisson protéinée
+            compatibility: { $ref: '#/components/schemas/ProjectCompatibility' }
+            recommendationConfirmedAt:
+              type: string
+              format: date-time
+              description: Le client a confirmé que la recommandation correspond à son besoin (ADR 0020)
+            sensory:
+              description: Présent dès qu'une référence est choisie (ADR 0019)
+              $ref: '#/components/schemas/Sensory'
     ProjectUpdate:
       type: object
       properties:
@@ -318,7 +913,150 @@ components:
           type: string
           description: Doit faire partie des propositions du projet
         adjustments: { $ref: '#/components/schemas/Adjustments' }
+        qualification:
+          description: Réponses partielles acceptées, fusionnées avec les précédentes
+          $ref: '#/components/schemas/Qualification'
         status:
           type: string
-          description: 'Seule transition permise ici : draft → brief_validated'
+          description: >
+            Seule transition permise ici : draft → brief_validated, avec une
+            référence choisie et les 4 réponses de `qualification`
           enum: [brief_validated]
+    StaffMember:
+      type: object
+      description: Membre de l'équipe Givaudan connecté au tableau de bord interne
+      required: [id, name, team]
+      properties:
+        id: { type: string, example: GV-001 }
+        name: { type: string, example: Équipe CHARK Intelligence }
+        team: { type: string, example: Givaudan · pilotage commercial }
+    ProjectFact:
+      type: object
+      description: >
+        Une ligne du contrat commun Data ↔ Tech (docs/contrats/analytics-contrat.md),
+        un projet par ligne. Les noms de colonnes sont ceux du contrat.
+      required:
+        [
+          project_id,
+          source,
+          is_synthetic,
+          client_id,
+          created_at,
+          universe,
+          application,
+          status,
+          brief,
+          has_compatible_reference,
+          expert_requested,
+          data_quality_flags,
+          excluded_from_kpi,
+        ]
+      properties:
+        project_id: { type: string }
+        source: { type: string, enum: [synthetic, app] }
+        is_synthetic: { type: boolean }
+        client_id:
+          type: string
+          description: Pseudonyme (HMAC-SHA256, préfixe app-) pour les projets de l'application
+        created_at: { type: string, format: date-time }
+        universe: { $ref: '#/components/schemas/Universe' }
+        application: { type: string }
+        family_requested: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/ProjectStatus' }
+        brief: { type: string }
+        has_compatible_reference: { type: boolean }
+        unmet_reason:
+          type: [string, 'null']
+          enum: [no_match, allergen, certification, application, status, null]
+        recommendation_confirmed_at:
+          { type: [string, 'null'], format: date-time }
+        sample_requested_at: { type: [string, 'null'], format: date-time }
+        expert_requested: { type: boolean }
+        time_to_sample_hours: { type: [number, 'null'] }
+        sample_feedback_decision:
+          type: [string, 'null']
+          enum: [validate, modify, null]
+        sample_feedback_score:
+          { type: [integer, 'null'], minimum: 0, maximum: 10 }
+        data_quality_flags:
+          type: array
+          items: { type: string }
+          example: [legacy_without_events, exported_without_pipeline]
+        excluded_from_kpi: { type: boolean }
+    Kpis:
+      type: object
+      description: KPI du contrat commun ; un taux dont le dénominateur vaut 0 vaut null (ADR 0020)
+      properties:
+        north_star: { type: [number, 'null'] }
+        proposal_to_sample: { type: [number, 'null'] }
+        median_time_to_sample_hours: { type: [number, 'null'] }
+        no_compatible_reference_rate: { type: [number, 'null'] }
+        sample_validation_rate:
+          type: [number, 'null']
+          description: KPI distinct de la North Star
+        funnel:
+          type: array
+          items:
+            type: object
+            required: [stage, count]
+            properties:
+              stage:
+                type: string
+                enum:
+                  [
+                    initiated,
+                    compatible_reference,
+                    recommendation_confirmed,
+                    sample_requested,
+                    sample_validated,
+                  ]
+              count: { type: integer }
+        unmet_heatmap:
+          type: array
+          items:
+            type: object
+            required: [universe, application, family_requested, count]
+            properties:
+              universe: { $ref: '#/components/schemas/Universe' }
+              application: { type: string }
+              family_requested: { type: [string, 'null'] }
+              count: { type: integer }
+        families_requested:
+          type: array
+          items:
+            type: object
+            required: [universe, family_requested, count]
+            properties:
+              universe: { $ref: '#/components/schemas/Universe' }
+              family_requested: { type: [string, 'null'] }
+              count: { type: integer }
+    KpiSnapshot:
+      type: object
+      description: >
+        Un instantané des KPI (ADR 0021). `data` : calculé par le pipeline de
+        l'équipe Data. `app_export` : service Data injoignable, lignes
+        synthétiques de `basedOn` et projets de l'application exportés à
+        l'instant. `file` : fichier livré par l'équipe Data, tel quel.
+      required: [source, generatedAt, rows]
+      properties:
+        source: { type: string, enum: [data, app_export, file] }
+        generatedAt:
+          type: string
+          format: date-time
+          description: Date du calcul (pipeline Data, ou export de l'application en repli)
+        basedOn:
+          type: object
+          description: En repli, l'instantané dont viennent les lignes synthétiques
+          required: [source, generatedAt]
+          properties:
+            source: { type: string, enum: [data, file] }
+            generatedAt: { type: string, format: date-time }
+        warning:
+          type: string
+          example: "Service Data injoignable (délai dépassé) : lignes synthétiques du dernier instantané, projets de l'application exportés sans le pipeline."
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectFact' }
+        kpis:
+          description: KPI renvoyés par le pipeline Data, sans filtre, s'il les fournit
+          $ref: '#/components/schemas/Kpis'

@@ -1,4 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+
+const page = (name: string) =>
+  fileURLToPath(new URL(`./${name}.html`, import.meta.url));
 
 export default defineConfig({
   server: {
@@ -8,6 +12,13 @@ export default defineConfig({
     // Les appels /api partent vers l'API, dans le même conteneur
     proxy: {
       '/api': 'http://localhost:3000',
+    },
+  },
+  build: {
+    // Deux pages : l'espace client et le tableau de bord interne CHARK
+    // Intelligence (/intelligence, ADR 0020)
+    rollupOptions: {
+      input: { main: page('index'), intelligence: page('intelligence') },
     },
   },
 });

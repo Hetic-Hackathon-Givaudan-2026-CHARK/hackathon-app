@@ -28,4 +28,5 @@ Le spike #8 est clos par cet ADR.
 
 - Positives : respect de l'énoncé sans duplication ; un seul code à maintenir.
 - Négatives, à accepter : chaque requête SQL doit filtrer sur `universe` ; un oubli mélangerait les parcours. L'univers déduit peut être faux pour un brief ambigu : il doit rester visible et corrigeable.
+- Précisé par : [0018](0018-interface-du-prototype-haute-fidelite.md) (l'univers se choisit au premier écran, avant le brief).
 - À revoir si : Givaudan veut deux produits commerciaux séparés (marques, domaines ou équipes différentes).

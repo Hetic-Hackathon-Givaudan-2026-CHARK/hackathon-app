@@ -29,3 +29,4 @@ Nous choisissons l'option 2.
 - Positives : une seule commande pour l'évaluateur ; l'image préfigure le déploiement de la V1 ; aucune dépendance npm ajoutée.
 - Négatives, à accepter : `docker compose up` construit aussi le dev container ; une image à reconstruire après chaque changement (`docker compose up --build`) ; Ollama et le tunnel Data restent hors de compose.
 - À revoir si : la V1 est hébergée (HTTPS, secrets gérés par l'hébergeur), ou si Ollama passe dans un service compose.
+- Précisé par : [0022](0022-service-data-heberge-sur-modal.md) (2026-12-01). Le service Data est hébergé sur Modal, à une URL fixe : compose n'a plus besoin d'un tunnel, seulement de `DATA_API_URL` dans `api/.env`.

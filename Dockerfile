@@ -1,7 +1,9 @@
-# Image de la tranche verticale (ADR 0014) : construit l'API et le front, puis
-# l'API sert les deux sur un seul port. Même base que la CI (node:24-trixie).
-FROM node:24-trixie
+# Image de production (ADR 0014, 0024) : l'API sert aussi le front construit,
+# sur un seul port. Deux étapes : on construit avec les outils de
+# développement, puis l'image finale n'a que le nécessaire, sans secret.
 
+# --- 1. Construction : API (tsc) et front (vite build) ---
+FROM node:24-trixie AS build
 WORKDIR /app
 
 # Dépendances d'abord : cette couche reste en cache tant que les package.json
@@ -15,7 +17,24 @@ COPY api api
 COPY web web
 RUN npm run build
 
-# Les secrets ne sont jamais copiés : compose lit api/.env au démarrage
+# --- 2. Image finale : dépendances de production et fichiers construits ---
+FROM node:24-trixie-slim
+WORKDIR /app
 ENV NODE_ENV=production PORT=3000
+
+COPY package.json package-lock.json ./
+COPY api/package.json api/
+COPY web/package.json web/
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+COPY --from=build /app/api/dist api/dist
+COPY --from=build /app/web/dist web/dist
+# Instantané des KPI livré par l'équipe Data, repli du tableau de bord
+# CHARK Intelligence (ADR 0021), et le contrat qui le décrit
+COPY docs/contrats docs/contrats
+
+# Les secrets ne sont jamais dans l'image : l'hébergeur (ou compose, avec
+# api/.env) les donne au démarrage. Le port vient de PORT.
+USER node
 EXPOSE 3000
 CMD ["node", "api/dist/index.js"]

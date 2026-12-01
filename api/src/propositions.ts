@@ -9,26 +9,36 @@ import {
   type Universe,
 } from './catalogue.js';
 import { config } from './config.js';
-import { searchData } from './data.js';
+import { type DataSource, searchData } from './data.js';
 import { db } from './db.js';
-import { rankCatalogue } from './ranking.js';
+import { explainRanking, rankCatalogue } from './ranking.js';
 import type { Client } from './session.js';
 
 // ADR 0010 : on ne lit jamais le catalogue sans préciser l'univers
 export async function loadCatalogue(universe: Universe): Promise<Product[]> {
   const { rows } = await db.query(
-    `SELECT id, reference, name, universe, family, profile, application, badges
+    `SELECT id, reference, name, universe, family, profile, application, badges,
+       status, status_note AS "statusNote", naturalness, intensity, allergens,
+       certifications,
+       price_eur_kg::float AS "priceEurKg", moq_kg::float AS "moqKg",
+       lead_time_days AS "leadTimeDays", markets
      FROM products WHERE universe = $1 ORDER BY id`,
     [universe],
   );
-  return rows;
+  // Un champ vide de la fiche n'est pas renvoyé (schéma Product facultatif)
+  return rows.map(
+    (row) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([, value]) => value !== null),
+      ) as Product,
+  );
 }
 
 // L'univers se déduit de quelques mots du brief. À égalité : arômes.
 const FRAGRANCE_WORDS =
-  /parfum|senteur|savon|gel douche|bougie|cosm[ée]ti|shampo|lessive|cr[èe]me|d[ée]odorant|fragrance|odeur|lotion/gi;
+  /parfum|senteur|savon|gel douche|bougie|cosm[ée]ti|shampo|lessive|adoucissant|nettoyant|vaisselle|d[ée]tergent|cr[èe]me (visage|corps|solaire)|lait corps|d[ée]odorant|fragrance|odeur|lotion|brume|lingette|ambiance/gi;
 const FLAVOR_WORDS =
-  /boisson|ar[ôo]me|go[ûu]t|shake|prot[ée]in|yaourt|biscuit|saveur|sucr|aliment|dessert|glace|th[ée]\b|caf[ée]|soda|sirop/gi;
+  /boisson|ar[ôo]me|go[ûu]t|shake|prot[ée]in|yaourt|biscuit|saveur|sucr|aliment|dessert|glace|th[ée]\b|caf[ée]|soda|sirop|smoothie|kombucha|confiserie|chewing|sauce|chips|barre|compote|latte|lait[ée]e?\b|eau (aromatis|p[ée]tillante|vitamin)/gi;
 
 export function guessUniverse(brief: string): Universe {
   const fragrance = brief.match(FRAGRANCE_WORDS)?.length ?? 0;
@@ -36,22 +46,26 @@ export function guessUniverse(brief: string): Universe {
   return fragrance > flavor ? 'fragrance' : 'flavor';
 }
 
-// Commandes et échantillons du client (déjà filtrés par data.ts) qui portent
-// sur l'une des références proposées : de quoi personnaliser l'explication
-function historyFor(passages: string[], ids: string[]): string[] {
-  return passages
-    .filter((passage) => /COMMANDE \||ÉCHANTILLON \|/.test(passage))
-    .filter((passage) => ids.some((id) => passage.includes(`(${id})`)))
-    .map((passage) =>
-      passage
-        .replace(/^Chapter[^\n]*\n/, '')
-        .replace(/\s+/g, ' ')
-        .slice(0, 220),
+// Commandes, échantillons et projets du client (déjà filtrés par data.ts) qui
+// portent sur l'une des références proposées : de quoi personnaliser
+// l'explication
+function historyFor(sources: DataSource[], products: Product[]): string[] {
+  return sources
+    .filter(({ type }) => type !== 'product' && type !== 'raw_material')
+    .filter((source) =>
+      products.some(
+        (product) =>
+          source.productId === product.id ||
+          source.reference === product.reference ||
+          source.text.includes(product.reference),
+      ),
     )
+    .map((source) => source.text.replace(/\s+/g, ' ').slice(0, 220))
     .slice(0, 2);
 }
 
-// 1. Le service Data cherche les passages utiles (déjà filtrés pour le client).
+// 1. Le service Data cherche, dans l'univers du projet, les sources utiles
+//    (déjà filtrées pour le client, ADR 0008).
 // 2. ranking.ts classe le catalogue de l'univers : ordre de la recherche Data,
 //    puis mots du brief. L'univers vient du client (BriefRequest.universe) ou
 //    des mots du brief ; le client peut le corriger à l'écran 2 (ADR 0010).
@@ -66,8 +80,8 @@ export async function buildPropositions(
 ): Promise<{ universe: Universe; propositions: StoredProposition[] }> {
   const universe = forcedUniverse ?? guessUniverse(brief);
   const catalogue = await loadCatalogue(universe);
-  const passages = await searchData(brief, client.id);
-  const ranked = rankCatalogue(brief, catalogue, passages).slice(0, 3);
+  const sources = await searchData(brief, client.id, universe);
+  const ranked = rankCatalogue(brief, catalogue, sources).slice(0, 3);
   const products = ranked.map(({ product }) => product);
 
   let reasons = new Map<string, string>();
@@ -81,10 +95,7 @@ export async function buildPropositions(
       brief,
       universe,
       products,
-      history: historyFor(
-        passages,
-        products.map((product) => product.id),
-      ),
+      history: historyFor(sources, products),
       client,
       timeoutMs,
     });
@@ -104,14 +115,23 @@ export async function buildPropositions(
       `Réponse de l'assistant rejetée (essai ${attempt}, ${seconds} s)`,
     );
   }
+  // Sans LLM (ADR 0023), c'est le cas normal : la phrase vient du classement
   if (reasons.size === 0) {
-    console.warn(`Explications tirées des fiches (${universe})`);
+    const message = `Explications tirées du classement (${universe})`;
+    if (config.aiBaseUrl) console.warn(message);
+    else console.log(message);
   }
 
+  // Une phrase valable du LLM, s'il est branché pour les tests, passe en
+  // premier ; sinon celle du classement ; sinon le texte de la fiche
   return {
     universe,
-    propositions: ranked.map(({ product, matchScore }) =>
-      defaultProposition(product, matchScore, reasons.get(product.id)),
+    propositions: ranked.map((entry) =>
+      defaultProposition(
+        entry.product,
+        entry.matchScore,
+        reasons.get(entry.product.id) ?? explainRanking(brief, entry),
+      ),
     ),
   };
 }
