@@ -7,6 +7,7 @@ import express, {
 import { config } from './config.js';
 import { dataStatus } from './data.js';
 import { db } from './db.js';
+import { language } from './i18n.js';
 import { internal } from './internal.js';
 import { orders } from './orders.js';
 import { projects } from './projects.js';
@@ -21,6 +22,8 @@ import {
 // tests (api/test) la lancent sur un port libre.
 export const app = express();
 app.use(express.json());
+// ADR 0025 : la langue des textes rédigés par l'API (Accept-Language)
+app.use('/api', language);
 
 // --- Routes publiques ---
 

@@ -6,6 +6,7 @@
 // sont des hypothèses à caler sur les données réelles de Givaudan.
 import type { Universe } from './catalogue.js';
 import { db } from './db.js';
+import { countryName, type Lang } from './i18n.js';
 
 export const MARKETS = [
   'France',
@@ -67,26 +68,124 @@ export const isComplete = (q: Qualification | null | undefined): boolean =>
 // Au-delà, les échantillons suivants sont facturés (hypothèse à caler)
 export const FREE_SAMPLES_PER_90_DAYS = 3;
 
-const VOLUME_POINTS: Record<string, [number, string]> = {
-  gt100: [2, 'Volume annuel de plus de 100 kg'],
-  '20to100': [1, 'Volume annuel de 20 à 100 kg'],
-  lt20: [0, 'Volume annuel de moins de 20 kg'],
-  unknown: [0, 'Volume annuel pas encore connu'],
+const VOLUME_POINTS: Record<string, number> = {
+  gt100: 2,
+  '20to100': 1,
+  lt20: 0,
+  unknown: 0,
 };
 
-const LAUNCH_POINTS: Record<string, [number, string]> = {
-  lt6m: [2, 'Lancement prévu dans moins de 6 mois'],
-  '6to12m': [1, 'Lancement prévu dans 6 à 12 mois'],
-  none: [0, 'Pas encore de date de lancement'],
+const LAUNCH_POINTS: Record<string, number> = { lt6m: 2, '6to12m': 1, none: 0 };
+
+// Les raisons de l'offre, dites au client dans sa langue (ADR 0025). Les
+// marchés de la fiche, écrits en français, sont traduits ; la note de statut
+// reste telle quelle.
+type OfferTexts = {
+  onMarket: (market: string) => string;
+  notAllowed: (where: string, markets: string) => string;
+  restricted: (note?: string | null) => string;
+  allowed: (where: string) => string;
+  development: string;
+  volume: Record<string, string>;
+  launch: Record<string, string>;
+  account: string;
+  paid: string;
+  quota: (count: number) => string;
 };
 
-// « en France », « aux Pays-Bas », « sur votre marché »
-const onMarket = (market: string) =>
-  market === 'other'
-    ? 'sur votre marché'
-    : market === 'Pays-Bas'
-      ? 'aux Pays-Bas'
-      : `en ${market}`;
+const OFFER_TEXTS: Record<Lang, OfferTexts> = {
+  fr: {
+    // « en France », « aux Pays-Bas », « sur votre marché »
+    onMarket: (market) =>
+      market === 'other'
+        ? 'sur votre marché'
+        : market === 'Pays-Bas'
+          ? 'aux Pays-Bas'
+          : `en ${market}`,
+    notAllowed: (where, markets) =>
+      `Cette référence n'est pas autorisée ${where} (marchés : ${markets}). Un expert vous propose une alternative autorisée.`,
+    restricted: (note) =>
+      `Cette référence est en diffusion restreinte${note ? ` (${note})` : ''} : un expert confirme son éligibilité avant tout envoi.`,
+    allowed: (where) => `Référence autorisée ${where}`,
+    development:
+      'Référence en développement : échantillon possible, commande pas encore ouverte',
+    volume: {
+      gt100: 'Volume annuel de plus de 100 kg',
+      '20to100': 'Volume annuel de 20 à 100 kg',
+      lt20: 'Volume annuel de moins de 20 kg',
+      unknown: 'Volume annuel pas encore connu',
+    },
+    launch: {
+      lt6m: 'Lancement prévu dans moins de 6 mois',
+      '6to12m': 'Lancement prévu dans 6 à 12 mois',
+      none: 'Pas encore de date de lancement',
+    },
+    account: 'Compte client suivi par Givaudan',
+    paid: 'Échantillon facturé, puis déduit de votre première commande',
+    quota: (count) =>
+      `${count} échantillons offerts déjà reçus ces 90 derniers jours : celui-ci est facturé, puis déduit de votre première commande`,
+  },
+  en: {
+    onMarket: (market) =>
+      market === 'other'
+        ? 'on your market'
+        : market === 'Pays-Bas'
+          ? 'in the Netherlands'
+          : `in ${countryName(market, 'en')}`,
+    notAllowed: (where, markets) =>
+      `This reference is not authorised ${where} (markets: ${markets}). An expert will suggest an authorised alternative.`,
+    restricted: (note) =>
+      `This reference has a restricted distribution${note ? ` (${note})` : ''}: an expert confirms its eligibility before anything is sent.`,
+    allowed: (where) => `Reference authorised ${where}`,
+    development:
+      'Reference in development: samples possible, ordering not open yet',
+    volume: {
+      gt100: 'Annual volume over 100 kg',
+      '20to100': 'Annual volume of 20 to 100 kg',
+      lt20: 'Annual volume under 20 kg',
+      unknown: 'Annual volume not known yet',
+    },
+    launch: {
+      lt6m: 'Launch planned within 6 months',
+      '6to12m': 'Launch planned in 6 to 12 months',
+      none: 'No launch date yet',
+    },
+    account: 'Client account followed by Givaudan',
+    paid: 'Sample charged, then deducted from your first order',
+    quota: (count) =>
+      `${count} free samples already received in the last 90 days: this one is charged, then deducted from your first order`,
+  },
+  de: {
+    onMarket: (market) =>
+      market === 'other'
+        ? 'auf Ihrem Markt'
+        : market === 'Pays-Bas'
+          ? 'in den Niederlanden'
+          : `in ${countryName(market, 'de')}`,
+    notAllowed: (where, markets) =>
+      `Diese Referenz ist ${where} nicht zugelassen (Märkte: ${markets}). Ein Experte schlägt Ihnen eine zugelassene Alternative vor.`,
+    restricted: (note) =>
+      `Diese Referenz hat einen eingeschränkten Vertrieb${note ? ` (${note})` : ''}: Ein Experte bestätigt ihre Eignung vor jedem Versand.`,
+    allowed: (where) => `Referenz ${where} zugelassen`,
+    development:
+      'Referenz in Entwicklung: Muster möglich, Bestellung noch nicht offen',
+    volume: {
+      gt100: 'Jahresvolumen über 100 kg',
+      '20to100': 'Jahresvolumen von 20 bis 100 kg',
+      lt20: 'Jahresvolumen unter 20 kg',
+      unknown: 'Jahresvolumen noch nicht bekannt',
+    },
+    launch: {
+      lt6m: 'Markteinführung in weniger als 6 Monaten geplant',
+      '6to12m': 'Markteinführung in 6 bis 12 Monaten geplant',
+      none: 'Noch kein Einführungsdatum',
+    },
+    account: 'Von Givaudan betreutes Kundenkonto',
+    paid: 'Muster kostenpflichtig, dann von Ihrer ersten Bestellung abgezogen',
+    quota: (count) =>
+      `${count} kostenlose Muster in den letzten 90 Tagen bereits erhalten: Dieses ist kostenpflichtig und wird dann von Ihrer ersten Bestellung abgezogen`,
+  },
+};
 
 // Règles de l'ADR 0016, dans l'ordre : réglementaire et marché d'abord, puis
 // le potentiel du projet, puis le quota d'échantillons offerts.
@@ -95,59 +194,50 @@ export function sampleOffer(input: {
   product: { markets: string[]; status: string; statusNote?: string | null };
   accountLevel: string | null;
   freeSamplesLast90Days: number;
+  lang?: Lang;
 }): SampleOffer {
   const { qualification: q, product } = input;
+  const lang = input.lang ?? 'fr';
+  const text = OFFER_TEXTS[lang];
   const market = q.market!;
+  const where = text.onMarket(market);
   if (market === 'other' || !product.markets.includes(market)) {
     return {
       decision: 'expert',
       reasons: [
-        `Cette référence n'est pas autorisée ${onMarket(market)} (marchés : ${product.markets.join(', ')}). Un expert vous propose une alternative autorisée.`,
+        text.notAllowed(
+          where,
+          product.markets.map((item) => countryName(item, lang)).join(', '),
+        ),
       ],
     };
   }
   if (product.status === 'restricted') {
     return {
       decision: 'expert',
-      reasons: [
-        `Cette référence est en diffusion restreinte${product.statusNote ? ` (${product.statusNote})` : ''} : un expert confirme son éligibilité avant tout envoi.`,
-      ],
+      reasons: [text.restricted(product.statusNote)],
     };
   }
 
-  const [volumePoints, volumeReason] = VOLUME_POINTS[q.volume!];
-  const [launchPoints, launchReason] = LAUNCH_POINTS[q.launch!];
   const account =
     input.accountLevel === 'premium' || input.accountLevel === 'strategic';
-  const score = volumePoints + launchPoints + (account ? 1 : 0);
+  const score =
+    VOLUME_POINTS[q.volume!] + LAUNCH_POINTS[q.launch!] + (account ? 1 : 0);
   const reasons = [
-    `Référence autorisée ${onMarket(market)}`,
-    ...(product.status === 'development'
-      ? [
-          'Référence en développement : échantillon possible, commande pas encore ouverte',
-        ]
-      : []),
-    launchReason,
-    volumeReason,
-    ...(account ? ['Compte client suivi par Givaudan'] : []),
+    text.allowed(where),
+    ...(product.status === 'development' ? [text.development] : []),
+    text.launch[q.launch!],
+    text.volume[q.volume!],
+    ...(account ? [text.account] : []),
   ];
 
   if (score < 2) {
-    return {
-      decision: 'paid',
-      reasons: [
-        ...reasons,
-        'Échantillon facturé, puis déduit de votre première commande',
-      ],
-    };
+    return { decision: 'paid', reasons: [...reasons, text.paid] };
   }
   if (input.freeSamplesLast90Days >= FREE_SAMPLES_PER_90_DAYS) {
     return {
       decision: 'paid',
-      reasons: [
-        ...reasons,
-        `${FREE_SAMPLES_PER_90_DAYS} échantillons offerts déjà reçus ces 90 derniers jours : celui-ci est facturé, puis déduit de votre première commande`,
-      ],
+      reasons: [...reasons, text.quota(FREE_SAMPLES_PER_90_DAYS)],
     };
   }
   return { decision: 'free', reasons };
@@ -160,6 +250,7 @@ export async function offerFor(
   productId: string,
   qualification: Qualification,
   excludeProjectId: string,
+  lang: Lang = 'fr',
 ): Promise<SampleOffer | undefined> {
   const { rows } = await db.query(
     `SELECT p.markets, p.status, p.status_note, c.account_level,
@@ -179,5 +270,6 @@ export async function offerFor(
     },
     accountLevel: rows[0].account_level,
     freeSamplesLast90Days: rows[0].free_samples,
+    lang,
   });
 }

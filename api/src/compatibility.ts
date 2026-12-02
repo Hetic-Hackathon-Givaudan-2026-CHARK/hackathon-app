@@ -5,6 +5,7 @@
 // Cinq critères : univers, application, allergènes, certifications, statut.
 // Un critère sans exigence du client est conforme.
 import type { Product, Universe } from './catalogue.js';
+import type { Lang } from './i18n.js';
 import { normalize } from './lexicon.js';
 
 export type CriterionKey =
@@ -36,12 +37,154 @@ export type Need = {
   qualification?: { constraint?: string } | null;
 };
 
-const LABELS: Record<CriterionKey, string> = {
-  universe: 'Univers',
-  application: 'Application',
-  allergens: 'Allergènes',
-  certifications: 'Certifications',
-  status: 'Statut',
+// Les textes des critères dans chaque langue (ADR 0025). Les valeurs tirées
+// de la fiche (applications, allergènes, note de statut) restent en français.
+type Texts = {
+  labels: Record<CriterionKey, string>;
+  unspecified: string;
+  designedFor: (wanted: string, application: string) => string;
+  notFor: (application: string, wanted: string) => string;
+  notDeclared: string;
+  noRequirement: (shown: string) => string;
+  askedAllergens: (asked: string, shown: string) => string;
+  noCertification: string;
+  certified: (required: string, shown: string) => string;
+  missing: (required: string, missing: string) => string;
+  sameUniverse: string;
+  otherUniverse: string;
+  restricted: (note?: string | null) => string;
+  development: string;
+  available: string;
+  // Les exigences d'allergènes, dites au client
+  asked: Record<string, string>;
+  // Les produits de la conversation (labels.ts du front)
+  products: Record<string, string>;
+};
+
+const TEXTS: Record<Lang, Texts> = {
+  fr: {
+    labels: {
+      universe: 'Univers',
+      application: 'Application',
+      allergens: 'Allergènes',
+      certifications: 'Certifications',
+      status: 'Statut',
+    },
+    unspecified: 'Produit non précisé : critère non exigé',
+    designedFor: (wanted, application) =>
+      `Prévue pour ${wanted.toLowerCase()} (${application})`,
+    notFor: (application, wanted) =>
+      `Conçue pour ${application}, pas pour ${wanted.toLowerCase()}`,
+    notDeclared: 'non renseignés',
+    noRequirement: (shown) => `Aucune exigence (${shown})`,
+    askedAllergens: (asked, shown) =>
+      `Demandé : ${asked} ; la fiche déclare ${shown}`,
+    noCertification: 'aucune',
+    certified: (required, shown) =>
+      `Demandé : ${required} ; certifiée ${shown}`,
+    missing: (required, missing) =>
+      `Demandé : ${required} ; il manque ${missing}`,
+    sameUniverse: 'Même univers que votre projet',
+    otherUniverse: 'Autre univers que votre projet',
+    restricted: (note) => `Diffusion restreinte${note ? ` : ${note}` : ''}`,
+    development:
+      'En développement : échantillon possible, commande pas encore ouverte',
+    available: 'Disponible',
+    asked: {},
+    products: {},
+  },
+  en: {
+    labels: {
+      universe: 'Universe',
+      application: 'Application',
+      allergens: 'Allergens',
+      certifications: 'Certifications',
+      status: 'Status',
+    },
+    unspecified: 'Product not specified: criterion not required',
+    designedFor: (wanted, application) =>
+      `Intended for ${wanted.toLowerCase()} (${application})`,
+    notFor: (application, wanted) =>
+      `Designed for ${application}, not for ${wanted.toLowerCase()}`,
+    notDeclared: 'not specified',
+    noRequirement: (shown) => `No requirement (${shown})`,
+    askedAllergens: (asked, shown) =>
+      `Requested: ${asked}; the sheet declares ${shown}`,
+    noCertification: 'none',
+    certified: (required, shown) =>
+      `Requested: ${required}; certified ${shown}`,
+    missing: (required, missing) =>
+      `Requested: ${required}; missing ${missing}`,
+    sameUniverse: 'Same universe as your project',
+    otherUniverse: 'Different universe from your project',
+    restricted: (note) => `Restricted distribution${note ? `: ${note}` : ''}`,
+    development: 'In development: samples possible, ordering not open yet',
+    available: 'Available',
+    asked: {
+      'sans allergène': 'allergen-free',
+      'peaux sensibles': 'sensitive skin',
+      'sans lait': 'dairy-free',
+      'sans fruits à coque': 'nut-free',
+      'sans gluten': 'gluten-free',
+      'peu d’allergènes à déclarer': 'few allergens to declare',
+    },
+    products: {
+      'Boisson protéinée': 'Protein drink',
+      'Boisson sans sucre': 'Sugar-free drink',
+      'Produit laitier': 'Dairy product',
+      'Biscuit ou confiserie': 'Biscuit or confectionery',
+      'Savon ou gel douche': 'Soap or shower gel',
+      'Lessive ou entretien': 'Laundry or cleaning',
+      'Bougie ou parfum d’ambiance': 'Candle or home fragrance',
+      'Soin du visage': 'Face care',
+    },
+  },
+  de: {
+    labels: {
+      universe: 'Bereich',
+      application: 'Anwendung',
+      allergens: 'Allergene',
+      certifications: 'Zertifizierungen',
+      status: 'Status',
+    },
+    unspecified: 'Produkt nicht angegeben: Kriterium nicht verlangt',
+    designedFor: (wanted, application) =>
+      `Vorgesehen für ${wanted} (${application})`,
+    notFor: (application, wanted) =>
+      `Entwickelt für ${application}, nicht für ${wanted}`,
+    notDeclared: 'nicht angegeben',
+    noRequirement: (shown) => `Keine Anforderung (${shown})`,
+    askedAllergens: (asked, shown) =>
+      `Verlangt: ${asked}; das Datenblatt deklariert ${shown}`,
+    noCertification: 'keine',
+    certified: (required, shown) =>
+      `Verlangt: ${required}; zertifiziert ${shown}`,
+    missing: (required, missing) =>
+      `Verlangt: ${required}; es fehlt ${missing}`,
+    sameUniverse: 'Gleicher Bereich wie Ihr Projekt',
+    otherUniverse: 'Anderer Bereich als Ihr Projekt',
+    restricted: (note) => `Eingeschränkter Vertrieb${note ? `: ${note}` : ''}`,
+    development: 'In Entwicklung: Muster möglich, Bestellung noch nicht offen',
+    available: 'Verfügbar',
+    asked: {
+      'sans allergène': 'allergenfrei',
+      'peaux sensibles': 'empfindliche Haut',
+      'sans lait': 'ohne Milch',
+      'sans fruits à coque': 'ohne Schalenfrüchte',
+      'sans gluten': 'glutenfrei',
+      'peu d’allergènes à déclarer': 'wenige deklarationspflichtige Allergene',
+    },
+    products: {
+      'Boisson protéinée': 'Proteingetränk',
+      'Boisson sans sucre': 'Zuckerfreies Getränk',
+      'Produit laitier': 'Milchprodukt',
+      'Biscuit ou confiserie': 'Keks oder Süßware',
+      'Savon ou gel douche': 'Seife oder Duschgel',
+      'Lessive ou entretien': 'Waschmittel oder Reinigung',
+      'Bougie ou parfum d’ambiance': 'Kerze oder Raumduft',
+      'Soin du visage': 'Gesichtspflege',
+    },
+  },
 };
 
 // --- Applications : les produits de la conversation (labels.ts du front),
@@ -53,48 +196,52 @@ export const APPLICATIONS: Record<Universe, ApplicationFamily[]> = {
   flavor: [
     {
       label: 'Boisson protéinée',
-      client: /protein|\bshake|sportif/,
+      client: /protein|\bshake|sportif|eiwei(ss|ß)/,
       catalogue: /protein|\bshake/,
     },
     {
       label: 'Boisson sans sucre',
       client:
-        /(boisson|soda|eau|limonade)[^.]*(sans sucre|zero)|zero sucre|\bsoda|eau (aromatis|petillant)/,
+        /(boisson|soda|eau|limonade)[^.]*(sans sucre|zero)|zero sucre|\bsoda|eau (aromatis|petillant)|sugar[- ]free|zero sugar|sparkling water|soft drink|zuckerfrei|ohne zucker|sprudel/,
       catalogue:
         /sans sucre|\bsoda|eau (aromatis|petillant)|boisson (energetique|fonctionnelle)|kombucha/,
     },
     {
       label: 'Produit laitier',
-      client: /yaourt|skyr|laitier|\blait\b|fromage|dessert lact|creme dessert/,
+      client:
+        /yaourt|skyr|laitier|\blait\b|fromage|dessert lact|creme dessert|yog(h)?urt|dairy|\bmilk\b|cheese|joghurt|milch|\bkase\b|quark/,
       catalogue: /yaourt|lact|creme dessert|\bglace\b|fromage/,
     },
     {
       label: 'Biscuit ou confiserie',
-      client: /biscuit|cookie|confiserie|bonbon|gateau|\bbarres?\b|chewing/,
+      client:
+        /biscuit|cookie|confiserie|bonbon|gateau|\bbarres?\b|chewing|confectioner|candy|\bcake|\bbars?\b|keks|gebaeck|geback|su(ss|ß)war|riegel|kuchen/,
       catalogue: /biscuit|confiserie|\bbarre|chewing|bonbon/,
     },
   ],
   fragrance: [
     {
       label: 'Savon ou gel douche',
-      client: /savon|gel douche|douche|\bbain\b/,
+      client:
+        /savon|gel douche|douche|\bbain\b|\bsoap|shower|\bbath\b|seife|dusch/,
       catalogue: /savon|gel douche/,
     },
     {
       label: 'Lessive ou entretien',
       client:
-        /lessive|adoucissant|entretien|nettoyant|vaisselle|\blinge\b|menager/,
+        /lessive|adoucissant|entretien|nettoyant|vaisselle|\blinge\b|menager|detergent|laundry|softener|cleaning|cleaner|waschmittel|weichspuler|reiniger|spulmittel/,
       catalogue: /lessive|adoucissant|nettoyant|vaisselle|menager/,
     },
     {
       label: 'Bougie ou parfum d’ambiance',
-      client: /bougie|ambiance|diffuseur|interieur/,
+      client:
+        /bougie|ambiance|diffuseur|interieur|candle|home fragrance|diffuser|room spray|kerze|raumduft|diffusor/,
       catalogue: /bougie|parfum d.ambiance|diffuseur/,
     },
     {
       label: 'Soin du visage',
       client:
-        /visage|serum|creme (de jour|de nuit|hydratante)|peaux? sensibles?/,
+        /visage|serum|creme (de jour|de nuit|hydratante)|peaux? sensibles?|facial|face (cream|care)|day cream|night cream|moisturi|sensitive skin|gesicht|tagescreme|nachtcreme|empfindliche haut/,
       catalogue: /visage|soins? peaux|lingette/,
     },
   ],
@@ -129,17 +276,17 @@ const stems = (text: string) =>
       .map((word) => word.slice(0, 5)),
   );
 
-function applicationCriterion(product: Product, need: Need): Criterion {
+function applicationCriterion(
+  product: Product,
+  need: Need,
+  text: Texts,
+): Criterion {
   const wanted = applicationOf(need);
-  const label = LABELS.application;
+  const label = text.labels.application;
   if (!wanted) {
-    return {
-      key: 'application',
-      label,
-      ok: true,
-      detail: 'Produit non précisé : critère non exigé',
-    };
+    return { key: 'application', label, ok: true, detail: text.unspecified };
   }
+  const shownWanted = text.products[wanted.label] ?? wanted.label;
   const catalogue = normalize(product.application ?? '');
   const ok = wanted.family
     ? wanted.family.catalogue.test(catalogue)
@@ -149,8 +296,8 @@ function applicationCriterion(product: Product, need: Need): Criterion {
     label,
     ok,
     detail: ok
-      ? `Prévue pour ${wanted.label.toLowerCase()} (${product.application})`
-      : `Conçue pour ${product.application}, pas pour ${wanted.label.toLowerCase()}`,
+      ? text.designedFor(shownWanted, product.application)
+      : text.notFor(product.application, shownWanted),
   };
 }
 
@@ -163,26 +310,29 @@ type AllergenRule = { asked: string; forbidden: RegExp | 'any'; max?: number };
 // au plus. Les autres interdisent une famille d'allergènes.
 const ALLERGEN_WORDS: { pattern: RegExp; rule: AllergenRule }[] = [
   {
-    pattern: /sans allergenes?|aucun allergene|zero allergene|hypoallergenique/,
+    pattern:
+      /sans allergenes?|aucun allergene|zero allergene|hypoallergen|allergen[- ]free|allergenfrei/,
     rule: { asked: 'sans allergène', forbidden: 'any', max: 0 },
   },
   {
-    pattern: /peaux? sensibles?/,
+    pattern: /peaux? sensibles?|sensitive skin|empfindliche haut/,
     rule: { asked: 'peaux sensibles', forbidden: 'any', max: 1 },
   },
   {
-    pattern: /sans (lactose|lait|produits? laitiers?)|vegan|vegetalien/,
+    pattern:
+      /sans (lactose|lait|produits? laitiers?)|vegan|vegetalien|dairy[- ]free|lactose[- ]free|laktosefrei|ohne (milch|laktose)/,
     rule: { asked: 'sans lait', forbidden: /\blait|lact/ },
   },
   {
-    pattern: /sans (fruits? a coque|noix|noisettes?|amandes?|arachides?)/,
+    pattern:
+      /sans (fruits? a coque|noix|noisettes?|amandes?|arachides?)|nut[- ]free|without nuts|ohne nusse|nussfrei/,
     rule: {
       asked: 'sans fruits à coque',
       forbidden: /fruits? a coque|\bnoix|noisette|amande|arachide/,
     },
   },
   {
-    pattern: /sans gluten/,
+    pattern: /sans gluten|gluten[- ]free|glutenfrei|ohne gluten/,
     rule: {
       asked: 'sans gluten',
       forbidden: /gluten|\bble\b|avoine|orge|seigle/,
@@ -215,19 +365,24 @@ function declared(product: Product): string[] {
     .filter(Boolean);
 }
 
-function allergenCriterion(product: Product, need: Need): Criterion {
+function allergenCriterion(
+  product: Product,
+  need: Need,
+  text: Texts,
+): Criterion {
   const rules = allergenRules(need);
-  const label = LABELS.allergens;
+  const label = text.labels.allergens;
   const list = declared(product);
-  const shown = product.allergens ?? 'non renseignés';
+  const shown = product.allergens ?? text.notDeclared;
   if (rules.length === 0) {
     return {
       key: 'allergens',
       label,
       ok: true,
-      detail: `Aucune exigence (${shown})`,
+      detail: text.noRequirement(shown),
     };
   }
+  const asked = (rule: AllergenRule) => text.asked[rule.asked] ?? rule.asked;
   const failed = rules.find((rule) =>
     rule.forbidden === 'any'
       ? list.length > (rule.max ?? 0)
@@ -237,9 +392,10 @@ function allergenCriterion(product: Product, need: Need): Criterion {
     key: 'allergens',
     label,
     ok: !failed,
-    detail: failed
-      ? `Demandé : ${failed.asked} ; la fiche déclare ${shown}`
-      : `Demandé : ${rules.map((rule) => rule.asked).join(', ')} ; la fiche déclare ${shown}`,
+    detail: text.askedAllergens(
+      failed ? asked(failed) : rules.map(asked).join(', '),
+      shown,
+    ),
   };
 }
 
@@ -248,8 +404,11 @@ function allergenCriterion(product: Product, need: Need): Criterion {
 const CERTIFICATION_WORDS: { pattern: RegExp; certification: string }[] = [
   { pattern: /\bvegan|vegetalien/, certification: 'vegan' },
   { pattern: /\bhalal\b/, certification: 'halal' },
-  { pattern: /\b(casher|kasher|cacher)\b/, certification: 'casher' },
-  { pattern: /\bbio\b|biologique/, certification: 'bio' },
+  {
+    pattern: /\b(casher|kasher|cacher|kosher|koscher)\b/,
+    certification: 'casher',
+  },
+  { pattern: /\bbio\b|biologique|organic/, certification: 'bio' },
   { pattern: /ecolabel/, certification: 'ecolabel' },
 ];
 
@@ -260,19 +419,23 @@ export const requiredCertifications = (need: Need): string[] => {
   );
 };
 
-function certificationCriterion(product: Product, need: Need): Criterion {
+function certificationCriterion(
+  product: Product,
+  need: Need,
+  text: Texts,
+): Criterion {
   const required = requiredCertifications(need);
-  const label = LABELS.certifications;
+  const label = text.labels.certifications;
   const owned = normalize((product.certifications ?? []).join(' '));
   const shown = product.certifications?.length
     ? product.certifications.join(', ')
-    : 'aucune';
+    : text.noCertification;
   if (required.length === 0) {
     return {
       key: 'certifications',
       label,
       ok: true,
-      detail: `Aucune exigence (${shown})`,
+      detail: text.noRequirement(shown),
     };
   }
   const missing = required.filter(
@@ -284,37 +447,42 @@ function certificationCriterion(product: Product, need: Need): Criterion {
     ok: missing.length === 0,
     detail:
       missing.length === 0
-        ? `Demandé : ${required.join(', ')} ; certifiée ${shown}`
-        : `Demandé : ${required.join(', ')} ; il manque ${missing.join(', ')}`,
+        ? text.certified(required.join(', '), shown)
+        : text.missing(required.join(', '), missing.join(', ')),
   };
 }
 
 // --- Évaluation ---
 
-export function evaluate(product: Product, need: Need): Compatibility {
+export function evaluate(
+  product: Product,
+  need: Need,
+  lang: Lang = 'fr',
+): Compatibility {
+  const text = TEXTS[lang];
   const criteria: Criterion[] = [
     {
       key: 'universe',
-      label: LABELS.universe,
+      label: text.labels.universe,
       ok: product.universe === need.universe,
       detail:
         product.universe === need.universe
-          ? 'Même univers que votre projet'
-          : 'Autre univers que votre projet',
+          ? text.sameUniverse
+          : text.otherUniverse,
     },
-    applicationCriterion(product, need),
-    allergenCriterion(product, need),
-    certificationCriterion(product, need),
+    applicationCriterion(product, need, text),
+    allergenCriterion(product, need, text),
+    certificationCriterion(product, need, text),
     {
       key: 'status',
-      label: LABELS.status,
+      label: text.labels.status,
       ok: product.status !== 'restricted',
       detail:
         product.status === 'restricted'
-          ? `Diffusion restreinte${product.statusNote ? ` : ${product.statusNote}` : ''}`
+          ? text.restricted(product.statusNote)
           : product.status === 'development'
-            ? 'En développement : échantillon possible, commande pas encore ouverte'
-            : 'Disponible',
+            ? text.development
+            : text.available,
     },
   ];
   return { compatible: criteria.every((item) => item.ok), criteria };

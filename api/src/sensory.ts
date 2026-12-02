@@ -8,6 +8,7 @@
 // - Le score mesure la similarité pondérée entre le profil personnalisé et le
 //   besoin initial. Il ne change pas l'ordre des références (ranking.ts).
 import type { Universe } from './catalogue.js';
+import type { Lang } from './i18n.js';
 import {
   type AxisKey,
   BRIEF_CUES,
@@ -41,8 +42,14 @@ export const EXPRESSED_WEIGHT = 1;
 // …un axe dont il n'a rien dit (aligné sur la référence) compte moitié moins
 export const INFERRED_WEIGHT = 0.5;
 
-export const SENSORY_NOTICE =
-  "Indicateur d'aide à la décision, sans validation scientifique";
+// L'avertissement du radar, dans chaque langue (ADR 0025)
+const NOTICES: Record<Lang, string> = {
+  fr: "Indicateur d'aide à la décision, sans validation scientifique",
+  en: 'Decision-support indicator, not scientifically validated',
+  de: 'Entscheidungshilfe, nicht wissenschaftlich validiert',
+};
+
+export const SENSORY_NOTICE = NOTICES.fr;
 
 // Ordre des axes sur le radar, dans le sens des aiguilles d'une montre
 export const AXIS_ORDER: AxisKey[] = [
@@ -83,31 +90,102 @@ export const SLIDER_OF: Record<
   },
 };
 
-const AXIS_TEXT: Record<
+type AxisText = Record<
   AxisKey,
   { label: string; ends: Record<Universe, [string, string]> }
+>;
+
+const both = (
+  low: string,
+  high: string,
+): Record<Universe, [string, string]> => ({
+  flavor: [low, high],
+  fragrance: [low, high],
+});
+
+const AXIS_TEXT: Record<Lang, AxisText> = {
+  fr: {
+    intensity: { label: 'Intensité', ends: both('Discrète', 'Prononcée') },
+    warmth: {
+      label: 'Fraîcheur ↔ chaleur',
+      ends: { flavor: ['Frais', 'Gourmand'], fragrance: ['Frais', 'Chaud'] },
+    },
+    sweetness: {
+      label: 'Douceur / gourmandise',
+      ends: both('Discrète', 'Prononcée'),
+    },
+    naturalness: { label: 'Naturalité', ends: both('Faible', 'Élevée') },
+  },
+  en: {
+    intensity: { label: 'Intensity', ends: both('Subtle', 'Pronounced') },
+    warmth: {
+      label: 'Freshness ↔ warmth',
+      ends: { flavor: ['Fresh', 'Indulgent'], fragrance: ['Fresh', 'Warm'] },
+    },
+    sweetness: {
+      label: 'Sweetness / indulgence',
+      ends: both('Subtle', 'Pronounced'),
+    },
+    naturalness: { label: 'Naturalness', ends: both('Low', 'High') },
+  },
+  de: {
+    intensity: { label: 'Intensität', ends: both('Dezent', 'Ausgeprägt') },
+    warmth: {
+      label: 'Frische ↔ Wärme',
+      ends: { flavor: ['Frisch', 'Genussvoll'], fragrance: ['Frisch', 'Warm'] },
+    },
+    sweetness: {
+      label: 'Süße / Genuss',
+      ends: both('Dezent', 'Ausgeprägt'),
+    },
+    naturalness: { label: 'Natürlichkeit', ends: both('Niedrig', 'Hoch') },
+  },
+};
+
+// Ce qui place la référence ou le besoin sur un axe, dit au client. Les
+// valeurs de la fiche (famille, notes, naturalité) restent en français.
+const CUES: Record<
+  Lang,
+  {
+    intensity: (value: string) => string;
+    noIntensity: string;
+    naturalness: (value: string) => string;
+    noNaturalness: string;
+    family: (value: string) => string;
+    note: (value: string) => string;
+    neither: string;
+    answers: Record<string, string>;
+  }
 > = {
-  intensity: {
-    label: 'Intensité',
-    ends: {
-      flavor: ['Discrète', 'Prononcée'],
-      fragrance: ['Discrète', 'Prononcée'],
-    },
+  fr: {
+    intensity: (value) => `intensité : ${value}`,
+    noIntensity: 'intensité non renseignée : milieu',
+    naturalness: (value) => `naturalité : ${value}`,
+    noNaturalness: 'naturalité non renseignée : milieu',
+    family: (value) => `famille : ${value}`,
+    note: (value) => `note : ${value}`,
+    neither: 'ni famille ni note marquée : milieu',
+    answers: {},
   },
-  warmth: {
-    label: 'Fraîcheur ↔ chaleur',
-    ends: { flavor: ['Frais', 'Gourmand'], fragrance: ['Frais', 'Chaud'] },
+  en: {
+    intensity: (value) => `intensity: ${value}`,
+    noIntensity: 'intensity not specified: middle',
+    naturalness: (value) => `naturalness: ${value}`,
+    noNaturalness: 'naturalness not specified: middle',
+    family: (value) => `family: ${value}`,
+    note: (value) => `note: ${value}`,
+    neither: 'no marked family or note: middle',
+    answers: { no_sugar: 'answer “no added sugar”' },
   },
-  sweetness: {
-    label: 'Douceur / gourmandise',
-    ends: {
-      flavor: ['Discrète', 'Prononcée'],
-      fragrance: ['Discrète', 'Prononcée'],
-    },
-  },
-  naturalness: {
-    label: 'Naturalité',
-    ends: { flavor: ['Faible', 'Élevée'], fragrance: ['Faible', 'Élevée'] },
+  de: {
+    intensity: (value) => `Intensität: ${value}`,
+    noIntensity: 'Intensität nicht angegeben: Mitte',
+    naturalness: (value) => `Natürlichkeit: ${value}`,
+    noNaturalness: 'Natürlichkeit nicht angegeben: Mitte',
+    family: (value) => `Familie: ${value}`,
+    note: (value) => `Note: ${value}`,
+    neither: 'weder Familie noch ausgeprägte Note: Mitte',
+    answers: { no_sugar: 'Antwort „ohne Zuckerzusatz“' },
   },
 };
 
@@ -123,6 +201,8 @@ export type SensoryInput = {
     naturalness?: string;
   };
   adjustments?: Partial<Record<SliderKey, string>> | null;
+  // ADR 0025 : langue des libellés et des indices, le français par défaut
+  lang?: Lang;
 };
 
 export type SensoryLevel = {
@@ -160,10 +240,11 @@ function needOf(
   input: SensoryInput,
 ): { position: number; cues: string[] } | undefined {
   const found = findCues(input.brief, BRIEF_CUES[input.universe][axis]);
-  const answer =
-    QUALIFICATION_CUES[input.universe][input.qualification?.constraint ?? ''];
+  const constraint = input.qualification?.constraint ?? '';
+  const answer = QUALIFICATION_CUES[input.universe][constraint];
   if (answer?.axis === axis) {
-    found.push({ position: answer.position, word: answer.word });
+    const word = CUES[input.lang ?? 'fr'].answers[constraint] ?? answer.word;
+    found.push({ position: answer.position, word });
   }
   if (found.length === 0) return undefined;
   return {
@@ -178,11 +259,12 @@ function referenceOf(
   input: SensoryInput,
 ): { position: number; cues: string[] } {
   const { product, universe } = input;
+  const cue = CUES[input.lang ?? 'fr'];
   if (axis === 'intensity') {
     const level = INTENSITY_LEVELS[normalize(product.intensity ?? '')];
     return level === undefined
-      ? { position: MID, cues: ['intensité non renseignée : milieu'] }
-      : { position: level, cues: [`intensité : ${product.intensity}`] };
+      ? { position: MID, cues: [cue.noIntensity] }
+      : { position: level, cues: [cue.intensity(product.intensity ?? '')] };
   }
   if (axis === 'naturalness') {
     const text = normalize(product.naturalness ?? '');
@@ -191,28 +273,31 @@ function referenceOf(
       const value = Number(percent[1].replace(',', '.'));
       return {
         position: Math.min(HIGH, Math.max(LOW, value)),
-        cues: [`naturalité : ${product.naturalness}`],
+        cues: [cue.naturalness(product.naturalness ?? '')],
       };
     }
     const level = FLAVOR_NATURALNESS.find(([pattern]) => pattern.test(text));
     return level
-      ? { position: level[1], cues: [`naturalité : ${product.naturalness}`] }
-      : { position: MID, cues: ['naturalité non renseignée : milieu'] };
+      ? {
+          position: level[1],
+          cues: [cue.naturalness(product.naturalness ?? '')],
+        }
+      : { position: MID, cues: [cue.noNaturalness] };
   }
   // Fraîcheur et douceur : la famille, puis les notes du profil
   const votes: { position: number; word: string }[] = [];
   const family = FAMILY_POSITIONS[product.family ?? '']?.[axis];
   if (family !== undefined) {
-    votes.push({ position: family, word: `famille : ${product.family}` });
+    votes.push({ position: family, word: cue.family(product.family ?? '') });
   }
-  for (const cue of findCues(
+  for (const found of findCues(
     product.profile ?? '',
     PROFILE_CUES[universe][axis],
   )) {
-    votes.push({ position: cue.position, word: `note : ${cue.word}` });
+    votes.push({ position: found.position, word: cue.note(found.word) });
   }
   if (votes.length === 0) {
-    return { position: MID, cues: ['ni famille ni note marquée : milieu'] };
+    return { position: MID, cues: [cue.neither] };
   }
   return {
     position: mean(votes.map((vote) => vote.position)),
@@ -256,10 +341,11 @@ export function sensoryProfile(input: SensoryInput): Sensory {
         (1 - Math.abs(position - placed[index].need.position) / 100),
     );
 
+  const text = AXIS_TEXT[input.lang ?? 'fr'];
   const axes: SensoryAxis[] = placed.map((axis, index) => ({
     key: axis.key,
-    label: AXIS_TEXT[axis.key].label,
-    ends: AXIS_TEXT[axis.key].ends[input.universe],
+    label: text[axis.key].label,
+    ends: text[axis.key].ends[input.universe],
     need: round1(axis.need.position),
     needExpressed: axis.expressed,
     needCues: axis.need.cues,
@@ -284,6 +370,6 @@ export function sensoryProfile(input: SensoryInput): Sensory {
   return {
     score: Math.round(axes.reduce((sum, axis) => sum + axis.contribution, 0)),
     axes,
-    notice: SENSORY_NOTICE,
+    notice: NOTICES[input.lang ?? 'fr'],
   };
 }
