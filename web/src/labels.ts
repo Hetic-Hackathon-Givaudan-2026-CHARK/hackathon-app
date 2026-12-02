@@ -94,20 +94,24 @@ export const universeCards = (): {
   {
     universe: 'flavor',
     eyebrow: t('Arômes · Alimentaire et boissons'),
-    division: 'Taste & Wellbeing',
+    division: divisionOf('flavor'),
     text: t('Un arôme pour votre boisson, votre snack ou votre recette.'),
     image: '/img/taste-wellbeing.jpg',
   },
   {
     universe: 'fragrance',
     eyebrow: t('Parfums · Beauté et maison'),
-    division: 'Fragrance & Beauty',
+    division: divisionOf('fragrance'),
     text: t(
       "Une senteur pour vos cosmétiques, vos savons ou vos produits d'entretien.",
     ),
     image: '/img/fragrance-beauty.jpg',
   },
 ];
+
+// Le nom de la division Givaudan d'un univers, en anglais (badge, #76)
+export const divisionOf = (universe: Universe): string =>
+  universe === 'flavor' ? 'Taste & Wellbeing' : 'Fragrance & Beauty';
 
 // « Besoin d'inspiration ? » : un libellé court, et le brief complet qu'il
 // insère, dans la langue du client
@@ -132,12 +136,6 @@ export const examples = (
           label: t('Un yaourt à la fraise'),
           brief: t('Un yaourt à la fraise au goût naturel, frais et fruité'),
         },
-        {
-          label: t('Une eau pétillante zéro sucre'),
-          brief: t(
-            'Une eau pétillante aux agrumes, sans sucre, acidulée et légère',
-          ),
-        },
       ]
     : [
         {
@@ -155,10 +153,6 @@ export const examples = (
           brief: t(
             'Une lessive écologique au parfum de linge propre qui dure longtemps',
           ),
-        },
-        {
-          label: t('Un soin pour peaux sensibles'),
-          brief: t('Une crème visage pour peaux sensibles, parfum très léger'),
         },
       ];
 

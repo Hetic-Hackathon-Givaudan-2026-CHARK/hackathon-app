@@ -24,6 +24,7 @@ import {
 import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
   DEFAULT_ADJUSTMENTS,
+  divisionOf,
   examples,
   formatDate,
   formatDateTime,
@@ -262,6 +263,56 @@ function button(
 
 const back = (label: string, step: Step) =>
   button(label, () => show(step), 'link-accent');
+
+// Retour en icône (maquette V2, #76 et #78) : une flèche, nommée pour les
+// lecteurs d'écran
+const backIcon = (step: Step) =>
+  h(
+    'button',
+    {
+      type: 'button',
+      class: 'icon-back',
+      'aria-label': t('Retour'),
+      click: () => show(step),
+    },
+    icon('arrowLeft', 20),
+  );
+
+// Une icône ⓘ qui explique une règle (#77) : au survol, au focus clavier, et
+// au toucher ; un deuxième toucher, ou un toucher ailleurs, la referme
+let infoTips = 0;
+function infoTip(label: string, text: string) {
+  const id = `info-tip-${++infoTips}`;
+  const toggle = h(
+    'button',
+    {
+      type: 'button',
+      class: 'info-tip',
+      'aria-label': label,
+      'aria-describedby': id,
+      'aria-expanded': 'false',
+      click: () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'),
+      keydown: (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setOpen(false);
+      },
+    },
+    icon('info', 16),
+  );
+  function outside(event: Event) {
+    if (!toggle.contains(event.target as Node)) setOpen(false);
+  }
+  function setOpen(open: boolean) {
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) document.addEventListener('pointerdown', outside, true);
+    else document.removeEventListener('pointerdown', outside, true);
+  }
+  return h(
+    'span',
+    { class: 'info-wrap' },
+    toggle,
+    h('span', { id, role: 'tooltip', class: 'info-bubble' }, text),
+  );
+}
 
 // Bouton d'envoi d'une conversation : une flèche vers le haut, sans texte,
 // nommée pour les lecteurs d'écran (maquette V2, #69)
@@ -1308,15 +1359,10 @@ function renderIdee() {
       h(
         'div',
         { class: 'subbar' },
-        back(t('← Retour'), 'univers'),
+        backIcon('univers'),
         h(
           'span',
           { class: 'subbar-right' },
-          h(
-            'span',
-            { class: 'muted small' },
-            t('Parcours {universe}', { universe: universeLabel(u) }),
-          ),
           chat.messages.length > 0
             ? button(
                 t('Nouvelle conversation'),
@@ -1329,16 +1375,25 @@ function renderIdee() {
             : null,
         ),
       ),
+      // #76 : l'univers choisi, en badge centré (nom de la division Givaudan)
+      h(
+        'p',
+        { class: 'universe-badge-row' },
+        h('span', { class: 'universe-badge' }, divisionOf(u)),
+      ),
       empty
         ? h(
             'div',
             { class: 'chat-welcome' },
             h(
-              'h1',
-              {},
-              t('Je suis l’assistant Givaudan,'),
-              h('br'),
-              t('je suis là pour vous guider !'),
+              'div',
+              { class: 'welcome-head' },
+              h(
+                'h1',
+                {},
+                t('Bonjour, {name}', { name: state.client?.name ?? '' }),
+              ),
+              h('p', { class: 'lead' }, t('Comment puis-je vous aider ?')),
             ),
             h(
               'div',
@@ -1996,22 +2051,23 @@ function renderAffinage() {
         h(
           'div',
           {},
+          // #77 : le titre et le nom de la référence choisie, en italique
           h(
             'h1',
-            {},
+            { class: 'tune-title' },
             flavor ? t('Affinez votre arôme') : t('Affinez votre parfum'),
+            h(
+              'span',
+              { class: 'tune-ref' },
+              ' · ',
+              h('em', {}, proposition.product.name),
+            ),
           ),
           h(
             'p',
             { class: 'muted small' },
             editable
-              ? flavor
-                ? t(
-                    'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.',
-                  )
-                : t(
-                    'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.',
-                  )
+              ? t('Déplacez les curseurs pour façonner la scène.')
               : t('La suite du projet est lancée : ces réglages sont figés.'),
           ),
         ),
@@ -2043,6 +2099,24 @@ function renderAffinage() {
               ),
             )
           : null,
+        // #77 : les règles des réglages passent dans une info-bulle. Sans
+        // pourcentage ni total (ADR 0016 et 0025), à la différence de la
+        // « Composition 100 % » de la maquette
+        h(
+          'div',
+          { class: 'section-head' },
+          h('h2', {}, t('Vos réglages')),
+          infoTip(
+            t('Règles des réglages'),
+            flavor
+              ? t(
+                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages',
+                )
+              : t(
+                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages',
+                ),
+          ),
+        ),
         h(
           'div',
           { class: 'sliders' },

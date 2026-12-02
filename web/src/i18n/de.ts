@@ -84,10 +84,7 @@ export const DE: Record<string, string> = {
   'Je veux découvrir de nouveaux ingrédients pour ':
     'Ich möchte neue Zutaten entdecken für ',
   '← Retour': '← Zurück',
-  'Parcours {universe}': 'Bereich {universe}',
   'Nouvelle conversation': 'Neue Unterhaltung',
-  'Je suis l’assistant Givaudan,': 'Ich bin der Givaudan-Assistent,',
-  'je suis là pour vous guider !': 'ich bin hier, um Sie zu begleiten!',
   'Repartir d’une de vos références': 'Von einer Ihrer Referenzen ausgehen',
   'Je cherche quelque chose de proche de {name}, pour ':
     'Ich suche etwas Ähnliches wie {name}, für ',
@@ -145,10 +142,6 @@ export const DE: Record<string, string> = {
     'Kriterien getrennt vom Radar: Sie ändern den sensorischen Score nicht.',
   'Affinez votre arôme': 'Verfeinern Sie Ihr Aroma',
   'Affinez votre parfum': 'Verfeinern Sie Ihren Duft',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Drei unabhängige Einstellungen mit je drei Stufen: Es sind Richtungen für den Aromatiker, keine Dosierungen. Es gibt nichts aufzuteilen und keine Summe zu erreichen.',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Drei unabhängige Einstellungen mit je drei Stufen: Es sind Richtungen für den Parfümeur, keine Dosierungen. Es gibt nichts aufzuteilen und keine Summe zu erreichen.',
   'La suite du projet est lancée : ces réglages sont figés.':
     'Der nächste Projektschritt hat begonnen: Diese Einstellungen sind festgelegt.',
   'Il nous manque {count} réponses': 'Es fehlen {count} Antworten',
@@ -376,9 +369,6 @@ export const DE: Record<string, string> = {
   'Un yaourt à la fraise': 'Ein Erdbeerjoghurt',
   'Un yaourt à la fraise au goût naturel, frais et fruité':
     'Ein Erdbeerjoghurt mit natürlichem, frischem und fruchtigem Geschmack',
-  'Une eau pétillante zéro sucre': 'Ein zuckerfreies Sprudelwasser',
-  'Une eau pétillante aux agrumes, sans sucre, acidulée et légère':
-    'Ein Zitrus-Sprudelwasser, zuckerfrei, spritzig und leicht',
   'Une senteur premium pour un savon': 'Ein Premiumduft für eine Seife',
   'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux':
     'Ein Premiumduft, sanft und leicht moschusartig, für handgemachte Seifen',
@@ -388,9 +378,6 @@ export const DE: Record<string, string> = {
   'Une lessive écologique': 'Ein umweltfreundliches Waschmittel',
   'Une lessive écologique au parfum de linge propre qui dure longtemps':
     'Ein umweltfreundliches Waschmittel mit langanhaltendem Duft nach frischer Wäsche',
-  'Un soin pour peaux sensibles': 'Eine Pflege für empfindliche Haut',
-  'Une crème visage pour peaux sensibles, parfum très léger':
-    'Eine Gesichtscreme für empfindliche Haut, sehr leichter Duft',
   'Boisson protéinée': 'Proteingetränk',
   'Boisson sans sucre': 'Zuckerfreies Getränk',
   'Produit laitier': 'Milchprodukt',
@@ -553,4 +540,15 @@ export const DE: Record<string, string> = {
   '{notice}. Le classement des références n’en dépend pas.':
     '{notice}. Die Rangfolge der Referenzen hängt nicht davon ab.',
   'Erreur {status}': 'Fehler {status}',
+  Retour: 'Zurück',
+  'Bonjour, {name}': 'Hallo, {name}',
+  'Comment puis-je vous aider ?': 'Wie kann ich Ihnen helfen?',
+  'Déplacez les curseurs pour façonner la scène.':
+    'Bewegen Sie die Regler, um die Szene zu gestalten.',
+  'Vos réglages': 'Ihre Einstellungen',
+  'Règles des réglages': 'Regeln der Einstellungen',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages':
+    'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Aromatiker, keine Dosierungen',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
+    'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Parfümeur, keine Dosierungen',
 };

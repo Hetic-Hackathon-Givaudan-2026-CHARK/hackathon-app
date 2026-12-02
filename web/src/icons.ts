@@ -6,6 +6,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 // Tracés repris de la barre latérale de la maquette V2 (ADR 0025)
 const PATHS = {
   arrowUp: ['m5 12 7-7 7 7', 'M12 19V5'],
+  arrowLeft: ['m12 19-7-7 7-7', 'M19 12H5'],
+  info: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M12 16v-4', 'M12 8h.01'],
   plus: ['M5 12h14', 'M12 5v14'],
   panel: ['M4 5h16v14H4zM9 5v14'],
   dashboard: ['M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z'],
