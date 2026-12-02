@@ -152,6 +152,18 @@ async function recordShown(row: ProjectRow): Promise<void> {
 
 // Forme du contrat (schéma Project) : les fiches produit sont relues dans le
 // catalogue de l'univers du projet, jamais dans l'autre.
+// #78 : la date de la demande à un expert, lue dans le journal des
+// événements (ADR 0020). Un projet antérieur au journal n'en a pas.
+async function expertRequestedAt(row: ProjectRow): Promise<string | undefined> {
+  if (row.status !== 'expert_requested') return undefined;
+  const { rows } = await db.query<{ at: Date }>(
+    `SELECT min(at) AS at FROM project_events
+     WHERE project_id = $1 AND type = 'expert_requested'`,
+    [row.id],
+  );
+  return rows[0]?.at?.toISOString();
+}
+
 async function toProject(
   row: ProjectRow,
   lang: Lang = 'fr',
@@ -179,6 +191,9 @@ async function toProject(
     ...(row.recommendation_confirmed_at && {
       recommendationConfirmedAt: row.recommendation_confirmed_at.toISOString(),
     }),
+    ...(await expertRequestedAt(row).then(
+      (at) => at && { expertRequestedAt: at },
+    )),
     ...(row.selected_product_id && {
       selectedProductId: row.selected_product_id,
     }),
@@ -362,6 +377,10 @@ projects.get('/:id', async (req, res) => {
   res.json(await toProject(project, langOf(res)));
 });
 
+// Réglages et réponses modifiables : brouillon, brief validé, et demande à
+// un expert pas encore reprise (#78). Une fois l'échantillon commandé, figés.
+const EDITABLE = ['draft', 'brief_validated', 'expert_requested'];
+
 projects.patch('/:id', async (req, res) => {
   const clientId = clientOf(res).id;
   const project = await findProject(clientId, req.params.id);
@@ -405,7 +424,8 @@ projects.patch('/:id', async (req, res) => {
   if (body.adjustments !== undefined) {
     const adjustments = parseAdjustments(body.adjustments);
     if (!adjustments) return badRequest(res, 'Réglages invalides');
-    if (!['draft', 'brief_validated'].includes(project.status)) {
+    // #78 : tant qu'aucun expert n'a repris la demande, le client l'ajuste
+    if (!EDITABLE.includes(project.status)) {
       return badRequest(
         res,
         "Les réglages sont figés une fois l'étape suivante choisie",
@@ -422,7 +442,7 @@ projects.patch('/:id', async (req, res) => {
   if (body.qualification !== undefined) {
     const answers = parseQualification(body.qualification, project.universe);
     if (!answers) return badRequest(res, 'Réponse inconnue');
-    if (!['draft', 'brief_validated'].includes(project.status)) {
+    if (!EDITABLE.includes(project.status)) {
       return badRequest(
         res,
         "Les réponses sont figées une fois l'étape suivante choisie",

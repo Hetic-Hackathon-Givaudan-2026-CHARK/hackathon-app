@@ -94,6 +94,14 @@ export const ERRORS: Record<string, { en: string; de: string }> = {
     de: 'Unbekannte Entscheidung (validate oder modify)',
   },
   'Commentaire invalide': { en: 'Invalid comment', de: 'Ungültiger Kommentar' },
+  "Les réglages sont figés une fois l'étape suivante choisie": {
+    en: 'The settings are locked once the next step is chosen',
+    de: 'Die Einstellungen sind festgelegt, sobald der nächste Schritt gewählt ist',
+  },
+  "Les réponses sont figées une fois l'étape suivante choisie": {
+    en: 'The answers are locked once the next step is chosen',
+    de: 'Die Antworten sind festgelegt, sobald der nächste Schritt gewählt ist',
+  },
   'Dites ce qu’il faut changer pour préparer la version suivante': {
     en: 'Say what should change so we can prepare the next version',
     de: 'Sagen Sie, was sich ändern soll, damit wir die nächste Version vorbereiten können',

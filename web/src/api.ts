@@ -179,6 +179,8 @@ export type Project = ProjectSummary & {
   application?: string;
   compatibility?: ProjectCompatibility;
   recommendationConfirmedAt?: string;
+  // #78 : date de la demande à un expert
+  expertRequestedAt?: string;
 };
 
 export class ApiError extends Error {

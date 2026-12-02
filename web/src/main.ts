@@ -348,9 +348,12 @@ function showTip(target: HTMLElement) {
 // --- Projet en cours ---
 
 const isDraft = () => state.project?.status === 'draft';
+// Réglages modifiables en brouillon, brief validé, et tant qu'aucun expert
+// n'a repris la demande (#78)
 const adjustable = () =>
   state.project?.status === 'draft' ||
-  state.project?.status === 'brief_validated';
+  state.project?.status === 'brief_validated' ||
+  state.project?.status === 'expert_requested';
 const selected = (): Proposition | undefined =>
   state.project?.propositions.find(
     (proposition) =>
@@ -477,8 +480,8 @@ async function openProject(id: string) {
   state.saveMode = 'idle';
   const status = state.project.status;
   if (status === 'draft') show(selected() ? 'affinage' : 'propositions');
-  else if (status === 'brief_validated' || status === 'expert_requested')
-    show('echantillon');
+  else if (status === 'brief_validated') show('echantillon');
+  // #78 : une demande à un expert s'ouvre sur son suivi
   else show('suivi');
 }
 
@@ -1614,7 +1617,7 @@ async function askExpert() {
     `/projects/${state.project!.id}/next-step`,
     { choice: 'expert' },
   );
-  show('echantillon');
+  show('suivi');
 }
 
 const requestExpert = (event: Event) =>
@@ -2335,26 +2338,41 @@ function validateBrief(event: Event) {
       );
     }
     state.saveMode = 'idle';
-    show('echantillon');
+    show(
+      state.project!.status === 'expert_requested' ? 'suivi' : 'echantillon',
+    );
   });
 }
 
 // --- 5. Échantillon, expert ou enregistrement ---
 
+// #78 : l'envoi d'une demande à un expert qui a échoué, affiché sur sa
+// carte avec « Réessayer » ; le client reste sur l'écran Échantillon
+let expertError = '';
+
 function chooseNextStep(choice: 'sample' | 'expert', busyLabel: string) {
   return (event: Event) =>
     run(clicked(event), busyLabel, async () => {
-      state.project = await api<Project>(
-        'POST',
-        `/projects/${state.project!.id}/next-step`,
-        { choice },
-      );
-      if (choice === 'sample') {
-        watchShipping();
-        show('suivi');
-      } else {
+      try {
+        state.project = await api<Project>(
+          'POST',
+          `/projects/${state.project!.id}/next-step`,
+          { choice },
+        );
+      } catch (error) {
+        const expired = error instanceof ApiError && error.status === 401;
+        if (choice !== 'expert' || expired) throw error;
+        expertError =
+          error instanceof ApiError
+            ? error.message
+            : t("L'application ne répond pas. Réessayez dans un instant.");
         renderEchantillon();
+        return;
       }
+      expertError = '';
+      if (choice === 'sample') watchShipping();
+      // #78 : la demande à un expert s'ouvre sur sa page de suivi
+      show('suivi');
     });
 }
 
@@ -2509,11 +2527,25 @@ function renderEchantillon() {
           { class: 'choice-note' },
           t('Demande transmise · Un expert vous recontacte'),
         )
-      : button(
-          t('Demander l’avis d’un expert Givaudan'),
-          chooseNextStep('expert', t('Demande en cours…')),
-          'secondary wide',
-        ),
+      : expertError
+        ? h(
+            'div',
+            { class: 'error-box', role: 'alert' },
+            h('p', {}, expertError),
+            button(
+              t('Réessayer'),
+              chooseNextStep('expert', t('Demande en cours…')),
+              'secondary',
+            ),
+          )
+        : button(
+            t('Demander l’avis d’un expert Givaudan'),
+            chooseNextStep('expert', t('Demande en cours…')),
+            'secondary wide',
+          ),
+    project.status === 'expert_requested'
+      ? button(t('Suivre ma demande →'), () => show('suivi'), 'link-accent')
+      : null,
     project.status === 'expert_requested'
       ? h(
           'p',
@@ -2828,8 +2860,209 @@ function simulationNote(status: Status): string | null {
   }
 }
 
+// --- #78 : suivi d'une demande à un expert ---
+
+// Les 5 étapes d'une demande. Sans espace expert dans le prototype, elle
+// reste « En attente d'examen » : c'est aussi la seule où le client peut
+// encore la modifier.
+const expertSteps = (): { title: string; text: string }[] => [
+  {
+    title: t('En attente d’examen'),
+    text: t('Votre demande est dans la file des experts.'),
+  },
+  { title: t('En cours d’examen'), text: t('Un expert étudie votre demande.') },
+  {
+    title: t('Validée'),
+    text: t('L’expert confirme la référence et vos réglages.'),
+  },
+  {
+    title: t('Commande lancée'),
+    text: t('La production est en cours de planification.'),
+  },
+  { title: t('Livrée'), text: t('Votre commande est arrivée.') },
+];
+
+function requestSummary(project: Project, editable: boolean) {
+  const proposition = selected();
+  const orientations = synthesisLines(
+    project.universe,
+    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    {},
+  );
+  const facts: [string, string | null][] = [
+    [t('Projet'), project.name],
+    [t('Produit'), project.application ?? null],
+    [t('Référence choisie'), proposition ? productLabel(proposition) : null],
+    [
+      t('Envoyée le'),
+      formatDate(project.expertRequestedAt ?? project.updatedAt),
+    ],
+    [t('Contrainte prioritaire'), answerLabel('constraint')],
+    [t('Premier marché'), answerLabel('market')],
+  ];
+  return h(
+    'section',
+    { class: 'card summary request-summary' },
+    h('h2', {}, t('Résumé de la demande')),
+    h(
+      'dl',
+      {},
+      ...facts
+        .filter((fact): fact is [string, string] => Boolean(fact[1]))
+        .map(([term, value]) =>
+          h('div', {}, h('dt', {}, term), h('dd', {}, value)),
+        ),
+    ),
+    // Les orientations des curseurs, sans pourcentage (ADR 0016 et 0025), à
+    // la place de la composition de la maquette
+    h(
+      'div',
+      { class: 'request-orientations' },
+      h('p', { class: 'eyebrow' }, t('Vos orientations')),
+      h('ul', {}, ...orientations.map((line) => h('li', {}, line))),
+      editable
+        ? button(
+            t('Modifier les réglages'),
+            () => show('affinage'),
+            'link-accent',
+          )
+        : null,
+    ),
+  );
+}
+
+function renderExpertTracking() {
+  const project = state.project!;
+  const proposition = selected();
+  const steps = expertSteps();
+  // La demande attend un expert (étape 1) : rien ne la fait encore avancer
+  const current = 0;
+  const editable = current === 0;
+  view('suivi').replaceChildren(
+    h(
+      'div',
+      { class: 'narrow wide-ish' },
+      h(
+        'div',
+        { class: 'subbar' },
+        backIcon('echantillon'),
+        button(t('Retour au tableau de bord'), () => show('tableau')),
+      ),
+      h(
+        'div',
+        { class: 'view-head' },
+        h(
+          'span',
+          { class: 'eyebrow' },
+          t('Projet · {name}', { name: project.name }),
+        ),
+        h('h1', {}, t('Votre demande est envoyée')),
+        h(
+          'p',
+          { class: 'lead request-line' },
+          [proposition?.product.name, project.application]
+            .filter(Boolean)
+            .join(' · '),
+          h(
+            'span',
+            { class: 'status status-expert_requested' },
+            steps[current].title,
+          ),
+        ),
+      ),
+      h(
+        'ol',
+        { class: 'expert-steps', 'aria-label': t('Avancement de la demande') },
+        ...steps.map((step, index) =>
+          h(
+            'li',
+            {
+              class:
+                index === current
+                  ? 'is-current'
+                  : index < current
+                    ? 'is-done'
+                    : '',
+              'aria-current': index === current ? 'step' : null,
+            },
+            h(
+              'div',
+              { class: 'step-head' },
+              h(
+                'span',
+                { class: 'step-number', 'aria-hidden': 'true' },
+                String(index + 1),
+              ),
+              h('strong', {}, step.title),
+            ),
+            h('p', { class: 'muted small' }, step.text),
+            h(
+              'span',
+              { class: 'step-state' },
+              index === current
+                ? t('En cours')
+                : index < current
+                  ? t('Terminé')
+                  : t('À venir'),
+            ),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'tracking-grid' },
+        requestSummary(project, editable),
+        h(
+          'div',
+          { class: 'tracking-side' },
+          h(
+            'section',
+            { class: 'card soft' },
+            h('h2', {}, t('En attente d’un expert')),
+            h(
+              'p',
+              {},
+              t(
+                'Un expert Givaudan va reprendre votre demande sous peu. Vous pouvez encore ajuster vos réglages jusqu’au début de l’examen.',
+              ),
+            ),
+            editable
+              ? button(
+                  t('Modifier ma demande'),
+                  () => show('affinage'),
+                  'secondary',
+                )
+              : null,
+          ),
+          h(
+            'section',
+            { class: 'card' },
+            h('h2', {}, t('Une question sur votre demande ?')),
+            h(
+              'p',
+              { class: 'muted' },
+              t(
+                'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.',
+              ),
+            ),
+          ),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'muted small italic' },
+        simulationNote('expert_requested'),
+      ),
+    ),
+  );
+}
+
 function renderSuivi() {
   const project = state.project!;
+  if (project.status === 'expert_requested') {
+    renderExpertTracking();
+    return;
+  }
   const proposition = selected();
   const { title, text } = panelCopy(project);
   const note = simulationNote(project.status);
@@ -3169,6 +3402,9 @@ function renderTableau() {
     class: dashboard ? 'project-grid is-row' : 'project-grid',
   });
   const moreBox = h('div', { class: 'more-box' });
+  // #78 : la section Commandes liste aussi les demandes à un expert, qui
+  // ouvrent leur suivi
+  const expertList = h('div', { class: 'alert-list' });
   const orderPanel = h('div', { id: 'order-panel' });
   const orderList = h('div', { class: 'order-list' });
   // Tableau de bord, Projets enregistrés ou Commandes (barre latérale, #65)
@@ -3219,6 +3455,7 @@ function renderTableau() {
         ? h('h2', { class: 'section-title' }, t('Suivi des commandes'))
         : null,
       dashboard ? alertList : null,
+      section === 'orders' ? expertList : null,
       section === 'projects' ? null : orderPanel,
       section === 'orders' ? orderList : null,
     ),
@@ -3291,10 +3528,24 @@ function renderTableau() {
         ? state.orders.map((order) => orderRow(order, orderPanel, drawAll))
         : [h('p', { class: 'muted' }, t('Aucune commande pour le moment.'))]),
     );
+  const drawExperts = () => {
+    const requests = alertsFor(state.projects, []).filter(
+      ({ kind }) => kind === 'expert',
+    );
+    expertList.replaceChildren(
+      ...(requests.length > 0
+        ? [
+            h('h2', { class: 'section-title' }, t('Vos demandes à un expert')),
+            ...requests.map((alert) => alertRow(alert, orderPanel, drawAll)),
+          ]
+        : []),
+    );
+  };
   const drawAll = () => {
     drawAlerts();
     drawProjects();
     drawOrders();
+    drawExperts();
   };
   drawAll();
   // Les listes sont relues à chaque affichage : elles ne contiennent que les

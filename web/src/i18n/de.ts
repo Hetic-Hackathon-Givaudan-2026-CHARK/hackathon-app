@@ -570,4 +570,29 @@ export const DE: Record<string, string> = {
     '{project} Ein Givaudan-Experte übernimmt Ihre Anfrage: Verfolgen Sie sie hier.',
   'Commande {id} en cours': 'Bestellung {id} läuft',
   '{order}. Statut : {status}.': '{order}. Status: {status}.',
+  Réessayer: 'Erneut versuchen',
+  'En attente d’examen': 'Prüfung ausstehend',
+  'Votre demande est dans la file des experts.':
+    'Ihre Anfrage ist in der Warteschlange der Experten.',
+  'En cours d’examen': 'In Prüfung',
+  'Un expert étudie votre demande.': 'Ein Experte prüft Ihre Anfrage.',
+  'L’expert confirme la référence et vos réglages.':
+    'Der Experte bestätigt die Referenz und Ihre Einstellungen.',
+  'Commande lancée': 'Bestellung ausgelöst',
+  'La production est en cours de planification.':
+    'Die Produktion wird geplant.',
+  'Votre commande est arrivée.': 'Ihre Bestellung ist angekommen.',
+  Produit: 'Produkt',
+  'Envoyée le': 'Gesendet am',
+  'Résumé de la demande': 'Zusammenfassung der Anfrage',
+  'Modifier les réglages': 'Einstellungen ändern',
+  'Retour au tableau de bord': 'Zurück zum Dashboard',
+  'Votre demande est envoyée': 'Ihre Anfrage ist gesendet',
+  'Avancement de la demande': 'Fortschritt der Anfrage',
+  'Un expert Givaudan va reprendre votre demande sous peu. Vous pouvez encore ajuster vos réglages jusqu’au début de l’examen.':
+    'Ein Givaudan-Experte übernimmt Ihre Anfrage in Kürze. Bis zum Beginn der Prüfung können Sie Ihre Einstellungen noch anpassen.',
+  'Modifier ma demande': 'Meine Anfrage bearbeiten',
+  'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.':
+    'Der direkte Chat mit einem Experten und die Terminbuchung kommen bald, unter „Experten fragen“ in der Seitenleiste.',
+  'Vos demandes à un expert': 'Ihre Anfragen an einen Experten',
 };
