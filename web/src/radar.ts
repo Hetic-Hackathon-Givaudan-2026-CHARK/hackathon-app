@@ -3,6 +3,7 @@
 // attendre le réseau en additionnant les contributions des niveaux qu'elle a
 // renvoyés. Aucune formule ici. SVG écrit à la main, sans bibliothèque.
 import type { Adjustments, Sensory, SensoryAxis } from './api';
+import { locale, t } from './i18n';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // Rayon du radar pour la position 100 (unités du viewBox)
@@ -37,8 +38,9 @@ function svg<K extends keyof SVGElementTagNameMap>(
   return element;
 }
 
-const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-const points = (value: number) => decimal.format(value);
+// Les nombres dans la langue choisie (ADR 0025)
+const points = (value: number) =>
+  new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(value);
 
 // Le profil personnalisé pour des réglages donnés : la position et la
 // contribution du niveau choisi, renvoyées par l'API pour chaque curseur
@@ -85,7 +87,7 @@ function tip(axis: SensoryAxis): string {
     case 'warmth':
       return axis.ends[1];
     case 'sweetness':
-      return 'Douceur';
+      return t('Douceur');
     default:
       return axis.label;
   }
@@ -137,14 +139,14 @@ export function sensoryPanel(
   const legend = el(
     'ul',
     'radar-legend',
-    el('li', '', el('span', 'key key-need'), 'Votre besoin initial'),
+    el('li', '', el('span', 'key key-need'), t('Votre besoin initial')),
     el(
       'li',
       '',
       el('span', 'key key-reference'),
-      `Référence : ${referenceName}`,
+      t('Référence : {name}', { name: referenceName }),
     ),
-    el('li', '', el('span', 'key key-custom'), 'Votre profil personnalisé'),
+    el('li', '', el('span', 'key key-custom'), t('Votre profil personnalisé')),
   );
 
   const scoreValue = el('strong', 'score-value');
@@ -155,11 +157,13 @@ export function sensoryPanel(
     el(
       'div',
       '',
-      el('h2', '', 'Profil sensoriel'),
+      el('h2', '', t('Profil sensoriel')),
       el(
         'p',
         'muted small',
-        'Proximité entre votre profil personnalisé et votre demande de départ.',
+        t(
+          'Proximité entre votre profil personnalisé et votre demande de départ.',
+        ),
       ),
     ),
     el(
@@ -183,7 +187,7 @@ export function sensoryPanel(
     list,
     notice,
   );
-  element.setAttribute('aria-label', 'Profil sensoriel');
+  element.setAttribute('aria-label', t('Profil sensoriel'));
 
   let shown: number | null = null;
 
@@ -210,7 +214,15 @@ export function sensoryPanel(
           svg(
             'title',
             {},
-            `Votre profil · ${item.axis.label} : ${points(item.custom)} (besoin ${points(item.axis.need)}, référence ${points(item.axis.reference)})`,
+            t(
+              'Votre profil · {axis} : {custom} (besoin {need}, référence {reference})',
+              {
+                axis: item.axis.label,
+                custom: points(item.custom),
+                need: points(item.axis.need),
+                reference: points(item.axis.reference),
+              },
+            ),
           ),
         );
       }),
@@ -234,21 +246,34 @@ export function sensoryPanel(
 
     chart.setAttribute(
       'aria-label',
-      `Radar sensoriel. ${profile.axes
-        .map(
-          (item) =>
-            `${item.axis.label} : besoin ${points(item.axis.need)}, référence ${points(item.axis.reference)}, profil ${points(item.custom)}`,
-        )
-        .join('. ')}.`,
+      t('Radar sensoriel. {axes}.', {
+        axes: profile.axes
+          .map((item) =>
+            t(
+              '{axis} : besoin {need}, référence {reference}, profil {custom}',
+              {
+                axis: item.axis.label,
+                need: points(item.axis.need),
+                reference: points(item.axis.reference),
+                custom: points(item.custom),
+              },
+            ),
+          )
+          .join('. '),
+      }),
     );
 
     scoreValue.textContent = String(profile.score);
     if (shown !== null && profile.score !== shown) {
       const change = profile.score - shown;
-      delta.textContent = `${change > 0 ? '+' : '−'}${Math.abs(change)} pt${Math.abs(change) > 1 ? 's' : ''}`;
+      delta.textContent = `${change > 0 ? '+' : '−'}${
+        Math.abs(change) > 1
+          ? t('{count} pts', { count: Math.abs(change) })
+          : t('{count} pt', { count: Math.abs(change) })
+      }`;
       delta.className = `score-delta ${change > 0 ? 'is-up' : 'is-down'}`;
     } else if (shown === null) {
-      delta.textContent = 'Bougez un curseur : le score suit.';
+      delta.textContent = t('Bougez un curseur : le score suit.');
       delta.className = 'score-delta is-hint';
     }
     shown = profile.score;
@@ -274,25 +299,40 @@ export function sensoryPanel(
             el(
               'span',
               'axis-points',
-              `${points(item.contribution)} / ${points(axis.maxContribution)} pts`,
+              t('{points} / {max} pts', {
+                points: points(item.contribution),
+                max: points(axis.maxContribution),
+              }),
             ),
           ),
           bar,
           el(
             'p',
             'muted small',
-            `Besoin ${points(axis.need)} · référence ${points(axis.reference)} · votre profil ${points(item.custom)}. `,
+            `${t(
+              'Besoin {need} · référence {reference} · votre profil {custom}.',
+              {
+                need: points(axis.need),
+                reference: points(axis.reference),
+                custom: points(item.custom),
+              },
+            )} `,
             axis.needExpressed
-              ? `Votre demande : ${axis.needCues.join(', ')}.`
-              : 'Votre demande n’en dit rien : aligné sur la référence, compte moitié moins.',
-            ` Fiche : ${axis.referenceCues.join(', ')}.`,
-            axis.slider ? '' : ' Aucun curseur ne règle cet axe.',
+              ? t('Votre demande : {cues}.', { cues: axis.needCues.join(', ') })
+              : t(
+                  'Votre demande n’en dit rien : aligné sur la référence, compte moitié moins.',
+                ),
+            ` ${t('Fiche : {cues}.', { cues: axis.referenceCues.join(', ') })}`,
+            axis.slider ? '' : ` ${t('Aucun curseur ne règle cet axe.')}`,
           ),
         );
       }),
     );
 
-    notice.textContent = `${next.notice}. Le classement des références n’en dépend pas.`;
+    notice.textContent = t(
+      '{notice}. Le classement des références n’en dépend pas.',
+      { notice: next.notice },
+    );
   }
 
   update(sensory, adjustments);

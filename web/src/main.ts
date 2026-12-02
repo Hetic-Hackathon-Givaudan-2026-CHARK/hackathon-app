@@ -21,32 +21,33 @@ import {
   type Status,
   type Universe,
 } from './api';
+import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
   DEFAULT_ADJUSTMENTS,
-  EXAMPLES,
+  examples,
   formatDate,
   formatDateTime,
   formatEuros,
   formatKg,
   FREE_VERSIONS,
   levelIndex,
-  ORDER_STATUS_LABELS,
-  PRODUCT_STATUS_TAGS,
-  PRODUCT_TYPES,
-  PROFILE_LABELS,
+  orderStatusLabel,
+  productStatusTag,
+  productTypes,
+  profileLabel,
   qualificationLabel,
   type Question,
   questionsFor,
   sceneNotes,
   type Setting,
   settingsFor,
-  STATUS_LABELS,
+  statusLabel,
   synthesisLines,
-  TIMELINE,
-  UNIVERSE_CARDS,
-  UNIVERSE_LABELS,
+  timelineSteps,
+  universeCards,
+  universeLabel,
   understand,
-  UNMET_TEXT,
+  unmetText,
   VERSION_FEE_EUR,
 } from './labels';
 
@@ -68,7 +69,16 @@ const STEPS: Step[] = [
   'suivi',
 ];
 
-type Message = { from: 'ai' | 'user'; text: string };
+// Les messages de l'assistant sont des fonctions : ils se recalculent à
+// chaque affichage, dans la langue choisie (ADR 0025). Ceux du client restent
+// tels qu'il les a tapés.
+type Message = { from: 'ai' | 'user'; text: string | (() => string) };
+
+const say = (message: Message) =>
+  typeof message.text === 'function' ? message.text() : message.text;
+
+// En allemand, les noms gardent leur majuscule au milieu d'une phrase
+const lower = (text: string) => (lang() === 'de' ? text : text.toLowerCase());
 
 // La conversation de l'étape « Votre idée » : le brief, puis le type de
 // produit, puis les 4 questions de qualification (ADR 0016), dans cet ordre
@@ -214,12 +224,12 @@ async function run(
     await action();
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      showLogin('Votre session a expiré. Reconnectez-vous.');
+      showLogin(t('Votre session a expiré. Reconnectez-vous.'));
     } else {
       notify(
         error instanceof ApiError
           ? error.message
-          : "L'application ne répond pas. Réessayez dans un instant.",
+          : t("L'application ne répond pas. Réessayez dans un instant."),
       );
     }
   } finally {
@@ -264,7 +274,7 @@ const sendButton = (
     {
       type: 'button',
       class: 'send icon-only',
-      'aria-label': 'Envoyer',
+      'aria-label': t('Envoyer'),
       click: onClick,
       ...extra,
     },
@@ -437,20 +447,114 @@ async function enter() {
   refreshLists();
 }
 
-for (const item of document.querySelectorAll<HTMLButtonElement>(
-  '[data-account]',
-)) {
-  item.addEventListener('click', () =>
+// L'écran de connexion et le nom des étapes, dans la langue choisie
+function renderLogin() {
+  const login = (account: string) =>
     run(null, '', async () => {
-      await api('POST', '/session', { account: item.dataset.account });
+      await api('POST', '/session', { account });
       await enter();
       state.project = null;
       state.universe = null;
       state.chat = newChat();
       show('univers');
-    }),
+    });
+  const accounts: [string, string, string][] = [
+    [
+      'lea',
+      t('Continuer en tant que Léa'),
+      t('NutriPeak Foods · boissons protéinées'),
+    ],
+    ['marc', t('Continuer en tant que Marc'), t('Maison Éclat · cosmétiques')],
+  ];
+  $('#login').replaceChildren(
+    h('span', { class: 'brand-dot big', 'aria-hidden': 'true' }),
+    h('h1', {}, t("Bienvenue sur l'assistant Givaudan")),
+    h(
+      'p',
+      { class: 'lead' },
+      t(
+        "Décrivez votre idée avec vos mots : l'assistant vous pose quelques questions, vous propose trois références expliquées simplement, puis vous accompagne jusqu'à l'échantillon et la commande.",
+      ),
+    ),
+    h(
+      'div',
+      { class: 'accounts' },
+      ...accounts.map(([account, title, detail]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'account',
+            'data-account': account,
+            click: () => login(account),
+          },
+          h('strong', {}, title),
+          h('span', {}, detail),
+        ),
+      ),
+    ),
+    h(
+      'p',
+      { class: 'hint' },
+      t(
+        'Comptes de démonstration, sans mot de passe. Chaque compte ne voit que ses propres projets et commandes.',
+      ),
+    ),
+    h(
+      'p',
+      { class: 'hint' },
+      t('Équipe Givaudan :'),
+      ' ',
+      h(
+        'a',
+        { href: '/intelligence' },
+        t('tableau de bord CHARK Intelligence'),
+      ),
+    ),
   );
 }
+
+const STEP_LABELS = (): Record<Exclude<Step, 'tableau'>, string> => ({
+  univers: t('Univers'),
+  idee: t('Votre idée'),
+  propositions: t('Propositions'),
+  affinage: t('Affinage'),
+  echantillon: t('Échantillon'),
+  suivi: t('Suivi'),
+});
+
+function renderStepNames() {
+  const labels = STEP_LABELS();
+  $('#progress').setAttribute('aria-label', t('Étapes du parcours'));
+  for (const item of progressButtons) {
+    item.querySelector('.label')!.textContent =
+      labels[item.dataset.step as Exclude<Step, 'tableau'>];
+  }
+}
+
+// Changer de langue redessine l'étape en cours sans la quitter ; le projet
+// ouvert est relu pour les textes de l'API (ADR 0025)
+function changeLang(next: Lang) {
+  setLang(next);
+  renderLogin();
+  renderStepNames();
+  renderSidebar();
+  $<HTMLSelectElement>('#sidebar [data-key="lang"]')?.focus();
+  if (!state.client) return;
+  const project = state.project;
+  if (project) {
+    run(null, '', async () => {
+      state.project = await api<Project>('GET', `/projects/${project.id}`);
+      RENDER[state.step]();
+    });
+  } else {
+    RENDER[state.step]();
+  }
+  refreshLists();
+}
+
+renderLogin();
+renderStepNames();
 
 // --- Barre latérale (ADR 0025, #65, #70) et thème (#68) ---
 
@@ -476,7 +580,9 @@ function talkToExpert() {
   else if (isDraft() && isUnmet()) run(null, '', askExpert);
   else
     notify(
-      'Validez d’abord votre brief : l’expert reçoit alors votre demande complète, sans rien réexpliquer.',
+      t(
+        'Validez d’abord votre brief : l’expert reçoit alors votre demande complète, sans rien réexpliquer.',
+      ),
     );
 }
 
@@ -594,10 +700,10 @@ function renderSidebar() {
           type: 'button',
           class: 'sb-brand tip-right',
           'data-key': 'brand',
-          'data-tip': rail ? 'Déplier le menu' : 'Tableau de bord',
+          'data-tip': rail ? t('Déplier le menu') : t('Tableau de bord'),
           'aria-label': rail
-            ? 'Givaudan : déplier le menu'
-            : 'Givaudan : tableau de bord',
+            ? t('Givaudan : déplier le menu')
+            : t('Givaudan : tableau de bord'),
           click: () =>
             rail && !tablet.matches ? toggleRail() : goSection('dashboard'),
         },
@@ -610,7 +716,7 @@ function renderSidebar() {
           type: 'button',
           class: 'sb-icon sb-collapse',
           'data-key': 'collapse',
-          'aria-label': 'Replier le menu',
+          'aria-label': t('Replier le menu'),
           click: toggleRail,
         },
         icon('panel'),
@@ -621,7 +727,7 @@ function renderSidebar() {
           type: 'button',
           class: 'sb-icon sb-close',
           'data-key': 'close',
-          'aria-label': 'Fermer le menu',
+          'aria-label': t('Fermer le menu'),
           click: closeDrawer,
         },
         icon('close'),
@@ -633,37 +739,40 @@ function renderSidebar() {
         type: 'button',
         class: 'primary sb-new tip-right',
         'data-key': 'new',
-        'data-tip': 'Nouveau projet',
+        'data-tip': t('Nouveau projet'),
         click: newProject,
       },
       icon('plus'),
-      h('span', { class: 'sb-label' }, 'Nouveau projet'),
+      h('span', { class: 'sb-label' }, t('Nouveau projet')),
     ),
     h(
       'div',
       { class: 'sb-scroll' },
       h(
         'nav',
-        { class: 'sb-nav', 'aria-label': 'Sections' },
+        { class: 'sb-nav', 'aria-label': t('Sections') },
         entry(
           'dashboard',
           'dashboard',
-          'Tableau de bord',
+          t('Tableau de bord'),
           () => goSection('dashboard'),
           {},
           pending > 0
             ? h(
                 'span',
-                { class: 'badge', 'aria-label': `${pending} à suivre` },
+                {
+                  class: 'badge',
+                  'aria-label': t('{count} à suivre', { count: pending }),
+                },
                 String(pending),
               )
             : null,
         ),
-        entry('projects', 'bookmark', 'Projets enregistrés', () =>
+        entry('projects', 'bookmark', t('Projets enregistrés'), () =>
           goSection('projects'),
         ),
-        entry('orders', 'cart', 'Commandes', () => goSection('orders')),
-        entry('expert', 'headphones', 'Parler à un expert', talkToExpert),
+        entry('orders', 'cart', t('Commandes'), () => goSection('orders')),
+        entry('expert', 'headphones', t('Parler à un expert'), talkToExpert),
       ),
       // #70 : un projet est une conversation, nommée par son nom court
       state.projects.length > 0
@@ -673,7 +782,7 @@ function renderSidebar() {
             h(
               'p',
               { class: 'sb-caption', id: 'sb-convs-title' },
-              'Conversations',
+              t('Conversations'),
             ),
             h(
               'ul',
@@ -699,12 +808,12 @@ function renderSidebar() {
       'div',
       { class: 'sb-foot' },
       isDark()
-        ? entry('theme', 'sun', 'Mode clair', toggleTheme)
-        : entry('theme', 'moon', 'Mode sombre', toggleTheme),
+        ? entry('theme', 'sun', t('Mode clair'), toggleTheme)
+        : entry('theme', 'moon', t('Mode sombre'), toggleTheme),
       entry(
         'settings',
         'settings',
-        'Réglages',
+        t('Réglages'),
         () => {
           state.menu.settings = !state.menu.settings;
           renderSidebar();
@@ -715,7 +824,29 @@ function renderSidebar() {
         ? h(
             'div',
             { class: 'sb-settings', id: 'sb-settings' },
-            // #64 : le choix de la langue viendra ici
+            // #64 : chaque langue se présente dans sa propre langue
+            h(
+              'label',
+              { class: 'sb-lang' },
+              h('span', {}, t('Langue')),
+              h(
+                'select',
+                {
+                  'data-key': 'lang',
+                  change: (event: Event) =>
+                    changeLang(
+                      (event.target as HTMLSelectElement).value as Lang,
+                    ),
+                },
+                ...LANGUAGES.map(({ code, name }) =>
+                  h(
+                    'option',
+                    { value: code, lang: code, selected: code === lang() },
+                    name,
+                  ),
+                ),
+              ),
+            ),
             h(
               'button',
               {
@@ -724,7 +855,7 @@ function renderSidebar() {
                 'data-key': 'logout',
                 click: logout,
               },
-              'Changer de compte',
+              t('Changer de compte'),
             ),
           )
         : null,
@@ -782,23 +913,28 @@ function renderUnivers() {
     h(
       'div',
       { class: 'view-head center' },
-      h('h1', {}, 'Que souhaitez-vous créer ?'),
+      h('h1', {}, t('Que souhaitez-vous créer ?')),
       h(
         'p',
         { class: 'lead' },
-        'Choisissez l’univers de votre produit pour que nous vous guidions au mieux.',
+        t(
+          'Choisissez l’univers de votre produit pour que nous vous guidions au mieux.',
+        ),
       ),
     ),
     h(
       'div',
       { class: 'universes' },
-      ...UNIVERSE_CARDS.map((card) =>
+      ...universeCards().map((card) =>
         h(
           'button',
           {
             type: 'button',
             class: 'universe',
-            'aria-label': `${card.division} : ${card.text}`,
+            'aria-label': t('{division} : {text}', {
+              division: card.division,
+              text: card.text,
+            }),
             click: () => {
               state.universe = card.universe;
               state.project = null;
@@ -815,7 +951,7 @@ function renderUnivers() {
             h('span', { class: 'universe-eyebrow' }, card.eyebrow),
             h('span', { class: 'universe-title' }, card.division),
             h('span', { class: 'universe-text' }, card.text),
-            h('span', { class: 'universe-cta' }, 'Commencer'),
+            h('span', { class: 'universe-cta' }, t('Commencer')),
           ),
         ),
       ),
@@ -838,9 +974,10 @@ function chatQuestion(stage: number): ChatQuestion | null {
     return {
       text:
         u === 'flavor'
-          ? 'Dans quel produit utiliserez-vous cet arôme ?'
-          : 'Dans quel produit utiliserez-vous ce parfum ?',
-      options: PRODUCT_TYPES[u].map((label) => ({ value: label, label })),
+          ? t('Dans quel produit utiliserez-vous cet arôme ?')
+          : t('Dans quel produit utiliserez-vous ce parfum ?'),
+      // La valeur reste en français : l'API la compare au catalogue
+      options: productTypes(u),
       free: true,
     };
   }
@@ -887,71 +1024,86 @@ function answered(chat: Chat, stage: number): boolean {
 
 // Retient ce qu'une phrase libre dit déjà (sans écraser une réponse donnée)
 // et renvoie ce qui vient d'être compris, pour le redire au client
-function absorb(chat: Chat, text: string): string[] {
+function absorb(chat: Chat, text: string): (() => string)[] {
   const u = universe();
   const found = understand(u, text);
-  const noted: string[] = [];
-  if (!chat.productType && found.productType) {
-    chat.productType = found.productType;
-    noted.push(found.productType.toLowerCase());
+  const noted: (() => string)[] = [];
+  const productType = found.productType;
+  if (!chat.productType && productType) {
+    chat.productType = productType;
+    noted.push(() => lower(t(productType)));
   }
   for (const key of QUALIFICATION_ORDER) {
     const value = found.answers[key];
     if (value === undefined || chat.answers[key] !== undefined) continue;
     chat.answers = { ...chat.answers, [key]: value };
-    const label = qualificationLabel(u, key, value);
+    if (!qualificationLabel(u, key, value)) continue;
     // Un pays garde sa majuscule
-    if (label) noted.push(key === 'market' ? label : label.toLowerCase());
+    noted.push(() => {
+      const label = qualificationLabel(u, key, value) ?? '';
+      return key === 'market' ? label : lower(label);
+    });
   }
   return noted;
 }
 
 // Passe à la première question sans réponse, en redisant d'abord ce qui a
 // été compris de la dernière phrase
-function advance(noted: string[] = []) {
+function advance(noted: (() => string)[] = []) {
   const chat = state.chat;
+  const flavor = universe() === 'flavor';
   // Première réponse de l'assistant : il salue l'idée
-  const greeting =
-    chat.stage === 0
-      ? universe() === 'flavor'
-        ? 'Bonne idée ! '
-        : 'Très bien. '
-      : '';
+  const first = chat.stage === 0;
+  const greeting = () =>
+    first ? `${flavor ? t('Bonne idée !') : t('Très bien.')} ` : '';
   let next = chat.stage + 1;
   while (next <= LAST_STAGE && answered(chat, next)) next += 1;
   chat.stage = next;
-  const heard =
-    noted.length > 0 ? `J’ai bien noté : ${noted.join(', ')}. ` : '';
+  const heard = () =>
+    noted.length > 0
+      ? `${t('J’ai bien noté : {list}.', {
+          list: noted.map((item) => item()).join(', '),
+        })} `
+      : '';
   if (next > LAST_STAGE) {
     chat.messages.push({
       from: 'ai',
-      text: `${greeting}${heard}Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.`,
+      text: () =>
+        `${greeting()}${heard()}${t('Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.')}`,
     });
     return;
   }
-  const question = chatQuestion(next);
-  if (!question) return;
-  let intro = '';
+  if (!chatQuestion(next)) return;
+  let intro = () => '';
   if (next >= 2 && !chat.introduced) {
     chat.introduced = true;
     const left = QUALIFICATION_ORDER.filter(
       (key) => chat.answers[key] === undefined,
     ).length;
-    intro =
+    intro = () =>
       left > 1
-        ? `Encore ${left} questions courtes pour préparer le bon échantillon. `
-        : 'Une dernière question pour préparer le bon échantillon. ';
+        ? `${t('Encore {count} questions courtes pour préparer le bon échantillon.', { count: left })} `
+        : `${t('Une dernière question pour préparer le bon échantillon.')} `;
   }
   chat.messages.push({
     from: 'ai',
-    text: `${greeting}${heard}${intro}${question.text}`,
+    text: () =>
+      `${greeting()}${heard()}${intro()}${chatQuestion(next)?.text ?? ''}`,
   });
 }
 
 function chatAnswer(value: string, label: string) {
   const chat = state.chat;
-  chat.messages.push({ from: 'user', text: label });
-  let noted: string[] = [];
+  // Une réponse proposée suit la langue ; une réponse tapée reste telle quelle
+  const stage = chat.stage;
+  const proposed = () =>
+    chatQuestion(stage)?.options.find((option) => option.value === value)
+      ?.label;
+  chat.messages.push({
+    from: 'user',
+    text: proposed() ? () => proposed() ?? label : label,
+  });
+  let noted: (() => string)[] = [];
   if (chat.stage === 1) {
     chat.productType = value;
     // Une réponse libre peut contenir d'autres réponses (« un skyr, en
@@ -972,7 +1124,7 @@ function chatSend(text: string) {
   state.draft = '';
   if (chat.stage === 0) {
     if (value.length < 10) {
-      notify('Décrivez votre idée en une phrase (10 caractères au moins).');
+      notify(t('Décrivez votre idée en une phrase (10 caractères au moins).'));
       return;
     }
     notify();
@@ -999,27 +1151,36 @@ function chatSend(text: string) {
       { from: 'user', text: value },
       {
         from: 'ai',
-        text: 'Choisissez l’une des réponses proposées : elles m’aident à préparer le bon échantillon.',
+        text: () =>
+          t(
+            'Choisissez l’une des réponses proposées : elles m’aident à préparer le bon échantillon.',
+          ),
       },
     );
     renderIdee();
   }
 }
 
-// Le brief envoyé au classement : la phrase du client et son produit
+// Le brief envoyé au classement : la phrase du client et son produit, dans
+// la langue du client (ADR 0025)
 function composedBrief(chat: Chat): string {
   // Le produit n'est ajouté que si la phrase ne le dit pas déjà
-  const type = chat.productType.toLowerCase();
+  const type = chat.productType;
+  const shown = lower(t(type));
+  const said = chat.brief.toLowerCase();
   const product =
-    type && type !== 'autre' && !chat.brief.toLowerCase().includes(type)
-      ? ` Produit : ${type}.`
+    type &&
+    type.toLowerCase() !== 'autre' &&
+    !said.includes(shown.toLowerCase()) &&
+    !said.includes(type.toLowerCase())
+      ? ` ${t('Produit : {type}.', { type: shown })}`
       : '';
   return `${chat.brief}${product}`;
 }
 
 function finishChat(event: Event) {
   const chat = state.chat;
-  run(clicked(event), 'Analyse de votre besoin…', async () => {
+  run(clicked(event), t('Analyse de votre besoin…'), async () => {
     // Le produit de la conversation sert au critère « application » (ADR 0020)
     const application =
       chat.productType && chat.productType !== 'Autre'
@@ -1058,12 +1219,12 @@ function finishChat(event: Event) {
 
 function bubble(message: Message) {
   return message.from === 'user'
-    ? h('div', { class: 'bubble user' }, message.text)
+    ? h('div', { class: 'bubble user' }, say(message))
     : h(
         'div',
         { class: 'bubble-row' },
-        h('span', { class: 'avatar', 'aria-hidden': 'true' }, 'IA'),
-        h('div', { class: 'bubble ai' }, message.text),
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, t('IA')),
+        h('div', { class: 'bubble ai' }, say(message)),
       );
 }
 
@@ -1082,12 +1243,12 @@ function renderIdee() {
     disabled: done || resumed,
     placeholder:
       chat.stage === 0
-        ? EXAMPLES[u][0].brief
+        ? examples(u)[0].brief
         : done
-          ? 'C’est prêt : voyez vos propositions ci-dessus'
+          ? t('C’est prêt : voyez vos propositions ci-dessus')
           : question?.free
-            ? 'Votre réponse…'
-            : 'Choisissez une réponse ci-dessus, ou tapez-la',
+            ? t('Votre réponse…')
+            : t('Choisissez une réponse ci-dessus, ou tapez-la'),
     input: (event: Event) => {
       state.draft = (event.target as HTMLInputElement).value;
     },
@@ -1124,14 +1285,19 @@ function renderIdee() {
   };
 
   const starters: [string, string][] = [
-    ['Partir d’un produit existant', 'Je cherche quelque chose de proche de '],
     [
-      'Laisser l’assistant trouver les notes',
-      u === 'flavor' ? 'Je veux un arôme pour ' : 'Je veux un parfum pour ',
+      t('Partir d’un produit existant'),
+      t('Je cherche quelque chose de proche de '),
     ],
     [
-      'Découvrir de nouveaux ingrédients',
-      'Je veux découvrir de nouveaux ingrédients pour ',
+      t('Laisser l’assistant trouver les notes'),
+      u === 'flavor'
+        ? t('Je veux un arôme pour ')
+        : t('Je veux un parfum pour '),
+    ],
+    [
+      t('Découvrir de nouveaux ingrédients'),
+      t('Je veux découvrir de nouveaux ingrédients pour '),
     ],
   ];
 
@@ -1142,14 +1308,18 @@ function renderIdee() {
       h(
         'div',
         { class: 'subbar' },
-        back('← Retour', 'univers'),
+        back(t('← Retour'), 'univers'),
         h(
           'span',
           { class: 'subbar-right' },
-          h('span', { class: 'muted small' }, `Parcours ${UNIVERSE_LABELS[u]}`),
+          h(
+            'span',
+            { class: 'muted small' },
+            t('Parcours {universe}', { universe: universeLabel(u) }),
+          ),
           chat.messages.length > 0
             ? button(
-                'Nouvelle conversation',
+                t('Nouvelle conversation'),
                 () => {
                   state.chat = newChat(isDraft() ? state.project!.id : null);
                   renderIdee();
@@ -1166,9 +1336,9 @@ function renderIdee() {
             h(
               'h1',
               {},
-              'Je suis l’assistant Givaudan,',
+              t('Je suis l’assistant Givaudan,'),
               h('br'),
-              'je suis là pour vous guider !',
+              t('je suis là pour vous guider !'),
             ),
             h(
               'div',
@@ -1181,7 +1351,7 @@ function renderIdee() {
               ? h(
                   'div',
                   { class: 'inspiration history' },
-                  h('p', {}, 'Repartir d’une de vos références'),
+                  h('p', {}, t('Repartir d’une de vos références')),
                   h(
                     'div',
                     { class: 'chips' },
@@ -1190,10 +1360,13 @@ function renderIdee() {
                         name,
                         () =>
                           startWith(
-                            `Je cherche quelque chose de proche de ${name}, pour `,
+                            t(
+                              'Je cherche quelque chose de proche de {name}, pour ',
+                              { name },
+                            ),
                           ),
                         'chip',
-                        { 'aria-label': `Partir de ${name}` },
+                        { 'aria-label': t('Partir de {name}', { name }) },
                       ),
                     ),
                   ),
@@ -1209,15 +1382,17 @@ function renderIdee() {
             bubble({
               from: 'ai',
               text: isDraft()
-                ? 'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.'
-                : 'Ce projet est déjà lancé : retrouvez-le dans le suivi.',
+                ? t(
+                    'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.',
+                  )
+                : t('Ce projet est déjà lancé : retrouvez-le dans le suivi.'),
             }),
             h(
               'div',
               { class: 'chat-options' },
               isDraft()
                 ? button(
-                    'Nouvelle conversation',
+                    t('Nouvelle conversation'),
                     () => {
                       state.chat = newChat(state.project!.id);
                       renderIdee();
@@ -1226,7 +1401,9 @@ function renderIdee() {
                   )
                 : null,
               button(
-                isDraft() ? 'Voir les propositions →' : 'Voir ma demande →',
+                isDraft()
+                  ? t('Voir les propositions →')
+                  : t('Voir ma demande →'),
                 () => show(isDraft() ? 'propositions' : 'echantillon'),
               ),
             ),
@@ -1254,7 +1431,7 @@ function renderIdee() {
               ? h(
                   'div',
                   { class: 'chat-options' },
-                  button('Voir mes propositions →', finishChat),
+                  button(t('Voir mes propositions →'), finishChat),
                 )
               : null,
           )
@@ -1271,8 +1448,8 @@ function renderIdee() {
             type: 'button',
             class: 'composer-add has-tip',
             'aria-disabled': 'true',
-            'aria-label': 'Ajouter un brief PDF (bientôt disponible)',
-            'data-tip': 'Ajouter un brief PDF',
+            'aria-label': t('Ajouter un brief PDF (bientôt disponible)'),
+            'data-tip': t('Ajouter un brief PDF'),
             click: (event: Event) => showTip(clicked(event)),
           },
           icon('plus', 24),
@@ -1280,7 +1457,7 @@ function renderIdee() {
         h(
           'label',
           { class: 'composer-field' },
-          h('span', { class: 'visually-hidden' }, 'Décrivez votre idée'),
+          h('span', { class: 'visually-hidden' }, t('Décrivez votre idée')),
           input,
         ),
         sendButton(() => chatSend(input.value), {
@@ -1291,11 +1468,11 @@ function renderIdee() {
         ? h(
             'div',
             { class: 'inspiration' },
-            h('p', {}, 'Besoin d’inspiration ?'),
+            h('p', {}, t('Besoin d’inspiration ?')),
             h(
               'div',
               { class: 'chips' },
-              ...EXAMPLES[u].map((example) =>
+              ...examples(u).map((example) =>
                 button(example.label, () => chatSend(example.brief), 'chip', {
                   title: example.brief,
                 }),
@@ -1358,7 +1535,9 @@ function compatibilityList(compatibility: Compatibility) {
           h(
             'strong',
             {},
-            `${criterion.label} : ${criterion.ok ? 'conforme' : 'non conforme'}`,
+            criterion.ok
+              ? t('{label} : conforme', { label: criterion.label })
+              : t('{label} : non conforme', { label: criterion.label }),
           ),
           h('span', { class: 'muted small' }, criterion.detail),
         ),
@@ -1377,7 +1556,7 @@ async function askExpert() {
 }
 
 const requestExpert = (event: Event) =>
-  run(clicked(event), 'Demande en cours…', askExpert);
+  run(clicked(event), t('Demande en cours…'), askExpert);
 
 // Le besoin n'est couvert par aucune référence : on le dit, et l'expert
 // passe en premier
@@ -1386,13 +1565,18 @@ function unmetBanner(project: Project) {
   return h(
     'div',
     { class: 'card unmet', role: 'status' },
-    h('strong', {}, 'Aucune référence ne couvre entièrement votre besoin'),
+    h('strong', {}, t('Aucune référence ne couvre entièrement votre besoin')),
     h(
       'p',
       { class: 'small' },
-      `Raison principale : ${UNMET_TEXT[reason]}. Les références restent affichées, mais un expert Givaudan peut vous proposer une solution sur mesure, sans que vous ayez à tout réexpliquer.`,
+      t(
+        'Raison principale : {reason}. Les références restent affichées, mais un expert Givaudan peut vous proposer une solution sur mesure, sans que vous ayez à tout réexpliquer.',
+        { reason: unmetText(reason) },
+      ),
     ),
-    isDraft() ? button('Parler à un expert', requestExpert, 'primary') : null,
+    isDraft()
+      ? button(t('Parler à un expert'), requestExpert, 'primary')
+      : null,
   );
 }
 
@@ -1415,14 +1599,16 @@ function renderPropositions() {
   const project = state.project!;
   const current = viewed();
   state.viewedId = current?.product.id ?? null;
-  const word = project.universe === 'flavor' ? 'arôme' : 'parfum';
-
   view('propositions').replaceChildren(
     h(
       'div',
       { class: 'subbar wide' },
-      back('← Retour', 'idee'),
-      h('p', { class: 'muted small' }, `Votre idée : ${project.brief}`),
+      back(t('← Retour'), 'idee'),
+      h(
+        'p',
+        { class: 'muted small' },
+        t('Votre idée : {brief}', { brief: project.brief }),
+      ),
     ),
     h(
       'div',
@@ -1432,7 +1618,13 @@ function renderPropositions() {
         { class: 'stage' },
         sideAssistant(),
         scene(
-          `Votre ${word} prend forme · ${current?.product.name ?? ''}`,
+          project.universe === 'flavor'
+            ? t('Votre arôme prend forme · {name}', {
+                name: current?.product.name ?? '',
+              })
+            : t('Votre parfum prend forme · {name}', {
+                name: current?.product.name ?? '',
+              }),
           current,
         ),
       ),
@@ -1445,12 +1637,14 @@ function renderPropositions() {
           h(
             'h1',
             {},
-            `${project.propositions.length} références proches de votre idée`,
+            t('{count} références proches de votre idée', {
+              count: project.propositions.length,
+            }),
           ),
           h(
             'p',
             { class: 'muted small' },
-            'Sélectionnez-en une pour la voir prendre forme.',
+            t('Sélectionnez-en une pour la voir prendre forme.'),
           ),
         ),
         isUnmet() ? unmetBanner(project) : null,
@@ -1463,16 +1657,16 @@ function renderPropositions() {
       'div',
       { class: 'actionbar' },
       isUnmet() && isDraft()
-        ? button('Parler à un expert', requestExpert, 'primary')
-        : button('Parler à un expert', talkToExpert, 'secondary'),
+        ? button(t('Parler à un expert'), requestExpert, 'primary')
+        : button(t('Parler à un expert'), talkToExpert, 'secondary'),
       button(
         isDraft()
           ? isUnmet()
-            ? 'Affiner quand même →'
-            : 'Affiner cette proposition →'
-          : 'Voir le profil affiné →',
+            ? t('Affiner quand même →')
+            : t('Affiner cette proposition →')
+          : t('Voir le profil affiné →'),
         (event) =>
-          run(clicked(event), 'Un instant…', async () => {
+          run(clicked(event), t('Un instant…'), async () => {
             // Le choix n'est enregistré qu'ici, au passage à l'affinage
             const id = state.viewedId;
             if (isDraft() && id && id !== project.selectedProductId) {
@@ -1517,7 +1711,7 @@ function productTags(proposition: Proposition) {
   ].map((tag) => h('span', { class: 'tag' }, capitalized(tag)));
   const status =
     product.status && product.status !== 'approved'
-      ? PRODUCT_STATUS_TAGS[product.status]
+      ? productStatusTag(product.status)
       : undefined;
   if (status) {
     const explained = proposition.glossary?.find(
@@ -1555,7 +1749,7 @@ function propositionCard(proposition: Proposition, active: boolean) {
       h('strong', { class: 'pick-title' }, product.name),
       notes ? h('span', { class: 'muted small' }, notes) : null,
       chosen && !isDraft()
-        ? h('span', { class: 'tag-accent' }, 'Retenue pour votre projet')
+        ? h('span', { class: 'tag-accent' }, t('Retenue pour votre projet'))
         : null,
     ),
     active ? propositionDetail(proposition) : null,
@@ -1575,12 +1769,12 @@ function propositionDetail(proposition: Proposition) {
     { class: 'pick-detail' },
     productTags(proposition),
     plain
-      ? h('p', { class: 'plain' }, h('strong', {}, 'En clair : '), plain)
+      ? h('p', { class: 'plain' }, h('strong', {}, t('En clair : ')), plain)
       : null,
     h(
       'p',
       {},
-      h('strong', {}, 'Pourquoi cette référence ? '),
+      h('strong', {}, t('Pourquoi cette référence ? ')),
       proposition.reason,
     ),
     // Les notes de la fiche, sans pourcentage : le catalogue n'a pas de
@@ -1589,7 +1783,7 @@ function propositionDetail(proposition: Proposition) {
       ? h(
           'div',
           { class: 'notes' },
-          h('span', { class: 'eyebrow' }, PROFILE_LABELS[product.universe]),
+          h('span', { class: 'eyebrow' }, profileLabel(product.universe)),
           ...notes.map((note) =>
             h(
               'div',
@@ -1613,7 +1807,7 @@ function sideAssistant() {
   const side = state.side;
   if (!side.open) {
     return button(
-      'Afficher l’assistant',
+      t('Afficher l’assistant'),
       () => {
         side.open = true;
         renderPropositions();
@@ -1624,7 +1818,9 @@ function sideAssistant() {
   const log: Message[] = [
     {
       from: 'ai',
-      text: 'Voici les références proches de votre idée. Dites-moi si vous voulez ajuster quelque chose.',
+      text: t(
+        'Voici les références proches de votre idée. Dites-moi si vous voulez ajuster quelque chose.',
+      ),
     },
     ...side.log,
   ];
@@ -1637,14 +1833,17 @@ function sideAssistant() {
         { from: 'user', text: detail },
         {
           from: 'ai',
-          text: 'Votre brief est déjà validé : pour le changer, démarrez un nouveau projet depuis le tableau de bord.',
+          text: () =>
+            t(
+              'Votre brief est déjà validé : pour le changer, démarrez un nouveau projet depuis le tableau de bord.',
+            ),
         },
       );
       side.text = '';
       renderPropositions();
       return;
     }
-    run(target, 'Recherche…', async () => {
+    run(target, t('Recherche…'), async () => {
       state.project = await api<Project>(
         'POST',
         `/projects/${project.id}/propositions`,
@@ -1654,7 +1853,8 @@ function sideAssistant() {
         { from: 'user', text: detail },
         {
           from: 'ai',
-          text: 'C’est noté : voici les références revues avec ce détail.',
+          text: () =>
+            t('C’est noté : voici les références revues avec ce détail.'),
         },
       );
       side.text = '';
@@ -1665,7 +1865,7 @@ function sideAssistant() {
   const input = h('input', {
     type: 'text',
     value: side.text,
-    placeholder: 'Ajoutez un détail…',
+    placeholder: t('Ajoutez un détail…'),
     input: (event: Event) => {
       side.text = (event.target as HTMLInputElement).value;
     },
@@ -1682,15 +1882,15 @@ function sideAssistant() {
       h(
         'span',
         { class: 'side-title' },
-        h('span', { class: 'avatar small', 'aria-hidden': 'true' }, 'IA'),
-        'Assistant',
+        h('span', { class: 'avatar small', 'aria-hidden': 'true' }, t('IA')),
+        t('Assistant'),
       ),
       h(
         'button',
         {
           type: 'button',
           class: 'icon-btn',
-          'aria-label': 'Masquer l’assistant',
+          'aria-label': t('Masquer l’assistant'),
           click: () => {
             side.open = false;
             renderPropositions();
@@ -1703,7 +1903,7 @@ function sideAssistant() {
       'div',
       { class: 'side-log' },
       ...log.map((message) =>
-        h('p', { class: `side-msg ${message.from}` }, message.text),
+        h('p', { class: `side-msg ${message.from}` }, say(message)),
       ),
     ),
     h(
@@ -1712,7 +1912,7 @@ function sideAssistant() {
       h(
         'label',
         { class: 'side-field' },
-        h('span', { class: 'visually-hidden' }, 'Écrire à l’assistant'),
+        h('span', { class: 'visually-hidden' }, t('Écrire à l’assistant')),
         input,
       ),
       sendButton((event) => send(clicked(event))),
@@ -1735,9 +1935,7 @@ function renderAffinage() {
   const editable = adjustable();
   adjustments = { ...DEFAULT_ADJUSTMENTS, ...project.adjustments };
   answers = { ...project.qualification };
-  const word = project.universe === 'flavor' ? 'arôme' : 'parfum';
-  const maker =
-    project.universe === 'flavor' ? 'l’aromaticien' : 'le parfumeur';
+  const flavor = project.universe === 'flavor';
   const missing = questionsFor(project.universe).filter(
     (question) => answers[question.key] === undefined,
   );
@@ -1749,11 +1947,14 @@ function renderAffinage() {
     h(
       'div',
       { class: 'subbar wide' },
-      back('← Revoir les propositions', 'propositions'),
+      back(t('← Revoir les propositions'), 'propositions'),
       h(
         'p',
         { class: 'muted small' },
-        `Base : ${productLabel(proposition)} · ${project.name}`,
+        t('Base : {product} · {project}', {
+          product: productLabel(proposition),
+          project: project.name,
+        }),
       ),
     ),
     h(
@@ -1763,19 +1964,27 @@ function renderAffinage() {
         'section',
         { class: 'stage is-tuned' },
         scene(
-          `Votre ${word} prend forme · ${proposition.product.name}`,
+          flavor
+            ? t('Votre arôme prend forme · {name}', {
+                name: proposition.product.name,
+              })
+            : t('Votre parfum prend forme · {name}', {
+                name: proposition.product.name,
+              }),
           proposition,
         ),
         sensory?.element,
         proposition.compatibility
           ? h(
               'section',
-              { class: 'card compat-card', 'aria-label': 'Compatibilité' },
-              h('h2', {}, 'Compatibilité de la référence'),
+              { class: 'card compat-card', 'aria-label': t('Compatibilité') },
+              h('h2', {}, t('Compatibilité de la référence')),
               h(
                 'p',
                 { class: 'muted small' },
-                'Critères à part du radar : ils ne changent pas le score sensoriel.',
+                t(
+                  'Critères à part du radar : ils ne changent pas le score sensoriel.',
+                ),
               ),
               compatibilityList(proposition.compatibility),
             )
@@ -1787,13 +1996,23 @@ function renderAffinage() {
         h(
           'div',
           {},
-          h('h1', {}, `Affinez votre ${word}`),
+          h(
+            'h1',
+            {},
+            flavor ? t('Affinez votre arôme') : t('Affinez votre parfum'),
+          ),
           h(
             'p',
             { class: 'muted small' },
             editable
-              ? `Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour ${maker}, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.`
-              : 'La suite du projet est lancée : ces réglages sont figés.',
+              ? flavor
+                ? t(
+                    'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.',
+                  )
+                : t(
+                    'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.',
+                  )
+              : t('La suite du projet est lancée : ces réglages sont figés.'),
           ),
         ),
         // Toutes les réponses restent corrigeables : certaines ont été
@@ -1806,8 +2025,14 @@ function renderAffinage() {
                 'summary',
                 {},
                 missing.length > 0
-                  ? `Il nous manque ${missing.length} réponse${missing.length > 1 ? 's' : ''}`
-                  : 'Vos réponses sur le projet (modifiables)',
+                  ? missing.length > 1
+                    ? t('Il nous manque {count} réponses', {
+                        count: missing.length,
+                      })
+                    : t('Il nous manque {count} réponse', {
+                        count: missing.length,
+                      })
+                  : t('Vos réponses sur le projet (modifiables)'),
               ),
               h(
                 'div',
@@ -1831,8 +2056,8 @@ function renderAffinage() {
           h(
             'div',
             { class: 'profile-head' },
-            h('strong', {}, 'Votre brief ajusté'),
-            h('span', { class: 'muted small' }, 'Synthèse en direct'),
+            h('strong', {}, t('Votre brief ajusté')),
+            h('span', { class: 'muted small' }, t('Synthèse en direct')),
           ),
           h('ul', { id: 'synthesis' }, ...synthesisItems()),
           h('p', { id: 'save-state', class: 'muted small' }),
@@ -1840,11 +2065,17 @@ function renderAffinage() {
         h(
           'div',
           { class: 'tip' },
-          h('span', { class: 'avatar', 'aria-hidden': 'true' }, 'IA'),
+          h('span', { class: 'avatar', 'aria-hidden': 'true' }, t('IA')),
           h(
             'p',
             {},
-            `Un petit changement suffit : ${maker} part de ces orientations. La formule finale est validée par un expert Givaudan.`,
+            flavor
+              ? t(
+                  'Un petit changement suffit : l’aromaticien part de ces orientations. La formule finale est validée par un expert Givaudan.',
+                )
+              : t(
+                  'Un petit changement suffit : le parfumeur part de ces orientations. La formule finale est validée par un expert Givaudan.',
+                ),
           ),
         ),
       ),
@@ -1853,7 +2084,7 @@ function renderAffinage() {
       'div',
       { class: 'actionbar' },
       button(
-        isDraft() ? 'Valider mon brief →' : 'Voir ma demande →',
+        isDraft() ? t('Valider mon brief →') : t('Voir ma demande →'),
         validateBrief,
       ),
     ),
@@ -1966,7 +2197,7 @@ function onAnswer(event: Event) {
 
 // Enregistrement par PATCH, regroupé pendant que le curseur bouge
 function scheduleSave() {
-  $('#save-state').textContent = 'Enregistrement…';
+  $('#save-state').textContent = t('Enregistrement…');
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => run(null, '', saveAdjustments), 400);
 }
@@ -1983,11 +2214,11 @@ async function saveAdjustments() {
   // avoir déplacé le besoin initial
   if (state.step === 'affinage') syncTuning();
   const label = document.querySelector('#save-state');
-  if (label) label.textContent = 'Préférences enregistrées.';
+  if (label) label.textContent = t('Préférences enregistrées.');
 }
 
 function validateBrief(event: Event) {
-  run(clicked(event), 'Validation…', async () => {
+  run(clicked(event), t('Validation…'), async () => {
     if (adjustable()) {
       // ADR 0016 : pas de brief validé sans les 4 réponses
       const missing = questionsFor(universe()).filter(
@@ -1995,7 +2226,15 @@ function validateBrief(event: Event) {
       );
       if (missing.length > 0) {
         notify(
-          `Encore ${missing.length} question${missing.length > 1 ? 's' : ''} sur votre projet : « ${missing[0].title} »`,
+          missing.length > 1
+            ? t('Encore {count} questions sur votre projet : « {title} »', {
+                count: missing.length,
+                title: missing[0].title,
+              })
+            : t('Encore {count} question sur votre projet : « {title} »', {
+                count: missing.length,
+                title: missing[0].title,
+              }),
         );
         document
           .querySelector<HTMLInputElement>(`input[name="${missing[0].key}"]`)
@@ -2054,13 +2293,13 @@ function summaryCard(project: Project) {
     {},
   ).join(' · ');
   const facts: [string, string | null][] = [
-    ['Projet', project.name],
-    ['Référence choisie', proposition ? productLabel(proposition) : null],
-    ['Vos orientations', orientations],
-    ['Contrainte prioritaire', answerLabel('constraint')],
-    ['Premier marché', answerLabel('market')],
-    ['Volume annuel', answerLabel('volume')],
-    ['Lancement', answerLabel('launch')],
+    [t('Projet'), project.name],
+    [t('Référence choisie'), proposition ? productLabel(proposition) : null],
+    [t('Vos orientations'), orientations],
+    [t('Contrainte prioritaire'), answerLabel('constraint')],
+    [t('Premier marché'), answerLabel('market')],
+    [t('Volume annuel'), answerLabel('volume')],
+    [t('Lancement'), answerLabel('launch')],
   ];
   return h(
     'div',
@@ -2074,7 +2313,7 @@ function summaryCard(project: Project) {
           h('div', {}, h('dt', {}, term), h('dd', {}, value)),
         ),
     ),
-    adjustable() ? back('Modifier', 'affinage') : null,
+    adjustable() ? back(t('Modifier'), 'affinage') : null,
   );
 }
 
@@ -2082,25 +2321,27 @@ function offerCopy(project: Project) {
   const offer = project.sampleOffer;
   if (!offer) {
     return {
-      note: 'Répondez aux questions sur votre projet pour connaître votre offre',
-      label: 'Répondre aux questions',
+      note: t(
+        'Répondez aux questions sur votre projet pour connaître votre offre',
+      ),
+      label: t('Répondre aux questions'),
     };
   }
   if (offer.decision === 'free') {
     return {
-      note: 'Échantillon offert · Sans engagement',
-      label: 'Commander mon échantillon offert',
+      note: t('Échantillon offert · Sans engagement'),
+      label: t('Commander mon échantillon offert'),
     };
   }
   if (offer.decision === 'paid') {
     return {
-      note: 'Échantillon facturé · Déduit de votre première commande',
-      label: 'Commander mon échantillon',
+      note: t('Échantillon facturé · Déduit de votre première commande'),
+      label: t('Commander mon échantillon'),
     };
   }
   return {
-    note: 'Un expert doit intervenir avant tout envoi',
-    label: 'Échantillon indisponible en ligne',
+    note: t('Un expert doit intervenir avant tout envoi'),
+    label: t('Échantillon indisponible en ligne'),
   };
 }
 
@@ -2121,12 +2362,14 @@ function renderEchantillon() {
   const sampleCard = h(
     'article',
     { class: expertFirst ? 'card choice' : 'card choice highlight' },
-    h('span', { class: 'eyebrow' }, 'Tester'),
-    h('h2', {}, 'Recevoir mon échantillon'),
+    h('span', { class: 'eyebrow' }, t('Tester')),
+    h('h2', {}, t('Recevoir mon échantillon')),
     h(
       'p',
       {},
-      'Testez-le dans votre produit, puis donnez votre avis depuis le suivi : l’assistant ajuste la proposition ou prépare votre première commande.',
+      t(
+        'Testez-le dans votre produit, puis donnez votre avis depuis le suivi : l’assistant ajuste la proposition ou prépare votre première commande.',
+      ),
     ),
     offer
       ? h(
@@ -2139,13 +2382,13 @@ function renderEchantillon() {
       'p',
       { class: 'choice-note' },
       offer && offer.decision !== 'expert' && !confirmed
-        ? 'Confirmez d’abord la recommandation ci-dessus'
+        ? t('Confirmez d’abord la recommandation ci-dessus')
         : copy.note,
     ),
     button(
       copy.label,
       offer
-        ? chooseNextStep('sample', 'Commande en cours…')
+        ? chooseNextStep('sample', t('Commande en cours…'))
         : () => show('affinage'),
       'primary wide',
       {
@@ -2158,35 +2401,45 @@ function renderEchantillon() {
   const expertCard = h(
     'article',
     { class: expertFirst ? 'card choice highlight' : 'card choice' },
-    h('span', { class: 'eyebrow' }, 'Être accompagné'),
-    h('h2', {}, 'Échanger avec un expert'),
+    h('span', { class: 'eyebrow' }, t('Être accompagné')),
+    h('h2', {}, t('Échanger avec un expert')),
     h(
       'p',
       {},
       isUnmet()
-        ? 'Recommandé : aucune référence du catalogue ne couvre entièrement votre besoin. Un spécialiste vous propose une solution sur mesure.'
+        ? t(
+            'Recommandé : aucune référence du catalogue ne couvre entièrement votre besoin. Un spécialiste vous propose une solution sur mesure.',
+          )
         : expertFirst
-          ? 'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.'
+          ? t(
+              'Recommandé pour ce projet : un spécialiste vérifie la référence pour votre marché et vous propose une alternative si besoin.',
+            )
           : restricted
-            ? 'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.'
-            : 'Un expert Givaudan reçoit ce résumé : vous n’avez rien à réexpliquer.',
+            ? t(
+                'Cette référence est en diffusion restreinte : un spécialiste confirme son éligibilité et vous aide à préciser le profil.',
+              )
+            : t(
+                'Un expert Givaudan reçoit ce résumé : vous n’avez rien à réexpliquer.',
+              ),
     ),
     project.status === 'expert_requested'
       ? h(
           'p',
           { class: 'choice-note' },
-          'Demande transmise · Un expert vous recontacte',
+          t('Demande transmise · Un expert vous recontacte'),
         )
       : button(
-          'Demander l’avis d’un expert Givaudan',
-          chooseNextStep('expert', 'Demande en cours…'),
+          t('Demander l’avis d’un expert Givaudan'),
+          chooseNextStep('expert', t('Demande en cours…')),
           'secondary wide',
         ),
     project.status === 'expert_requested'
       ? h(
           'p',
           { class: 'muted small italic' },
-          'Démonstration : la demande est enregistrée, mais aucun expert n’est prévenu.',
+          t(
+            'Démonstration : la demande est enregistrée, mais aucun expert n’est prévenu.',
+          ),
         )
       : null,
   );
@@ -2198,8 +2451,8 @@ function renderEchantillon() {
       h(
         'div',
         { class: 'subbar' },
-        back('← Retour', 'affinage'),
-        back('Tableau de bord', 'tableau'),
+        back(t('← Retour'), 'affinage'),
+        back(t('Tableau de bord'), 'tableau'),
       ),
       h(
         'div',
@@ -2207,14 +2460,20 @@ function renderEchantillon() {
         h(
           'h1',
           {},
-          sampleOpen ? 'Votre demande est prête' : 'Votre demande est lancée',
+          sampleOpen
+            ? t('Votre demande est prête')
+            : t('Votre demande est lancée'),
         ),
         h(
           'p',
           { class: 'lead' },
           sampleOpen
-            ? 'L’assistant a résumé votre projet. Vérifiez-le, puis choisissez la suite.'
-            : 'Votre échantillon est commandé : retrouvez son avancement dans le suivi.',
+            ? t(
+                'L’assistant a résumé votre projet. Vérifiez-le, puis choisissez la suite.',
+              )
+            : t(
+                'Votre échantillon est commandé : retrouvez son avancement dans le suivi.',
+              ),
         ),
       ),
       summaryCard(project),
@@ -2232,14 +2491,16 @@ function renderEchantillon() {
         : h(
             'div',
             { class: 'card soft row' },
-            h('p', {}, STATUS_LABELS[project.status]),
-            button('Suivre ma demande →', () => show('suivi')),
+            h('p', {}, statusLabel(project.status)),
+            button(t('Suivre ma demande →'), () => show('suivi')),
           ),
       sampleOpen
         ? h(
             'p',
             { class: 'muted small' },
-            'Les coordonnées et l’adresse de livraison sont confirmées à l’étape suivante.',
+            t(
+              'Les coordonnées et l’adresse de livraison sont confirmées à l’étape suivante.',
+            ),
           )
         : null,
     ),
@@ -2256,26 +2517,29 @@ function confirmCard(project: Project, proposition: Proposition) {
       h(
         'p',
         {},
-        h('strong', {}, '✓ Recommandation confirmée'),
-        ` le ${formatDateTime(project.recommendationConfirmedAt)} : ${productLabel(proposition)} correspond à votre besoin.`,
+        h('strong', {}, t('✓ Recommandation confirmée')),
+        ` ${t('le {date} : {product} correspond à votre besoin.', { date: formatDateTime(project.recommendationConfirmedAt), product: productLabel(proposition) })}`,
       ),
     );
   }
   const compatibility = proposition.compatibility;
   const facts = [
-    project.sensory && `profil sensoriel ${project.sensory.score}/100`,
+    project.sensory &&
+      t('profil sensoriel {score}/100', { score: project.sensory.score }),
     compatibility &&
       (compatibility.compatible
-        ? 'compatible avec vos critères'
-        : `non conforme : ${compatibility.criteria
-            .filter((criterion) => !criterion.ok)
-            .map((criterion) => criterion.label.toLowerCase())
-            .join(', ')}`),
+        ? t('compatible avec vos critères')
+        : t('non conforme : {criteria}', {
+            criteria: compatibility.criteria
+              .filter((criterion) => !criterion.ok)
+              .map((criterion) => lower(criterion.label))
+              .join(', '),
+          })),
   ].filter(Boolean);
   return h(
     'div',
     { class: 'card confirm' },
-    h('h2', {}, 'Cette recommandation correspond-elle à votre besoin ?'),
+    h('h2', {}, t('Cette recommandation correspond-elle à votre besoin ?')),
     h(
       'p',
       {},
@@ -2285,12 +2549,14 @@ function confirmCard(project: Project, proposition: Proposition) {
     h(
       'p',
       { class: 'muted small' },
-      'Votre confirmation garantit que l’échantillon part sur la bonne référence. Si elle ne vous convient pas, parlez à un expert : il reprend votre demande telle quelle.',
+      t(
+        'Votre confirmation garantit que l’échantillon part sur la bonne référence. Si elle ne vous convient pas, parlez à un expert : il reprend votre demande telle quelle.',
+      ),
     ),
     button(
-      'Oui, cette recommandation correspond à mon besoin',
+      t('Oui, cette recommandation correspond à mon besoin'),
       (event) =>
-        run(clicked(event), 'Confirmation…', async () => {
+        run(clicked(event), t('Confirmation…'), async () => {
           state.project = await api<Project>(
             'POST',
             `/projects/${project.id}/confirm-recommendation`,
@@ -2312,16 +2578,16 @@ function saveCard(project: Project) {
   return h(
     'article',
     { class: 'card choice' },
-    h('span', { class: 'eyebrow' }, 'Plus tard'),
-    h('h2', {}, 'Enregistrer mon projet'),
+    h('span', { class: 'eyebrow' }, t('Plus tard')),
+    h('h2', {}, t('Enregistrer mon projet')),
     h(
       'p',
       {},
-      'Gardez-le dans votre tableau de bord et revenez-y quand vous voulez.',
+      t('Gardez-le dans votre tableau de bord et revenez-y quand vous voulez.'),
     ),
     state.saveMode === 'idle'
       ? button(
-          'Enregistrer',
+          t('Enregistrer'),
           () => {
             state.saveMode = 'editing';
             renderEchantillon();
@@ -2334,12 +2600,16 @@ function saveCard(project: Project) {
       ? h(
           'div',
           { class: 'save-form' },
-          h('label', { class: 'label', for: 'project-name' }, 'Nom du projet'),
+          h(
+            'label',
+            { class: 'label', for: 'project-name' },
+            t('Nom du projet'),
+          ),
           field,
           button(
-            'Enregistrer dans mon tableau de bord',
+            t('Enregistrer dans mon tableau de bord'),
             (event) =>
-              run(clicked(event), 'Enregistrement…', async () => {
+              run(clicked(event), t('Enregistrement…'), async () => {
                 state.project = await api<Project>(
                   'PATCH',
                   `/projects/${project.id}`,
@@ -2356,9 +2626,13 @@ function saveCard(project: Project) {
       ? h(
           'div',
           { class: 'saved' },
-          h('strong', {}, `✓ Enregistré sous « ${project.name} »`),
+          h(
+            'strong',
+            {},
+            t('✓ Enregistré sous « {name} »', { name: project.name }),
+          ),
           button(
-            'Voir le tableau de bord',
+            t('Voir le tableau de bord'),
             () => show('tableau'),
             'primary wide',
           ),
@@ -2375,45 +2649,55 @@ function panelCopy(project: Project): { title: string; text: string } {
   switch (project.status) {
     case 'sample_preparing':
       return {
-        title: `Votre échantillon${label} est en préparation`,
-        text: 'Nous le préparons avec vos orientations.',
+        title: t('Votre échantillon{version} est en préparation', {
+          version: label,
+        }),
+        text: t('Nous le préparons avec vos orientations.'),
       };
     case 'shipped':
       return {
-        title: `Votre échantillon${label} est expédié`,
-        text: 'Testez-le dans votre produit, puis donnez votre avis ci-dessous.',
+        title: t('Votre échantillon{version} est expédié', { version: label }),
+        text: t(
+          'Testez-le dans votre produit, puis donnez votre avis ci-dessous.',
+        ),
       };
     case 'testing':
       return {
-        title: `Test en cours${label}`,
-        text: 'Testez l’échantillon dans votre produit, puis donnez votre avis ci-dessous.',
+        title: t('Test en cours{version}', { version: label }),
+        text: t(
+          'Testez l’échantillon dans votre produit, puis donnez votre avis ci-dessous.',
+        ),
       };
     case 'validated':
       return {
-        title: `Version${label} validée`,
-        text: 'Prochaine étape : la commande, avec la quantité minimale et le prix de la fiche.',
+        title: t('Version{version} validée', { version: label }),
+        text: t(
+          'Prochaine étape : la commande, avec la quantité minimale et le prix de la fiche.',
+        ),
       };
     case 'ordered':
       return {
-        title: `Version${label} commandée`,
-        text: 'Votre commande est enregistrée : suivez-la dans le tableau de bord.',
+        title: t('Version{version} commandée', { version: label }),
+        text: t(
+          'Votre commande est enregistrée : suivez-la dans le tableau de bord.',
+        ),
       };
     case 'expert_requested':
       return {
-        title: 'Un expert reprend votre demande',
-        text: 'Un expert Givaudan a reçu votre résumé et vous recontacte.',
+        title: t('Un expert reprend votre demande'),
+        text: t('Un expert Givaudan a reçu votre résumé et vous recontacte.'),
       };
     default:
       return {
-        title: STATUS_LABELS[project.status],
-        text: 'Le suivi commence quand l’échantillon est commandé.',
+        title: statusLabel(project.status),
+        text: t('Le suivi commence quand l’échantillon est commandé.'),
       };
   }
 }
 
 // La frise : brief validé → … → commandé
 function timeline(status: Status) {
-  const reached = TIMELINE.findIndex(
+  const reached = timelineSteps().findIndex(
     (step) =>
       step.status ===
       (status === 'expert_requested' ? 'brief_validated' : status),
@@ -2421,7 +2705,7 @@ function timeline(status: Status) {
   return h(
     'ol',
     { class: 'timeline' },
-    ...TIMELINE.map((step, index) =>
+    ...timelineSteps().map((step, index) =>
       h(
         'li',
         {
@@ -2435,9 +2719,9 @@ function timeline(status: Status) {
           'span',
           { class: 'muted small' },
           index < reached || (index === 0 && reached === 0)
-            ? 'Terminé'
+            ? t('Terminé')
             : index === reached
-              ? 'En cours'
+              ? t('En cours')
               : step.waiting,
         ),
       ),
@@ -2451,9 +2735,13 @@ function simulationNote(status: Status): string | null {
     case 'sample_preparing':
     case 'shipped':
     case 'testing':
-      return 'Démonstration : la préparation et l’expédition sont simulées, aucun colis ne part.';
+      return t(
+        'Démonstration : la préparation et l’expédition sont simulées, aucun colis ne part.',
+      );
     case 'expert_requested':
-      return 'Démonstration : la demande est enregistrée, mais aucun expert n’est prévenu.';
+      return t(
+        'Démonstration : la demande est enregistrée, mais aucun expert n’est prévenu.',
+      );
     default:
       return null;
   }
@@ -2471,7 +2759,9 @@ function renderSuivi() {
   const target = project.qualification?.market;
   const delivery =
     project.estimatedDelivery && project.status === 'sample_preparing'
-      ? `Livraison estimée le ${formatDate(project.estimatedDelivery)}`
+      ? t('Livraison estimée le {date}', {
+          date: formatDate(project.estimatedDelivery),
+        })
       : null;
 
   view('suivi').replaceChildren(
@@ -2481,13 +2771,17 @@ function renderSuivi() {
       h(
         'div',
         { class: 'subbar' },
-        back('← Retour', 'echantillon'),
-        back('Tableau de bord', 'tableau'),
+        back(t('← Retour'), 'echantillon'),
+        back(t('Tableau de bord'), 'tableau'),
       ),
       h(
         'div',
         { class: 'view-head' },
-        h('span', { class: 'eyebrow' }, `Projet · ${project.name}`),
+        h(
+          'span',
+          { class: 'eyebrow' },
+          t('Projet · {name}', { name: project.name }),
+        ),
         h('h1', {}, title),
         h(
           'p',
@@ -2501,7 +2795,9 @@ function renderSuivi() {
       note ? h('p', { class: 'muted small italic' }, note) : null,
       project.status === 'validated' && product && markets.length > 0
         ? orderForm({
-            title: `Commander ${product.name} ${product.reference}`,
+            title: t('Commander {product}', {
+              product: `${product.name} ${product.reference}`,
+            }),
             productId: product.id,
             quantityKg: Math.max(product.moqKg ?? 0, 1),
             markets,
@@ -2523,23 +2819,27 @@ function renderSuivi() {
         h(
           'div',
           { class: 'card soft' },
-          h('strong', {}, 'Une fois l’échantillon reçu'),
+          h('strong', {}, t('Une fois l’échantillon reçu')),
           awaitingFeedback
             ? feedbackForm(project)
             : h(
                 'p',
                 { class: 'muted' },
-                'Donnez votre avis ici (« trop sucré », « parfait ») : l’assistant ajuste la proposition ou prépare votre première commande.',
+                t(
+                  'Donnez votre avis ici (« trop sucré », « parfait ») : l’assistant ajuste la proposition ou prépare votre première commande.',
+                ),
               ),
         ),
         h(
           'div',
           { class: 'card soft' },
-          h('strong', {}, 'Une question sur votre demande ?'),
+          h('strong', {}, t('Une question sur votre demande ?')),
           h(
             'p',
             { class: 'muted' },
-            'Votre chef de projet Givaudan suit votre demande et répond sous 48 h ouvrées.',
+            t(
+              'Votre chef de projet Givaudan suit votre demande et répond sous 48 h ouvrées.',
+            ),
           ),
         ),
       ),
@@ -2548,7 +2848,7 @@ function renderSuivi() {
   );
 }
 
-const DECISION_LABELS = { validate: 'Validée', modify: 'À modifier' };
+const DECISION_LABELS = { validate: t('Validée'), modify: t('À modifier') };
 
 // L'historique des versions : ce qui a été demandé, la note et le retour
 function versionHistory(project: Project) {
@@ -2557,7 +2857,7 @@ function versionHistory(project: Project) {
   return h(
     'div',
     { class: 'card versions' },
-    h('h2', {}, 'Vos versions d’échantillon'),
+    h('h2', {}, t('Vos versions d’échantillon')),
     h(
       'ol',
       {},
@@ -2569,22 +2869,26 @@ function versionHistory(project: Project) {
             'p',
             { class: 'version-head' },
             h('strong', {}, `V${version.version}`),
-            ` · commandée le ${formatDate(version.orderedAt)}`,
+            ` · ${t('commandée le {date}', { date: formatDate(version.orderedAt) })}`,
             version.score !== undefined ? ` · ${version.score}/10` : '',
             ' · ',
             version.decision
               ? DECISION_LABELS[version.decision]
-              : 'En attente de votre avis',
-            version.fee > 0 ? ` · ${version.fee} €` : '',
+              : t('En attente de votre avis'),
+            version.fee > 0 ? ` · ${formatEuros(version.fee)}` : '',
           ),
           version.request
-            ? h('p', { class: 'muted small' }, `Demandé : ${version.request}`)
+            ? h(
+                'p',
+                { class: 'muted small' },
+                t('Demandé : {request}', { request: version.request }),
+              )
             : null,
           version.comment
             ? h(
                 'p',
                 { class: 'muted small' },
-                `Votre retour : « ${version.comment} »`,
+                t('Votre retour : « {comment} »', { comment: version.comment }),
               )
             : null,
         ),
@@ -2599,15 +2903,15 @@ function feedbackForm(project: Project) {
   const version = currentVersion(project);
   if (!version) return null;
   const next = version.version + 1;
-  const fee = next > FREE_VERSIONS ? `${VERSION_FEE_EUR} €` : 'incluse';
+  const fee = next > FREE_VERSIONS ? formatEuros(VERSION_FEE_EUR) : 'incluse';
   const send = (decision: 'validate' | 'modify') => (event: Event) =>
-    run(clicked(event), 'Envoi…', async () => {
+    run(clicked(event), t('Envoi…'), async () => {
       const form = (event.currentTarget as HTMLElement).closest('form')!;
       const score = form.querySelector<HTMLInputElement>(
         'input[name="score"]:checked',
       );
       if (!score) {
-        notify('Choisissez une note de 0 à 10.');
+        notify(t('Choisissez une note de 0 à 10.'));
         return;
       }
       const comment = form.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -2625,7 +2929,11 @@ function feedbackForm(project: Project) {
     h(
       'fieldset',
       { class: 'question' },
-      h('legend', {}, `Votre note sur la V${version.version}`),
+      h(
+        'legend',
+        {},
+        t('Votre note sur la V{version}', { version: version.version }),
+      ),
       h(
         'div',
         { class: 'chips' },
@@ -2639,19 +2947,28 @@ function feedbackForm(project: Project) {
         ),
       ),
     ),
-    h('label', { class: 'label', for: 'feedback-comment' }, 'Votre retour'),
+    h('label', { class: 'label', for: 'feedback-comment' }, t('Votre retour')),
     h('textarea', {
       id: 'feedback-comment',
       rows: '3',
       maxlength: '1000',
-      placeholder:
+      placeholder: t(
         'Ce qui vous plaît, ce qu’il faut changer (obligatoire pour une nouvelle version)…',
+      ),
     }),
     h(
       'div',
       { class: 'row-actions' },
-      button(`Demander une V${next} (${fee})`, send('modify'), 'secondary'),
-      button(`Valider la V${version.version}`, send('validate'), 'primary'),
+      button(
+        t('Demander une V{version} ({fee})', { version: next, fee }),
+        send('modify'),
+        'secondary',
+      ),
+      button(
+        t('Valider la V{version}', { version: version.version }),
+        send('validate'),
+        'primary',
+      ),
     ),
   );
 }
@@ -2698,14 +3015,19 @@ function renderTableau() {
   const section = state.section;
   const heads: Record<Section, [string, string]> = {
     dashboard: [
-      `Bonjour ${state.client?.name ?? ''}`.trim(),
-      'Vos projets, vos échantillons et vos commandes, au même endroit.',
+      t('Bonjour {name}', { name: state.client?.name ?? '' }).trim(),
+      t('Vos projets, vos échantillons et vos commandes, au même endroit.'),
     ],
     projects: [
-      'Projets enregistrés',
-      'Reprenez un brouillon, suivez un échantillon ou relancez une référence.',
+      t('Projets enregistrés'),
+      t(
+        'Reprenez un brouillon, suivez un échantillon ou relancez une référence.',
+      ),
     ],
-    orders: ['Commandes', 'Vos commandes et réassorts, avec leur livraison.'],
+    orders: [
+      t('Commandes'),
+      t('Vos commandes et réassorts, avec leur livraison.'),
+    ],
   };
   const [title, lead] = heads[section];
 
@@ -2717,15 +3039,15 @@ function renderTableau() {
         'div',
         { class: 'view-head split-head' },
         h('div', {}, h('h1', {}, title), h('p', { class: 'lead' }, lead)),
-        section === 'orders' ? null : button('+ Nouveau projet', newProject),
+        section === 'orders' ? null : button(t('+ Nouveau projet'), newProject),
       ),
       section === 'dashboard' ? alertList : null,
       section === 'dashboard'
-        ? h('h2', { class: 'section-title' }, 'Mes projets')
+        ? h('h2', { class: 'section-title' }, t('Mes projets'))
         : null,
       section === 'orders' ? null : projectGrid,
       section === 'dashboard'
-        ? h('h2', { class: 'section-title' }, 'Mes commandes')
+        ? h('h2', { class: 'section-title' }, t('Mes commandes'))
         : null,
       section === 'projects' ? null : orderPanel,
       section === 'projects' ? null : orderList,
@@ -2737,7 +3059,7 @@ function renderTableau() {
     alertList.replaceChildren(
       ...(alerts.length > 0
         ? [
-            h('h2', { class: 'section-title' }, 'À suivre'),
+            h('h2', { class: 'section-title' }, t('À suivre')),
             ...alerts.map((alert) => alertRow(alert, orderPanel, drawAll)),
           ]
         : []),
@@ -2747,13 +3069,13 @@ function renderTableau() {
     projectGrid.replaceChildren(
       ...(state.projects.length > 0
         ? state.projects.map(projectCard)
-        : [h('p', { class: 'muted' }, 'Aucun projet pour le moment.')]),
+        : [h('p', { class: 'muted' }, t('Aucun projet pour le moment.'))]),
     );
   const drawOrders = () =>
     orderList.replaceChildren(
       ...(state.orders.length > 0
         ? state.orders.map((order) => orderRow(order, orderPanel, drawAll))
-        : [h('p', { class: 'muted' }, 'Aucune commande pour le moment.')]),
+        : [h('p', { class: 'muted' }, t('Aucune commande pour le moment.'))]),
     );
   const drawAll = () => {
     drawAlerts();
@@ -2785,12 +3107,14 @@ function refreshLists(then: () => void = () => undefined) {
 function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {
   const action = alert.reorder
     ? button(
-        'Préparer le réassort →',
+        t('Préparer le réassort →'),
         () => {
           const { order, quantityKg } = alert.reorder!;
           panel.replaceChildren(
             orderForm({
-              title: `Réassort : ${order.product.name} ${order.product.reference}`,
+              title: t('Réassort : {product}', {
+                product: `${order.product.name} ${order.product.reference}`,
+              }),
               productId: order.product.id,
               quantityKg,
               markets: [order.market],
@@ -2804,13 +3128,13 @@ function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {
       )
     : alert.projectId
       ? button(
-          'Ouvrir →',
+          t('Ouvrir →'),
           (event) =>
-            run(clicked(event), 'Ouverture…', () =>
+            run(clicked(event), t('Ouverture…'), () =>
               openProject(alert.projectId!),
             ),
           'link-accent',
-          { 'aria-label': `Ouvrir : ${alert.title}` },
+          { 'aria-label': t('Ouvrir : {title}', { title: alert.title }) },
         )
       : null;
   return h(
@@ -2829,10 +3153,10 @@ function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {
 function projectCard(summary: ProjectSummary) {
   const action =
     summary.status === 'draft'
-      ? 'Reprendre'
+      ? t('Reprendre')
       : summary.status === 'brief_validated'
-        ? 'Choisir la suite'
-        : 'Suivre ma demande';
+        ? t('Choisir la suite')
+        : t('Suivre ma demande');
   return h(
     'article',
     {
@@ -2844,15 +3168,15 @@ function projectCard(summary: ProjectSummary) {
     h(
       'span',
       { class: `status status-${summary.status}` },
-      STATUS_LABELS[summary.status],
+      statusLabel(summary.status),
     ),
     h('strong', { class: 'project-name' }, summary.name),
     h(
       'span',
       { class: 'muted small' },
       [
-        summary.productName ?? 'Référence à choisir',
-        summary.universe && UNIVERSE_LABELS[summary.universe],
+        summary.productName ?? t('Référence à choisir'),
+        summary.universe && universeLabel(summary.universe),
         summary.version && `V${summary.version}`,
       ]
         .filter(Boolean)
@@ -2861,14 +3185,14 @@ function projectCard(summary: ProjectSummary) {
     h(
       'span',
       { class: 'muted small' },
-      `Mis à jour le ${formatDate(summary.updatedAt)}`,
+      t('Mis à jour le {date}', { date: formatDate(summary.updatedAt) }),
     ),
     button(
       `${action} →`,
       (event) =>
-        run(clicked(event), 'Ouverture…', () => openProject(summary.id)),
+        run(clicked(event), t('Ouverture…'), () => openProject(summary.id)),
       'secondary',
-      { 'aria-label': `${action} : ${summary.name}` },
+      { 'aria-label': t('{action} : {name}', { action, name: summary.name }) },
     ),
   );
 }
@@ -2888,27 +3212,33 @@ function orderRow(order: Order, panel: HTMLElement, redraw: () => void) {
       h(
         'p',
         { class: 'muted small' },
-        `${order.id} · ${formatEuros(order.amountEur)} hors transport · commandée le ${formatDate(order.orderedAt)}`,
+        t('{id} · {amount} hors transport · commandée le {date}', {
+          id: order.id,
+          amount: formatEuros(order.amountEur),
+          date: formatDate(order.orderedAt),
+        }),
       ),
     ),
     h(
       'span',
       { class: 'muted small' },
-      ORDER_STATUS_LABELS[order.status],
+      orderStatusLabel(order.status),
       order.estimatedDelivery && order.status !== 'delivered'
         ? isLate(order)
-          ? ` · en retard (prévue le ${formatDate(order.estimatedDelivery)})`
-          : ` · livraison estimée le ${formatDate(order.estimatedDelivery)}`
+          ? ` · ${t('en retard (prévue le {date})', { date: formatDate(order.estimatedDelivery) })}`
+          : ` · ${t('livraison estimée le {date}', { date: formatDate(order.estimatedDelivery) })}`
         : '',
     ),
     order.reorderable
       ? button(
-          'Commander à nouveau →',
+          t('Commander à nouveau →'),
           () => {
             // Réassort : même référence, même quantité, même pays
             panel.replaceChildren(
               orderForm({
-                title: `Réassort : ${order.product.name} ${order.product.reference}`,
+                title: t('Réassort : {product}', {
+                  product: `${order.product.name} ${order.product.reference}`,
+                }),
                 productId: order.product.id,
                 quantityKg: order.quantityKg,
                 markets: [order.market],
@@ -2919,7 +3249,11 @@ function orderRow(order: Order, panel: HTMLElement, redraw: () => void) {
             panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
           },
           'link-accent',
-          { 'aria-label': `Commander à nouveau ${order.product.name}` },
+          {
+            'aria-label': t('Commander à nouveau {name}', {
+              name: order.product.name,
+            }),
+          },
         )
       : null,
   );
@@ -2964,7 +3298,7 @@ function orderForm(options: {
   const confirm = h(
     'button',
     { type: 'button', class: 'primary', disabled: true },
-    'Passer la commande',
+    t('Passer la commande'),
   );
   const request = () => ({
     productId: options.productId,
@@ -2984,21 +3318,25 @@ function orderForm(options: {
           h(
             'p',
             { class: 'quote-amount' },
-            `${formatEuros(quote.amountEur)} hors transport`,
+            t('{amount} hors transport', {
+              amount: formatEuros(quote.amountEur),
+            }),
           ),
           h(
             'p',
             { class: 'muted small' },
             `${formatKg(quote.quantityKg)} × ${formatEuros(quote.unitPriceEurKg)}/kg`,
             quote.discountPct > 0
-              ? ` · remise volume de ${quote.discountPct} %`
-              : ' · remise de 5 % dès 500 kg, 10 % dès 1 000 kg',
-            ` · minimum ${formatKg(quote.moqKg)}`,
+              ? ` · ${t('remise volume de {pct} %', { pct: quote.discountPct })}`
+              : ` · ${t('remise de 5 % dès 500 kg, 10 % dès 1 000 kg')}`,
+            ` · ${t('minimum {quantity}', { quantity: formatKg(quote.moqKg) })}`,
           ),
           h(
             'p',
             { class: 'muted small' },
-            `Livraison estimée le ${formatDate(quote.estimatedDelivery)} (fabrication et transport).`,
+            t('Livraison estimée le {date} (fabrication et transport).', {
+              date: formatDate(quote.estimatedDelivery),
+            }),
           ),
         );
         confirm.disabled = false;
@@ -3007,7 +3345,9 @@ function orderForm(options: {
           h(
             'p',
             { class: 'quote-error' },
-            error instanceof ApiError ? error.message : 'Devis indisponible.',
+            error instanceof ApiError
+              ? error.message
+              : t('Devis indisponible.'),
           ),
         );
       }
@@ -3029,13 +3369,17 @@ function orderForm(options: {
       h(
         'div',
         {},
-        h('label', { class: 'label', for: 'order-quantity' }, 'Quantité (kg)'),
+        h(
+          'label',
+          { class: 'label', for: 'order-quantity' },
+          t('Quantité (kg)'),
+        ),
         quantity,
       ),
       h(
         'div',
         {},
-        h('label', { class: 'label', for: 'order-market' }, 'Livraison en'),
+        h('label', { class: 'label', for: 'order-market' }, t('Livraison en')),
         market,
       ),
     ),
@@ -3043,31 +3387,39 @@ function orderForm(options: {
     h(
       'p',
       { class: 'muted small italic' },
-      'Démonstration : la commande est enregistrée sans paiement ni ERP ; l’adresse de livraison est confirmée par le service client sous 48 h ouvrées.',
+      t(
+        'Démonstration : la commande est enregistrée sans paiement ni ERP ; l’adresse de livraison est confirmée par le service client sous 48 h ouvrées.',
+      ),
     ),
     h(
       'div',
       { class: 'row-actions' },
       options.onCancel
-        ? button('Annuler', options.onCancel, 'secondary')
+        ? button(t('Annuler'), options.onCancel, 'secondary')
         : null,
       confirm,
     ),
   );
   confirm.addEventListener('click', (event) =>
-    run(clicked(event), 'Commande…', async () => {
+    run(clicked(event), t('Commande…'), async () => {
       const order = await api<Order>('POST', '/orders', request());
       form.replaceChildren(
-        h('h2', {}, `Commande ${order.id} confirmée`),
+        h('h2', {}, t('Commande {id} confirmée', { id: order.id })),
         h(
           'p',
           {},
-          `${order.product.name} ${order.product.reference} · ${formatKg(order.quantityKg)} · ${formatEuros(order.amountEur)} hors transport`,
+          t('{product} · {quantity} · {amount} hors transport', {
+            product: `${order.product.name} ${order.product.reference}`,
+            quantity: formatKg(order.quantityKg),
+            amount: formatEuros(order.amountEur),
+          }),
         ),
         h(
           'p',
           { class: 'muted small' },
-          `Livraison estimée le ${formatDate(order.estimatedDelivery)}. Suivez-la dans « Mes commandes ».`,
+          t('Livraison estimée le {date}. Suivez-la dans « Mes commandes ».', {
+            date: formatDate(order.estimatedDelivery),
+          }),
         ),
       );
       options.onDone(order);

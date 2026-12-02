@@ -5,6 +5,7 @@
 //   application), qui suffisent quand le service Data est coupé.
 import type { Product } from './catalogue.js';
 import type { DataSource } from './data.js';
+import { type Lang, listOf } from './i18n.js';
 
 // Quelques mots du métier qui n'apparaissent pas tels quels dans les fiches
 const SYNONYMS: Record<string, string[]> = {
@@ -182,12 +183,54 @@ export function sharedWords(brief: string, product: Product): string[] {
   return shared;
 }
 
-const POSITIONS = ['en tête', 'en 2e position', 'en 3e position'];
-
-const listOf = (items: string[]) =>
-  items.length > 1
-    ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}`
-    : items[0];
+// La phrase d'explication dans chaque langue (ADR 0025). Les mots repris et
+// les applications viennent du brief et de la fiche, tels quels.
+const EXPLAIN: Record<
+  Lang,
+  {
+    search: (rank: number) => string;
+    echo: (words: string, several: boolean) => string;
+    quote: (word: string) => string;
+    and: string;
+    usage: (several: boolean) => string;
+  }
+> = {
+  fr: {
+    search: (rank) =>
+      `Notre recherche dans le catalogue la place ${
+        ['en tête', 'en 2e position', 'en 3e position'][rank] ??
+        `en ${rank + 1}e position`
+      } pour votre brief`,
+    echo: (words, several) =>
+      `sa fiche reprend ${several ? 'vos mots' : 'votre mot'} ${words}`,
+    quote: (word) => `« ${word} »`,
+    and: 'et',
+    usage: (several) =>
+      several ? 'Applications prévues :' : 'Application prévue :',
+  },
+  en: {
+    search: (rank) =>
+      `Our catalogue search ranks it ${
+        ['first', 'second', 'third'][rank] ?? `in position ${rank + 1}`
+      } for your brief`,
+    echo: (words, several) =>
+      `its sheet uses your ${several ? 'words' : 'word'} ${words}`,
+    quote: (word) => `“${word}”`,
+    and: 'and',
+    usage: (several) =>
+      several ? 'Intended applications:' : 'Intended application:',
+  },
+  de: {
+    search: (rank) =>
+      `Unsere Katalogsuche setzt sie für Ihr Briefing auf Platz ${rank + 1}`,
+    echo: (words, several) =>
+      `ihr Datenblatt greift ${several ? 'Ihre Wörter' : 'Ihr Wort'} ${words} auf`,
+    quote: (word) => `„${word}“`,
+    and: 'und',
+    usage: (several) =>
+      several ? 'Vorgesehene Anwendungen:' : 'Vorgesehene Anwendung:',
+  },
+};
 
 // Ce que le classement sait de la fiche, en phrases vérifiables : son rang
 // dans la recherche du service Data, les mots du brief qu'elle reprend (trois
@@ -196,27 +239,20 @@ const listOf = (items: string[]) =>
 export function explainRanking(
   brief: string,
   { product, dataRank }: Ranked,
+  lang: Lang = 'fr',
 ): string | undefined {
+  const text = EXPLAIN[lang];
   const words = sharedWords(brief, product).slice(0, 3);
-  const search =
-    dataRank === -1
-      ? undefined
-      : `Notre recherche dans le catalogue la place ${
-          POSITIONS[dataRank] ?? `en ${dataRank + 1}e position`
-        } pour votre brief`;
+  const search = dataRank === -1 ? undefined : text.search(dataRank);
   const echo =
     words.length === 0
       ? undefined
-      : `sa fiche reprend ${words.length > 1 ? 'vos mots' : 'votre mot'} ${listOf(
-          words.map((word) => `« ${word} »`),
-        )}`;
+      : text.echo(listOf(words.map(text.quote), lang), words.length > 1);
   let first: string;
-  if (search && echo) first = `${search}, et ${echo}.`;
+  if (search && echo) first = `${search}, ${text.and} ${echo}.`;
   else if (search) first = `${search}.`;
   else if (echo) first = `${echo.charAt(0).toUpperCase()}${echo.slice(1)}.`;
   else return undefined;
-  const usage = product.application.includes(',')
-    ? 'Applications prévues'
-    : 'Application prévue';
-  return `${first} ${usage} : ${product.application}.`;
+  const usage = text.usage(product.application.includes(','));
+  return `${first} ${usage} ${product.application}.`;
 }
