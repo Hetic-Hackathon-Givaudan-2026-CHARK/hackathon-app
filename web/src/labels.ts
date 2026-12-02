@@ -1,5 +1,7 @@
 // Libellés de l'interface (repris des wireframes) et synthèse de l'écran 3,
-// calculée dans le navigateur
+// calculée dans le navigateur. Chaque libellé passe par t() au moment où il
+// s'affiche, dans la langue choisie (ADR 0025).
+import { locale, N_, t } from './i18n';
 import type {
   Adjustments,
   OrderStatus,
@@ -9,51 +11,71 @@ import type {
   UnmetReason,
 } from './api';
 
+// Tables en français, partagées avec CHARK Intelligence (interne, en
+// français) : le parcours client les traduit à l'affichage
 export const UNIVERSE_LABELS: Record<Universe, string> = {
-  flavor: 'Arômes alimentaires',
-  fragrance: 'Parfums',
+  flavor: N_('Arômes alimentaires'),
+  fragrance: N_('Parfums'),
 };
 
-export const PROFILE_LABELS: Record<Universe, string> = {
-  flavor: 'Profil aromatique',
-  fragrance: 'Profil olfactif',
+export const STATUS_LABELS: Record<Status, string> = {
+  draft: N_('Brouillon'),
+  brief_validated: N_('Brief validé'),
+  sample_preparing: N_('Échantillon en préparation'),
+  shipped: N_('Expédié'),
+  testing: N_('Test en cours'),
+  validated: N_('Version validée'),
+  ordered: N_('Commandé'),
+  expert_requested: N_('Expert demandé'),
 };
+
+export const universeLabel = (universe: Universe): string =>
+  t(UNIVERSE_LABELS[universe]);
+
+export const statusLabel = (status: Status): string => t(STATUS_LABELS[status]);
+
+export const profileLabel = (universe: Universe): string =>
+  universe === 'flavor' ? t('Profil aromatique') : t('Profil olfactif');
 
 // Le statut d'une référence, en tag sur sa carte quand il limite
 // l'échantillon ou la commande : « Disponible » ne s'affiche pas (#66)
-export const PRODUCT_STATUS_TAGS: Record<'restricted' | 'development', string> =
-  {
-    restricted: 'Diffusion restreinte',
-    development: 'En développement',
-  };
-
-export const STATUS_LABELS: Record<Status, string> = {
-  draft: 'Brouillon',
-  brief_validated: 'Brief validé',
-  sample_preparing: 'Échantillon en préparation',
-  shipped: 'Expédié',
-  testing: 'Test en cours',
-  validated: 'Version validée',
-  ordered: 'Commandé',
-  expert_requested: 'Expert demandé',
-};
+export const productStatusTag = (
+  status: 'restricted' | 'development',
+): string =>
+  status === 'restricted' ? t('Diffusion restreinte') : t('En développement');
 
 // La frise de l'écran 4, dans l'ordre, avec le texte d'une étape à venir
-export const TIMELINE: { status: Status; label: string; waiting: string }[] = [
-  { status: 'brief_validated', label: 'Brief validé', waiting: 'À venir' },
+export const timelineSteps = (): {
+  status: Status;
+  label: string;
+  waiting: string;
+}[] => [
+  {
+    status: 'brief_validated',
+    label: t('Brief validé'),
+    waiting: t('À venir'),
+  },
   {
     status: 'sample_preparing',
-    label: 'Échantillon en préparation',
-    waiting: 'Après commande',
+    label: t('Échantillon en préparation'),
+    waiting: t('Après commande'),
   },
-  { status: 'shipped', label: 'Expédié', waiting: 'À venir' },
-  { status: 'testing', label: 'Test en cours', waiting: 'Après réception' },
+  { status: 'shipped', label: t('Expédié'), waiting: t('À venir') },
+  {
+    status: 'testing',
+    label: t('Test en cours'),
+    waiting: t('Après réception'),
+  },
   {
     status: 'validated',
-    label: 'Version validée',
-    waiting: 'Après votre avis',
+    label: t('Version validée'),
+    waiting: t('Après votre avis'),
   },
-  { status: 'ordered', label: 'Commandé', waiting: 'Après validation' },
+  {
+    status: 'ordered',
+    label: t('Commandé'),
+    waiting: t('Après validation'),
+  },
 ];
 
 // Politique de la FAQ Data : V1 à V3 incluses, 350 € à partir de la V4
@@ -62,91 +84,108 @@ export const VERSION_FEE_EUR = 350;
 
 // Les deux univers du premier écran (ADR 0010 et 0018). Les noms de
 // divisions Givaudan restent en anglais.
-export const UNIVERSE_CARDS: {
+export const universeCards = (): {
   universe: Universe;
   eyebrow: string;
   division: string;
   text: string;
   image: string;
-}[] = [
+}[] => [
   {
     universe: 'flavor',
-    eyebrow: 'Arômes · Alimentaire et boissons',
+    eyebrow: t('Arômes · Alimentaire et boissons'),
     division: 'Taste & Wellbeing',
-    text: 'Un arôme pour votre boisson, votre snack ou votre recette.',
+    text: t('Un arôme pour votre boisson, votre snack ou votre recette.'),
     image: '/img/taste-wellbeing.jpg',
   },
   {
     universe: 'fragrance',
-    eyebrow: 'Parfums · Beauté et maison',
+    eyebrow: t('Parfums · Beauté et maison'),
     division: 'Fragrance & Beauty',
-    text: "Une senteur pour vos cosmétiques, vos savons ou vos produits d'entretien.",
+    text: t(
+      "Une senteur pour vos cosmétiques, vos savons ou vos produits d'entretien.",
+    ),
     image: '/img/fragrance-beauty.jpg',
   },
 ];
 
-// « Besoin d'inspiration ? » : un libellé court, et le brief complet qu'il insère
-export const EXAMPLES: Record<Universe, { label: string; brief: string }[]> = {
+// « Besoin d'inspiration ? » : un libellé court, et le brief complet qu'il
+// insère, dans la langue du client
+export const examples = (
+  universe: Universe,
+): { label: string; brief: string }[] =>
+  universe === 'flavor'
+    ? [
+        {
+          label: t('Un shake protéiné vanille-caramel'),
+          brief: t(
+            'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée',
+          ),
+        },
+        {
+          label: t('Une boisson énergisante au gingembre'),
+          brief: t(
+            'Une boisson fonctionnelle aux agrumes avec une pointe de gingembre, très rafraîchissante',
+          ),
+        },
+        {
+          label: t('Un yaourt à la fraise'),
+          brief: t('Un yaourt à la fraise au goût naturel, frais et fruité'),
+        },
+        {
+          label: t('Une eau pétillante zéro sucre'),
+          brief: t(
+            'Une eau pétillante aux agrumes, sans sucre, acidulée et légère',
+          ),
+        },
+      ]
+    : [
+        {
+          label: t('Une senteur premium pour un savon'),
+          brief: t(
+            'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux',
+          ),
+        },
+        {
+          label: t('Un parfum boisé'),
+          brief: t('Un parfum boisé élégant, pas trop sec, pour un gel douche'),
+        },
+        {
+          label: t('Une lessive écologique'),
+          brief: t(
+            'Une lessive écologique au parfum de linge propre qui dure longtemps',
+          ),
+        },
+        {
+          label: t('Un soin pour peaux sensibles'),
+          brief: t('Une crème visage pour peaux sensibles, parfum très léger'),
+        },
+      ];
+
+// La première question de l'assistant : le produit final, ajouté au brief
+// envoyé au classement (« Autre » n'ajoute rien). La valeur reste en
+// français : l'API la compare aux applications du catalogue (ADR 0020).
+export const PRODUCT_TYPES: Record<Universe, string[]> = {
   flavor: [
-    {
-      label: 'Un shake protéiné vanille-caramel',
-      brief:
-        'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée',
-    },
-    {
-      label: 'Une boisson énergisante au gingembre',
-      brief:
-        'Une boisson fonctionnelle aux agrumes avec une pointe de gingembre, très rafraîchissante',
-    },
-    {
-      label: 'Un yaourt à la fraise',
-      brief: 'Un yaourt à la fraise au goût naturel, frais et fruité',
-    },
-    {
-      label: 'Une eau pétillante zéro sucre',
-      brief: 'Une eau pétillante aux agrumes, sans sucre, acidulée et légère',
-    },
+    N_('Boisson protéinée'),
+    N_('Boisson sans sucre'),
+    N_('Produit laitier'),
+    N_('Biscuit ou confiserie'),
+    N_('Autre'),
   ],
   fragrance: [
-    {
-      label: 'Une senteur premium pour un savon',
-      brief:
-        'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux',
-    },
-    {
-      label: 'Un parfum boisé',
-      brief: 'Un parfum boisé élégant, pas trop sec, pour un gel douche',
-    },
-    {
-      label: 'Une lessive écologique',
-      brief:
-        'Une lessive écologique au parfum de linge propre qui dure longtemps',
-    },
-    {
-      label: 'Un soin pour peaux sensibles',
-      brief: 'Une crème visage pour peaux sensibles, parfum très léger',
-    },
+    N_('Savon ou gel douche'),
+    N_('Lessive ou entretien'),
+    N_('Bougie ou parfum d’ambiance'),
+    N_('Soin du visage'),
+    N_('Autre'),
   ],
 };
 
-// La première question de l'assistant : le produit final, ajouté au brief
-// envoyé au classement (« Autre » n'ajoute rien)
-export const PRODUCT_TYPES: Record<Universe, string[]> = {
-  flavor: [
-    'Boisson protéinée',
-    'Boisson sans sucre',
-    'Produit laitier',
-    'Biscuit ou confiserie',
-    'Autre',
-  ],
-  fragrance: [
-    'Savon ou gel douche',
-    'Lessive ou entretien',
-    'Bougie ou parfum d’ambiance',
-    'Soin du visage',
-    'Autre',
-  ],
-};
+export const productTypes = (
+  universe: Universe,
+): { value: string; label: string }[] =>
+  PRODUCT_TYPES[universe].map((value) => ({ value, label: t(value) }));
 
 // La scène des propositions (ADR 0018) : une forme et une couleur par note du
 // profil de la référence, sans pourcentage inventé
@@ -207,120 +246,125 @@ export type Setting = {
 // indépendants : ce sont des orientations pour l'aromaticien ou le parfumeur,
 // pas des dosages, donc rien à répartir ni de total à atteindre (ADR 0016).
 // Les clés sont communes ; les mots changent avec l'univers (ADR 0010).
-const NATURALNESS: Setting = {
+const naturalness = (): Setting => ({
   key: 'naturalness',
-  title: 'Naturalité',
-  ends: ['Sans préférence', 'Prioritaire'],
+  title: t('Naturalité'),
+  ends: [t('Sans préférence'), t('Prioritaire')],
   levels: [
     {
       value: 'none',
-      label: 'Sans préférence',
-      line: 'Pas de préférence sur la naturalité',
+      label: t('Sans préférence'),
+      line: t('Pas de préférence sur la naturalité'),
     },
     {
       value: 'moderate',
-      label: 'Modérée',
-      line: 'Une préférence modérée pour la naturalité',
+      label: t('Modérée'),
+      line: t('Une préférence modérée pour la naturalité'),
     },
     {
       value: 'high',
-      label: 'Élevée',
-      line: 'Une forte préférence pour la naturalité',
+      label: t('Élevée'),
+      line: t('Une forte préférence pour la naturalité'),
     },
   ],
-};
-
-const SETTINGS: Record<Universe, Setting[]> = {
-  flavor: [
-    {
-      key: 'temperature',
-      title: 'Frais / Gourmand',
-      ends: ['Frais', 'Gourmand'],
-      levels: [
-        {
-          value: 'fresh',
-          label: 'Plutôt frais',
-          line: 'Un goût plutôt frais et désaltérant',
-        },
-        { value: 'balanced', label: 'Équilibré', line: 'Un goût équilibré' },
-        {
-          value: 'warm',
-          label: 'Plutôt gourmand',
-          line: 'Un goût plutôt gourmand (vanille, caramel, biscuit)',
-        },
-      ],
-    },
-    {
-      key: 'sweetness',
-      title: 'Sucrosité perçue',
-      ends: ['Discrète', 'Prononcée'],
-      levels: [
-        {
-          value: 'discreet',
-          label: 'Discrète',
-          line: 'Une sucrosité perçue discrète',
-        },
-        {
-          value: 'moderate',
-          label: 'Modérée',
-          line: 'Une sucrosité perçue modérée',
-        },
-        {
-          value: 'pronounced',
-          label: 'Prononcée',
-          line: 'Une sucrosité perçue prononcée',
-        },
-      ],
-    },
-    NATURALNESS,
-  ],
-  fragrance: [
-    {
-      key: 'temperature',
-      title: 'Frais / Chaud',
-      ends: ['Frais', 'Chaud'],
-      levels: [
-        {
-          value: 'fresh',
-          label: 'Plutôt frais',
-          line: 'Une senteur plutôt fraîche',
-        },
-        {
-          value: 'balanced',
-          label: 'Équilibré',
-          line: 'Une senteur équilibrée',
-        },
-        {
-          value: 'warm',
-          label: 'Plutôt chaud',
-          line: 'Une senteur plutôt chaude (bois, ambre, vanille)',
-        },
-      ],
-    },
-    {
-      key: 'sweetness',
-      title: 'Intensité',
-      ends: ['Discrète', 'Prononcée'],
-      levels: [
-        {
-          value: 'discreet',
-          label: 'Discrète',
-          line: 'Un parfum discret, proche de la peau',
-        },
-        { value: 'moderate', label: 'Modérée', line: 'Un parfum modéré' },
-        {
-          value: 'pronounced',
-          label: 'Prononcée',
-          line: 'Un parfum prononcé, qui se remarque',
-        },
-      ],
-    },
-    NATURALNESS,
-  ],
-};
+});
 
 export const settingsFor = (universe: Universe): Setting[] =>
-  SETTINGS[universe];
+  universe === 'flavor'
+    ? [
+        {
+          key: 'temperature',
+          title: t('Frais / Gourmand'),
+          ends: [t('Frais'), t('Gourmand')],
+          levels: [
+            {
+              value: 'fresh',
+              label: t('Plutôt frais'),
+              line: t('Un goût plutôt frais et désaltérant'),
+            },
+            {
+              value: 'balanced',
+              label: t('Équilibré'),
+              line: t('Un goût équilibré'),
+            },
+            {
+              value: 'warm',
+              label: t('Plutôt gourmand'),
+              line: t('Un goût plutôt gourmand (vanille, caramel, biscuit)'),
+            },
+          ],
+        },
+        {
+          key: 'sweetness',
+          title: t('Sucrosité perçue'),
+          ends: [t('Discrète'), t('Prononcée')],
+          levels: [
+            {
+              value: 'discreet',
+              label: t('Discrète'),
+              line: t('Une sucrosité perçue discrète'),
+            },
+            {
+              value: 'moderate',
+              label: t('Modérée'),
+              line: t('Une sucrosité perçue modérée'),
+            },
+            {
+              value: 'pronounced',
+              label: t('Prononcée'),
+              line: t('Une sucrosité perçue prononcée'),
+            },
+          ],
+        },
+        naturalness(),
+      ]
+    : [
+        {
+          key: 'temperature',
+          title: t('Frais / Chaud'),
+          ends: [t('Frais'), t('Chaud')],
+          levels: [
+            {
+              value: 'fresh',
+              label: t('Plutôt frais'),
+              line: t('Une senteur plutôt fraîche'),
+            },
+            {
+              value: 'balanced',
+              label: t('Équilibré'),
+              line: t('Une senteur équilibrée'),
+            },
+            {
+              value: 'warm',
+              label: t('Plutôt chaud'),
+              line: t('Une senteur plutôt chaude (bois, ambre, vanille)'),
+            },
+          ],
+        },
+        {
+          key: 'sweetness',
+          title: t('Intensité'),
+          ends: [t('Discrète'), t('Prononcée')],
+          levels: [
+            {
+              value: 'discreet',
+              label: t('Discrète'),
+              line: t('Un parfum discret, proche de la peau'),
+            },
+            {
+              value: 'moderate',
+              label: t('Modérée'),
+              line: t('Un parfum modéré'),
+            },
+            {
+              value: 'pronounced',
+              label: t('Prononcée'),
+              line: t('Un parfum prononcé, qui se remarque'),
+            },
+          ],
+        },
+        naturalness(),
+      ];
 
 export const DEFAULT_ADJUSTMENTS: Required<Adjustments> = {
   temperature: 'balanced',
@@ -335,7 +379,8 @@ export const levelIndex = (setting: Setting, value: string): number =>
   );
 
 // Les 4 questions de l'écran 3 (ADR 0016). Elles décident de l'offre
-// d'échantillon : marché autorisé, volume et échéance du projet.
+// d'échantillon : marché autorisé, volume et échéance du projet. Les valeurs
+// restent les mêmes dans toutes les langues ; seuls les libellés changent.
 export type Question = {
   key: keyof Qualification;
   // Libellé court de la synthèse
@@ -345,117 +390,120 @@ export type Question = {
   options: { value: string; label: string }[];
 };
 
-const MARKET_QUESTION: Question = {
+const marketQuestion = (): Question => ({
   key: 'market',
-  short: 'Premier marché',
-  title: 'Où vendrez-vous ce produit en premier ?',
-  help: "Chaque référence n'est autorisée que sur certains marchés.",
+  short: t('Premier marché'),
+  title: t('Où vendrez-vous ce produit en premier ?'),
+  help: t("Chaque référence n'est autorisée que sur certains marchés."),
   options: [
-    { value: 'France', label: 'France' },
-    { value: 'Belgique', label: 'Belgique' },
-    { value: 'Allemagne', label: 'Allemagne' },
-    { value: 'Italie', label: 'Italie' },
-    { value: 'Pays-Bas', label: 'Pays-Bas' },
-    { value: 'Espagne', label: 'Espagne' },
-    { value: 'other', label: 'Autre pays' },
-  ],
-};
-
-const volumeQuestion = (what: string): Question => ({
-  key: 'volume',
-  short: 'Volume annuel',
-  title: `Quel volume ${what} par an, une fois votre produit lancé ?`,
-  help: "Un ordre de grandeur suffit : il nous aide à préparer l'échantillon adapté.",
-  options: [
-    { value: 'lt20', label: 'Moins de 20 kg' },
-    { value: '20to100', label: '20 à 100 kg' },
-    { value: 'gt100', label: 'Plus de 100 kg' },
-    { value: 'unknown', label: 'Je ne sais pas encore' },
+    { value: 'France', label: t('France') },
+    { value: 'Belgique', label: t('Belgique') },
+    { value: 'Allemagne', label: t('Allemagne') },
+    { value: 'Italie', label: t('Italie') },
+    { value: 'Pays-Bas', label: t('Pays-Bas') },
+    { value: 'Espagne', label: t('Espagne') },
+    { value: 'other', label: t('Autre pays') },
   ],
 });
 
-const LAUNCH_QUESTION: Question = {
-  key: 'launch',
-  short: 'Lancement',
-  title: 'Quand pensez-vous lancer ?',
-  help: 'Votre échéance détermine la priorité de votre projet.',
+const volumeQuestion = (universe: Universe): Question => ({
+  key: 'volume',
+  short: t('Volume annuel'),
+  title:
+    universe === 'flavor'
+      ? t("Quel volume d'arôme par an, une fois votre produit lancé ?")
+      : t('Quel volume de parfum par an, une fois votre produit lancé ?'),
+  help: t(
+    "Un ordre de grandeur suffit : il nous aide à préparer l'échantillon adapté.",
+  ),
   options: [
-    { value: 'lt6m', label: 'Dans moins de 6 mois' },
-    { value: '6to12m', label: 'Dans 6 à 12 mois' },
-    { value: 'none', label: 'Pas de date fixée' },
+    { value: 'lt20', label: t('Moins de 20 kg') },
+    { value: '20to100', label: t('20 à 100 kg') },
+    { value: 'gt100', label: t('Plus de 100 kg') },
+    { value: 'unknown', label: t('Je ne sais pas encore') },
   ],
-};
+});
 
-const QUESTIONS: Record<Universe, Question[]> = {
-  flavor: [
-    MARKET_QUESTION,
-    volumeQuestion("d'arôme"),
-    LAUNCH_QUESTION,
-    {
-      key: 'constraint',
-      short: 'Contrainte prioritaire',
-      title: 'Quelle contrainte compte le plus pour votre recette ?',
-      help: "L'aromaticien la vérifie en priorité sur l'échantillon.",
-      options: [
-        { value: 'no_sugar', label: 'Sans sucre ajouté' },
-        {
-          value: 'stability',
-          label: 'Stable dans ma base (protéines, chaleur, pH)',
-        },
-        { value: 'low_acidity', label: 'Faible acidité' },
-        { value: 'none', label: 'Aucune en particulier' },
-      ],
-    },
+const launchQuestion = (): Question => ({
+  key: 'launch',
+  short: t('Lancement'),
+  title: t('Quand pensez-vous lancer ?'),
+  help: t('Votre échéance détermine la priorité de votre projet.'),
+  options: [
+    { value: 'lt6m', label: t('Dans moins de 6 mois') },
+    { value: '6to12m', label: t('Dans 6 à 12 mois') },
+    { value: 'none', label: t('Pas de date fixée') },
   ],
-  fragrance: [
-    MARKET_QUESTION,
-    volumeQuestion('de parfum'),
-    LAUNCH_QUESTION,
-    {
-      key: 'constraint',
-      short: 'Contrainte prioritaire',
-      title: 'Quelle contrainte compte le plus pour votre produit ?',
-      help: "Le parfumeur la vérifie en priorité sur l'échantillon.",
-      options: [
-        { value: 'allergens', label: "Peu d'allergènes à déclarer" },
-        { value: 'longevity', label: 'Bonne tenue dans le produit' },
-        { value: 'none', label: 'Aucune en particulier' },
-      ],
-    },
-  ],
-};
+});
 
-export const questionsFor = (universe: Universe): Question[] =>
-  QUESTIONS[universe];
+export const questionsFor = (universe: Universe): Question[] => [
+  marketQuestion(),
+  volumeQuestion(universe),
+  launchQuestion(),
+  universe === 'flavor'
+    ? {
+        key: 'constraint',
+        short: t('Contrainte prioritaire'),
+        title: t('Quelle contrainte compte le plus pour votre recette ?'),
+        help: t("L'aromaticien la vérifie en priorité sur l'échantillon."),
+        options: [
+          { value: 'no_sugar', label: t('Sans sucre ajouté') },
+          {
+            value: 'stability',
+            label: t('Stable dans ma base (protéines, chaleur, pH)'),
+          },
+          { value: 'low_acidity', label: t('Faible acidité') },
+          { value: 'none', label: t('Aucune en particulier') },
+        ],
+      }
+    : {
+        key: 'constraint',
+        short: t('Contrainte prioritaire'),
+        title: t('Quelle contrainte compte le plus pour votre produit ?'),
+        help: t("Le parfumeur la vérifie en priorité sur l'échantillon."),
+        options: [
+          { value: 'allergens', label: t("Peu d'allergènes à déclarer") },
+          { value: 'longevity', label: t('Bonne tenue dans le produit') },
+          { value: 'none', label: t('Aucune en particulier') },
+        ],
+      },
+];
 
 // Ce que la phrase du client dit déjà : l'assistant ne repose pas la question
 // (critique du jury : « questions trop génériques »). Simple lecture de mots,
 // sans LLM ni appel réseau ; le client corrige à l'étape Affinage.
+// Les mots sont lus en français, en anglais et en allemand (ADR 0025).
 const PRODUCT_WORDS: Record<Universe, [RegExp, string][]> = {
   flavor: [
-    [/prot[ée]in|shake|sportif/, 'Boisson protéinée'],
-    [/(boisson|soda|eau|limonade).*(sans sucre|z[ée]ro)/, 'Boisson sans sucre'],
+    [/prot[ée]in|shake|sportif|eiwei(ss|ß)/, 'Boisson protéinée'],
     [
-      /yaourt|skyr|lait(?!ier)|fromage|dessert lact|cr[èe]me dessert/,
+      /(boisson|soda|eau|limonade|drink|water|getr[äa]nk|wasser).*(sans sucre|z[ée]ro|sugar[- ]free|zuckerfrei|ohne zucker)|(sugar[- ]free|zuckerfrei).*(drink|water|soda|getr[äa]nk|wasser|limonade)/,
+      'Boisson sans sucre',
+    ],
+    [
+      /yaourt|skyr|lait(?!ier)|fromage|dessert lact|cr[èe]me dessert|yog(h)?urt|dairy|\bmilk|cheese|joghurt|milch|k[äa]se|quark/,
       'Produit laitier',
     ],
     [
-      /biscuit|cookie|confiserie|bonbon|g[âa]teau|barre/,
+      /biscuit|cookie|confiserie|bonbon|g[âa]teau|barre|confectioner|candy|\bcake|\bbars?\b|keks|geb[äa]ck|s[üu](ß|ss)war|riegel|kuchen/,
       'Biscuit ou confiserie',
     ],
   ],
   fragrance: [
-    [/savon|gel douche|douche|bain/, 'Savon ou gel douche'],
     [
-      /lessive|adoucissant|entretien|nettoyant|vaisselle|linge/,
+      /savon|gel douche|douche|bain|\bsoap|shower|\bbath|seife|dusch/,
+      'Savon ou gel douche',
+    ],
+    [
+      /lessive|adoucissant|entretien|nettoyant|vaisselle|linge|detergent|laundry|softener|cleaning|cleaner|waschmittel|weichsp[üu]ler|reiniger|sp[üu]lmittel|w[äa]sche/,
       'Lessive ou entretien',
     ],
     [
-      /bougie|ambiance|diffuseur|brume d.int[ée]rieur/,
+      /bougie|ambiance|diffuseur|brume d.int[ée]rieur|candle|home fragrance|diffuser|room spray|kerze|raumduft|diffusor/,
       'Bougie ou parfum d’ambiance',
     ],
     [
-      /visage|s[ée]rum|cr[èe]me (de jour|de nuit|hydratante)|soin/,
+      /visage|s[ée]rum|cr[èe]me (de jour|de nuit|hydratante)|soin|facial|face (cream|care)|day cream|night cream|moisturi|gesicht|tagescreme|nachtcreme/,
       'Soin du visage',
     ],
   ],
@@ -464,28 +512,37 @@ const PRODUCT_WORDS: Record<Universe, [RegExp, string][]> = {
 const CONSTRAINT_WORDS: Record<Universe, [RegExp, string][]> = {
   flavor: [
     [
-      /sans sucre|z[ée]ro sucre|0 ?% (de )?sucre|all[ée]g[ée] en sucre/,
+      /sans sucre|z[ée]ro sucre|0 ?% (de )?sucre|all[ée]g[ée] en sucre|sugar[- ]free|no (added )?sugar|zero sugar|low[- ]sugar|zuckerfrei|ohne zucker|zuckerreduziert/,
       'no_sugar',
     ],
-    [/stab|uht|cuisson|chaleur|\bph\b/, 'stability'],
+    [/stab|uht|cuisson|chaleur|\bph\b|\bheat|baking|hitze|backen/, 'stability'],
     [
-      /(peu|faible|sans|moins) d.acidit|pas trop acide|peu acide/,
+      /(peu|faible|sans|moins) d.acidit|pas trop acide|peu acide|low[- ]acid|less acid|not too acidic|wenig s[äa]ure|s[äa]urearm/,
       'low_acidity',
     ],
   ],
   fragrance: [
-    [/allerg[èe]ne|hypoallerg|peau(x)? sensible/, 'allergens'],
-    [/tenue|longtemps|longue dur[ée]e|r[ée]manen|qui dure/, 'longevity'],
+    [
+      /allerg[èe]ne|hypoallerg|peau(x)? sensible|allergen|sensitive skin|empfindliche haut/,
+      'allergens',
+    ],
+    [
+      /tenue|longtemps|longue dur[ée]e|r[ée]manen|qui dure|long[- ]lasting|longevity|langanhaltend|haltbar/,
+      'longevity',
+    ],
   ],
 };
 
 const COUNTRY_WORDS: [RegExp, string][] = [
-  [/\bfrance\b|fran[çc]ais/, 'France'],
-  [/belgique|belge/, 'Belgique'],
-  [/allemagne|allemand/, 'Allemagne'],
-  [/italie|italien/, 'Italie'],
-  [/pays-bas|hollande|n[ée]erlandais/, 'Pays-Bas'],
-  [/espagne|espagnol/, 'Espagne'],
+  [/\bfrance\b|fran[çc]ais|french|frankreich|franz[öo]sisch/, 'France'],
+  [/belgique|belge|belgi(um|an|en|sch)/, 'Belgique'],
+  [/allemagne|allemand|german|deutschland|deutsch/, 'Allemagne'],
+  [/italie|italien|italy|italian/, 'Italie'],
+  [
+    /pays-bas|hollande|n[ée]erlandais|netherlands|dutch|holland|niederlande/,
+    'Pays-Bas',
+  ],
+  [/espagne|espagnol|spain|spanish|spanien|spanisch/, 'Espagne'],
 ];
 
 export type Understood = { productType?: string; answers: Qualification };
@@ -502,7 +559,8 @@ export function understand(universe: Universe, text: string): Understood {
   if (market) answers.market = market;
 
   // « 300 kg », « 2 tonnes », « 1,5 t » par an
-  const volume = /(\d+(?:[.,]\d+)?)\s*(kg|kilos?|t\b|tonnes?)/.exec(said);
+  const volume =
+    /(\d+(?:[.,]\d+)?)\s*(kg|kilos?|t\b|tonnes?|tons?|tonnen)/.exec(said);
   if (volume) {
     const kg =
       Number(volume[1].replace(',', '.')) *
@@ -510,8 +568,8 @@ export function understand(universe: Universe, text: string): Understood {
     answers.volume = kg < 20 ? 'lt20' : kg <= 100 ? '20to100' : 'gt100';
   }
 
-  // « dans 4 mois », « d'ici 9 mois »
-  const months = /(\d+)\s*mois/.exec(said);
+  // « dans 4 mois », « within 4 months », « in 4 Monaten »
+  const months = /(\d+)\s*(mois|months?|monat)/.exec(said);
   if (months) {
     const count = Number(months[1]);
     if (count < 6) answers.launch = 'lt6m';
@@ -547,57 +605,59 @@ export const synthesisLines = (
     const answer = question.options.find(
       (option) => option.value === qualification[question.key],
     );
-    return answer ? [`${question.short} : ${answer.label}`] : [];
+    return answer
+      ? [t('{label} : {value}', { label: question.short, value: answer.label })]
+      : [];
   }),
 ];
 
-const DATE = new Intl.DateTimeFormat('fr-FR', {
-  day: 'numeric',
-  month: 'long',
-});
-
-export const formatDate = (iso: string): string =>
+// Dates et montants dans la langue choisie
+export const formatDate = (iso: string): string => {
   // Une date seule (AAAA-MM-JJ) est lue à midi pour éviter un décalage de
-  // fuseau ; « 1 décembre » s'écrit « 1er décembre »
-  DATE.format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso)).replace(
-    /^1 /,
-    '1er ',
-  );
-
-const TIME = new Intl.DateTimeFormat('fr-FR', {
-  hour: '2-digit',
-  minute: '2-digit',
-});
+  // fuseau ; en français, « 1 décembre » s'écrit « 1er décembre »
+  const text = new Intl.DateTimeFormat(locale(), {
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso));
+  return locale() === 'fr-FR' ? text.replace(/^1 /, '1er ') : text;
+};
 
 // « 30 novembre à 14:02 »
 export const formatDateTime = (iso: string): string =>
-  `${formatDate(iso)} à ${TIME.format(new Date(iso))}`;
+  t('{date} à {time}', {
+    date: formatDate(iso),
+    time: new Intl.DateTimeFormat(locale(), {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso)),
+  });
 
 // Raison principale d'un besoin non couvert (ADR 0020), dite au client
-export const UNMET_TEXT: Record<UnmetReason, string> = {
-  allergen: 'les allergènes à déclarer ne respectent pas votre demande',
-  certification: 'les certifications demandées manquent',
-  application: 'elles ne sont pas conçues pour votre produit',
-  status: 'elles sont en diffusion restreinte',
-  no_match: 'aucune référence du catalogue ne répond à votre demande',
-};
+export const unmetText = (reason: UnmetReason): string =>
+  ({
+    allergen: t('les allergènes à déclarer ne respectent pas votre demande'),
+    certification: t('les certifications demandées manquent'),
+    application: t('elles ne sont pas conçues pour votre produit'),
+    status: t('elles sont en diffusion restreinte'),
+    no_match: t('aucune référence du catalogue ne répond à votre demande'),
+  })[reason];
 
-export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  confirmed: 'Confirmée',
-  preparing: 'En préparation',
-  producing: 'En production',
-  shipped: 'Expédiée',
-  delivered: 'Livrée',
-  cancelled: 'Annulée',
-};
+export const orderStatusLabel = (status: OrderStatus): string =>
+  ({
+    confirmed: t('Confirmée'),
+    preparing: t('En préparation'),
+    producing: t('En production'),
+    shipped: t('Expédiée'),
+    delivered: t('Livrée'),
+    cancelled: t('Annulée'),
+  })[status];
 
-const EUROS = new Intl.NumberFormat('fr-FR', {
-  style: 'currency',
-  currency: 'EUR',
-  maximumFractionDigits: 2,
-});
-
-export const formatEuros = (value: number): string => EUROS.format(value);
+export const formatEuros = (value: number): string =>
+  new Intl.NumberFormat(locale(), {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 2,
+  }).format(value);
 
 export const formatKg = (value: number): string =>
-  `${new Intl.NumberFormat('fr-FR').format(value)} kg`;
+  `${new Intl.NumberFormat(locale()).format(value)} kg`;

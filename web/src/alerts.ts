@@ -3,6 +3,7 @@
 // Tout est déduit des projets et des commandes du client, déjà filtrés par
 // l'API (ADR 0011) : pas de nouvel appel, pas de donnée d'un autre client.
 import type { Order, ProjectSummary } from './api';
+import { t } from './i18n';
 import { formatDate, formatKg } from './labels';
 
 export type Alert = {
@@ -40,32 +41,48 @@ function projectAlert(project: ProjectSummary): Alert | null {
         ...base,
         tone: 'action',
         rank: 1,
-        title: `Votre avis sur la V${project.version ?? 1} est attendu`,
-        text: `${project.name} · ${about}. Votre note décide de la suite : valider ou demander une nouvelle version.`,
+        title: t('Votre avis sur la V{version} est attendu', {
+          version: project.version ?? 1,
+        }),
+        text: t(
+          '{project} · {about}. Votre note décide de la suite : valider ou demander une nouvelle version.',
+          { project: project.name, about },
+        ),
       };
     case 'validated':
       return {
         ...base,
         tone: 'action',
         rank: 1,
-        title: 'Version validée : vous pouvez commander',
-        text: `${project.name} · ${about}. Le devis se calcule en direct, remises de volume comprises.`,
+        title: t('Version validée : vous pouvez commander'),
+        text: t(
+          '{project} · {about}. Le devis se calcule en direct, remises de volume comprises.',
+          { project: project.name, about },
+        ),
       };
     case 'brief_validated':
       return {
         ...base,
         tone: 'action',
         rank: 2,
-        title: 'Brief validé : choisissez la suite',
-        text: `${name} Échantillon ou échange avec un expert : il ne reste qu'un clic.`,
+        title: t('Brief validé : choisissez la suite'),
+        text: t(
+          "{project} Échantillon ou échange avec un expert : il ne reste qu'un clic.",
+          { project: name },
+        ),
       };
     case 'shipped':
       return {
         ...base,
         tone: 'info',
         rank: 4,
-        title: `Échantillon V${project.version ?? 1} expédié`,
-        text: `${name} Dès réception, testez-le dans votre produit puis donnez votre avis.`,
+        title: t('Échantillon V{version} expédié', {
+          version: project.version ?? 1,
+        }),
+        text: t(
+          '{project} Dès réception, testez-le dans votre produit puis donnez votre avis.',
+          { project: name },
+        ),
       };
     default:
       return null;
@@ -88,15 +105,24 @@ function orderAlert(order: Order, today: number): Alert | null {
     return {
       tone: 'warning',
       rank: 0,
-      title: `Commande ${order.id} : livraison prévue le ${formatDate(order.estimatedDelivery)} dépassée`,
-      text: `${label}. Votre chef de projet a été prévenu et vous confirme une nouvelle date sous 48 h ouvrées.`,
+      title: t('Commande {id} : livraison prévue le {date} dépassée', {
+        id: order.id,
+        date: formatDate(order.estimatedDelivery),
+      }),
+      text: t(
+        '{order}. Votre chef de projet a été prévenu et vous confirme une nouvelle date sous 48 h ouvrées.',
+        { order: label },
+      ),
     };
   }
   if (due - today <= 14 * DAY) {
     return {
       tone: 'info',
       rank: 3,
-      title: `Commande ${order.id} : livraison prévue le ${formatDate(order.estimatedDelivery)}`,
+      title: t('Commande {id} : livraison prévue le {date}', {
+        id: order.id,
+        date: formatDate(order.estimatedDelivery),
+      }),
       text: label,
     };
   }
@@ -136,9 +162,21 @@ function reorderAlerts(orders: Order[], today: number): Alert[] {
       rank: soon ? 2 : 5,
       title:
         next < today
-          ? `Réassort de ${product} : la date habituelle est passée`
-          : `Prochain réassort de ${product} vers le ${formatDate(isoDay(next))}`,
-      text: `Vous en commandez environ tous les ${Math.round(every / DAY)} jours (${list.length} commandes, ${formatKg(quantityKg)} en moyenne). Préparez-le à l'avance pour garder le même délai.`,
+          ? t('Réassort de {product} : la date habituelle est passée', {
+              product,
+            })
+          : t('Prochain réassort de {product} vers le {date}', {
+              product,
+              date: formatDate(isoDay(next)),
+            }),
+      text: t(
+        "Vous en commandez environ tous les {days} jours ({count} commandes, {quantity} en moyenne). Préparez-le à l'avance pour garder le même délai.",
+        {
+          days: Math.round(every / DAY),
+          count: list.length,
+          quantity: formatKg(quantityKg),
+        },
+      ),
       reorder: { order: last, quantityKg },
     });
   }

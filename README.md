@@ -106,6 +106,12 @@ L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](
 
 Elle se replie en rail d'icônes ; sur téléphone, elle s'ouvre en tiroir depuis la barre du haut.
 
+**Langues** (#64) : français par défaut, anglais et allemand, à choisir dans **Réglages**. Le choix est gardé dans le navigateur, et changer de langue ne fait pas quitter l'étape en cours.
+
+- **Interface :** chaque texte passe par `t()`. Le texte français sert de clé, comme avec gettext, et `web/src/i18n/en.ts` et `de.ts` le traduisent. Un test (`web/test/i18n.test.ts`) refuse un texte sans traduction.
+- **API :** l'assistant comprend aussi un brief écrit en anglais ou en allemand. L'API rédige dans la langue reçue par `Accept-Language` les explications, « En clair », le radar, la compatibilité, l'offre d'échantillon et les erreurs.
+- **Restent en français :** les fiches du catalogue ([ADR 0025](./docs/adr/0025-interface-v2-barre-laterale-theme-sombre-langues.md)) et CHARK Intelligence.
+
 1. Ouvrez [http://localhost:5173](http://localhost:5173) et choisissez **Continuer en tant que Léa** (NutriPeak Foods, `CL-002`).
 2. **Univers** : « Taste & Wellbeing » (arômes) ou « Fragrance & Beauty » (parfums) : deux parcours distincts dès le premier écran.
 3. **Votre idée** : décrivez le projet à l'assistant, par exemple « Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée, vendue en France ». Il redit ce qu'il a compris (type de produit, contrainte, marché, volume, échéance) et ne pose que les questions de qualification restantes ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)) : ici, le volume annuel et le lancement. Les réponses se donnent en un clic. Sous les trois façons de commencer, « Repartir d'une de vos références » propose les produits déjà commandés ou testés par le client.
