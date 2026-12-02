@@ -98,7 +98,13 @@ Sous Windows, les changements de fichiers ne sont pas toujours détectés dans l
 
 ### Parcours de démo
 
-L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](./docs/adr/0018-interface-du-prototype-haute-fidelite.md)) : 6 étapes et un tableau de bord.
+L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](./docs/adr/0018-interface-du-prototype-haute-fidelite.md)) : 6 étapes et un tableau de bord. Depuis sa V2 ([ADR 0025](./docs/adr/0025-interface-v2-barre-laterale-theme-sombre-langues.md)), une barre latérale remplace l'en-tête :
+
+- en haut : « + Nouveau projet », Tableau de bord, Projets enregistrés, Commandes, Parler à un expert ;
+- au milieu : les conversations, une par projet. Un clic rouvre le projet à son étape, et « Votre idée » retrace l'échange ;
+- en bas : Mode sombre (par défaut, le thème du système), Réglages, et le profil.
+
+Elle se replie en rail d'icônes ; sur téléphone, elle s'ouvre en tiroir depuis la barre du haut.
 
 1. Ouvrez [http://localhost:5173](http://localhost:5173) et choisissez **Continuer en tant que Léa** (NutriPeak Foods, `CL-002`).
 2. **Univers** : « Taste & Wellbeing » (arômes) ou « Fragrance & Beauty » (parfums) : deux parcours distincts dès le premier écran.
@@ -111,11 +117,11 @@ L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](
 6. **Échantillon** : le résumé de la demande, puis la confirmation « Oui, cette recommandation correspond à mon besoin ». Elle est horodatée et ouvre la demande d'échantillon ([ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md)).
    - Ensuite, trois choix : l'échantillon (offert, facturé ou expert d'abord selon les réponses), un expert, ou enregistrer le projet.
    - Avec « Vanille Amande » (diffusion restreinte), l'écran oriente vers un expert.
-7. **Suivi** : la frise passe à « Expédié » après quelques secondes (simulation de démo). Ouvrez ensuite, depuis le **Tableau de bord**, « Shake mangue passion allégé en sucre ». L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle coûte 350 €, car V1 à V3 sont incluses d'après la FAQ Data.
+7. **Suivi** : la frise passe à « Expédié » après quelques secondes (simulation de démo). Ouvrez ensuite « Shake mangue passion allégé en sucre » depuis les conversations de la barre latérale. L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle coûte 350 €, car V1 à V3 sont incluses d'après la FAQ Data.
 8. **Commande et réassort** ([ADR 0017](./docs/adr/0017-commandes-et-reassorts.md)) : une fois la version validée, le suivi propose de commander, avec un devis recalculé à chaque changement (prix de la fiche, remise de 5 % dès 500 kg et de 10 % dès 1 000 kg, quantité minimale, livraison estimée). Dans le **Tableau de bord**, « Mes commandes » reprend les commandes du jeu Data, et « Commander à nouveau » relance un réassort en un clic.
-9. **Tableau de bord** : « À suivre » rassemble les notifications proactives, calculées à partir des projets et commandes du client : avis attendu sur un échantillon, version validée à commander, commande en retard, livraison proche et prochain réassort estimé d'après le rythme des commandes passées (Léa : Mangue Passion tous les 75 jours environ, avec la quantité moyenne préremplie). Le compteur de l'en-tête affiche ce qui demande une action.
+9. **Tableau de bord** : « À suivre » rassemble les notifications proactives, calculées à partir des projets et commandes du client : avis attendu sur un échantillon, version validée à commander, commande en retard, livraison proche et prochain réassort estimé d'après le rythme des commandes passées (Léa : Mangue Passion tous les 75 jours environ, avec la quantité moyenne préremplie). Le compteur à côté de « Tableau de bord », dans la barre latérale, affiche ce qui demande une action.
 
-Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
+Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Réglages**, **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
 
 ### CHARK Intelligence : le tableau de bord interne
 

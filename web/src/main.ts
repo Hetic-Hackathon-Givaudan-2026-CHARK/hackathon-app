@@ -4,7 +4,7 @@
 // l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
 import { type Alert, alertsFor, isLate, pendingCount } from './alerts';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
 import { type SensoryPanel, sensoryPanel } from './radar';
 import {
   api,
@@ -104,12 +104,44 @@ const newChat = (projectId: string | null = null): Chat => ({
   projectId,
 });
 
+// Les trois entrées de la barre latérale qui ouvrent le tableau de bord
+type Section = 'dashboard' | 'projects' | 'orders';
+
+// Préférences gardées dans le navigateur (ADR 0025) : un simple confort, la
+// page fonctionne sans
+const SIDEBAR_KEY = 'gv-sidebar';
+const THEME_KEY = 'gv-theme';
+
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Stockage indisponible : le choix vaut pour cette page
+  }
+}
+
 const state = {
   client: null as Client | null,
   project: null as Project | null,
   projects: [] as ProjectSummary[],
   orders: [] as Order[],
   step: 'univers' as Step,
+  section: 'dashboard' as Section,
+  // Barre latérale : repliée en rail, ouverte en tiroir (téléphone), panneau
+  // des réglages ouvert
+  menu: {
+    rail: stored(SIDEBAR_KEY) === 'rail',
+    drawer: false,
+    settings: false,
+  },
   universe: null as Universe | null,
   // Référence affichée aux propositions (pas encore enregistrée)
   viewedId: null as string | null,
@@ -323,7 +355,11 @@ function show(step: Step) {
   remember();
   RENDER[state.step]();
   window.scrollTo({ top: 0 });
-  // Le compteur « à suivre » de l'en-tête suit chaque changement d'étape
+  // Un choix dans le tiroir le referme ; la page active change de surlignage
+  state.menu.drawer = false;
+  state.menu.settings = false;
+  renderSidebar();
+  // Le compteur « à suivre » et les conversations suivent chaque étape
   if (state.client && state.step !== 'tableau') refreshLists();
 }
 
@@ -388,16 +424,16 @@ function showLogin(message = '') {
   clearInterval(shippingWatcher);
   $('#login').hidden = false;
   $('#progress').hidden = true;
-  $('#account').hidden = true;
   for (const name of Object.keys(RENDER) as Step[]) view(name).hidden = true;
+  state.menu.drawer = false;
+  state.menu.settings = false;
+  renderSidebar();
   notify(message);
 }
 
 async function enter() {
   state.client = await api<Client>('GET', '/me');
-  $('#account-name').textContent =
-    `${state.client.name} · ${state.client.company}`;
-  $('#account').hidden = false;
+  renderSidebar();
   refreshLists();
 }
 
@@ -416,20 +452,25 @@ for (const item of document.querySelectorAll<HTMLButtonElement>(
   );
 }
 
-$('#logout').addEventListener('click', () =>
-  run(null, '', async () => {
-    await api('DELETE', '/session');
-    forget();
-    showLogin();
-  }),
-);
+// --- Barre latérale (ADR 0025, #65, #70) et thème (#68) ---
 
-$('#brand').addEventListener('click', (event) => {
-  event.preventDefault();
-  if (state.client) show('tableau');
-});
-$('#to-dashboard').addEventListener('click', () => show('tableau'));
-$('#to-expert').addEventListener('click', () => {
+const phone = matchMedia('(max-width: 767px)');
+// Sur tablette, la barre reste en rail d'icônes, comme dans la maquette V2
+const tablet = matchMedia('(min-width: 768px) and (max-width: 1023px)');
+
+function newProject() {
+  state.project = null;
+  state.universe = null;
+  state.chat = newChat();
+  show('univers');
+}
+
+function goSection(section: Section) {
+  state.section = section;
+  show('tableau');
+}
+
+function talkToExpert() {
   if (reachable('echantillon')) show('echantillon');
   // ADR 0020 : un besoin non couvert va à l'expert dès le brouillon
   else if (isDraft() && isUnmet()) run(null, '', askExpert);
@@ -437,7 +478,302 @@ $('#to-expert').addEventListener('click', () => {
     notify(
       'Validez d’abord votre brief : l’expert reçoit alors votre demande complète, sans rien réexpliquer.',
     );
+}
+
+function logout() {
+  run(null, '', async () => {
+    await api('DELETE', '/session');
+    forget();
+    showLogin();
+  });
+}
+
+function isDark(): boolean {
+  const chosen = document.documentElement.dataset.theme;
+  if (chosen === 'dark' || chosen === 'light') return chosen === 'dark';
+  return matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+// Changer de thème ne redessine que la barre : le client reste à son étape,
+// avec sa saisie en cours (#68)
+function toggleTheme() {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  store(THEME_KEY, next);
+  renderSidebar();
+}
+
+function toggleRail() {
+  state.menu.rail = !state.menu.rail;
+  store(SIDEBAR_KEY, state.menu.rail ? 'rail' : 'open');
+  renderSidebar();
+}
+
+function openDrawer() {
+  state.menu.drawer = true;
+  renderSidebar();
+  $<HTMLButtonElement>('#sidebar [data-key="close"]').focus();
+}
+
+function closeDrawer() {
+  if (!state.menu.drawer) return;
+  state.menu.drawer = false;
+  state.menu.settings = false;
+  renderSidebar();
+  $('#menu-open').focus();
+}
+
+// L'entrée surlignée, une seule à la fois : la partie du tableau de bord
+// affichée, sinon la conversation du projet ouvert, sinon aucune
+function activeEntry(): string | null {
+  if (state.step === 'tableau') return state.section;
+  return state.project ? `project:${state.project.id}` : null;
+}
+
+function renderSidebar() {
+  const aside = $('#sidebar');
+  const client = state.client;
+  document.body.classList.toggle('has-sidebar', client !== null);
+  $('#mobilebar').hidden = client === null;
+  aside.hidden = client === null;
+  if (!client) {
+    $('#sidebar-backdrop').hidden = true;
+    $('#workspace').inert = false;
+    return;
+  }
+  const { drawer, settings } = state.menu;
+  const rail = !drawer && !phone.matches && (state.menu.rail || tablet.matches);
+  aside.classList.toggle('is-rail', rail);
+  aside.classList.toggle('is-open', drawer);
+  document.body.classList.toggle('sidebar-rail', rail);
+  $('#sidebar-backdrop').hidden = !drawer;
+  // Tiroir ouvert : le reste de la page ne reçoit ni clic ni focus
+  $('#workspace').inert = drawer;
+  $('#menu-open').setAttribute('aria-expanded', String(drawer));
+
+  // Le focus reste sur le même bouton quand la barre est redessinée
+  const focused = aside.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.key
+    : undefined;
+  const active = activeEntry();
+  const pending = pendingCount(alertsFor(state.projects, state.orders));
+
+  const entry = (
+    key: string,
+    name: IconName,
+    label: string,
+    onClick: () => void,
+    extra: Record<string, unknown> = {},
+    after: Child = null,
+  ) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class:
+          active === key ? 'sb-item tip-right is-active' : 'sb-item tip-right',
+        'data-key': key,
+        'data-tip': label,
+        'aria-current': active === key ? 'page' : false,
+        click: onClick,
+        ...extra,
+      },
+      icon(name),
+      h('span', { class: 'sb-label' }, label),
+      after,
+    );
+
+  aside.replaceChildren(
+    h(
+      'div',
+      { class: 'sb-head' },
+      // En rail, le logo déplie la barre ; sinon il ramène au tableau de bord
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'sb-brand tip-right',
+          'data-key': 'brand',
+          'data-tip': rail ? 'Déplier le menu' : 'Tableau de bord',
+          'aria-label': rail
+            ? 'Givaudan : déplier le menu'
+            : 'Givaudan : tableau de bord',
+          click: () =>
+            rail && !tablet.matches ? toggleRail() : goSection('dashboard'),
+        },
+        h('span', { class: 'brand-dot', 'aria-hidden': 'true' }),
+        h('strong', { class: 'sb-label' }, 'Givaudan'),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'sb-icon sb-collapse',
+          'data-key': 'collapse',
+          'aria-label': 'Replier le menu',
+          click: toggleRail,
+        },
+        icon('panel'),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'sb-icon sb-close',
+          'data-key': 'close',
+          'aria-label': 'Fermer le menu',
+          click: closeDrawer,
+        },
+        icon('close'),
+      ),
+    ),
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'primary sb-new tip-right',
+        'data-key': 'new',
+        'data-tip': 'Nouveau projet',
+        click: newProject,
+      },
+      icon('plus'),
+      h('span', { class: 'sb-label' }, 'Nouveau projet'),
+    ),
+    h(
+      'div',
+      { class: 'sb-scroll' },
+      h(
+        'nav',
+        { class: 'sb-nav', 'aria-label': 'Sections' },
+        entry(
+          'dashboard',
+          'dashboard',
+          'Tableau de bord',
+          () => goSection('dashboard'),
+          {},
+          pending > 0
+            ? h(
+                'span',
+                { class: 'badge', 'aria-label': `${pending} à suivre` },
+                String(pending),
+              )
+            : null,
+        ),
+        entry('projects', 'bookmark', 'Projets enregistrés', () =>
+          goSection('projects'),
+        ),
+        entry('orders', 'cart', 'Commandes', () => goSection('orders')),
+        entry('expert', 'headphones', 'Parler à un expert', talkToExpert),
+      ),
+      // #70 : un projet est une conversation, nommée par son nom court
+      state.projects.length > 0
+        ? h(
+            'div',
+            { class: 'sb-convs' },
+            h(
+              'p',
+              { class: 'sb-caption', id: 'sb-convs-title' },
+              'Conversations',
+            ),
+            h(
+              'ul',
+              { 'aria-labelledby': 'sb-convs-title' },
+              ...state.projects.map((project) =>
+                h(
+                  'li',
+                  {},
+                  entry(
+                    `project:${project.id}`,
+                    'message',
+                    project.name,
+                    () => run(null, '', () => openProject(project.id)),
+                    { title: project.name },
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null,
+    ),
+    h(
+      'div',
+      { class: 'sb-foot' },
+      isDark()
+        ? entry('theme', 'sun', 'Mode clair', toggleTheme)
+        : entry('theme', 'moon', 'Mode sombre', toggleTheme),
+      entry(
+        'settings',
+        'settings',
+        'Réglages',
+        () => {
+          state.menu.settings = !state.menu.settings;
+          renderSidebar();
+        },
+        { 'aria-expanded': String(settings), 'aria-controls': 'sb-settings' },
+      ),
+      settings
+        ? h(
+            'div',
+            { class: 'sb-settings', id: 'sb-settings' },
+            // #64 : le choix de la langue viendra ici
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'sb-item',
+                'data-key': 'logout',
+                click: logout,
+              },
+              'Changer de compte',
+            ),
+          )
+        : null,
+      h(
+        'div',
+        { class: 'sb-profile' },
+        h(
+          'span',
+          { class: 'sb-avatar', 'aria-hidden': 'true' },
+          client.name.charAt(0).toUpperCase(),
+        ),
+        h(
+          'span',
+          { class: 'sb-label sb-who' },
+          h('strong', {}, client.name),
+          h('span', {}, client.company),
+        ),
+      ),
+    ),
+  );
+  if (focused) {
+    aside.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus();
+  }
+}
+
+$('#menu-open').append(icon('menu'));
+$('#menu-open').addEventListener('click', openDrawer);
+$('#sidebar-backdrop').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (state.menu.settings) {
+    state.menu.settings = false;
+    renderSidebar();
+    $<HTMLButtonElement>('#sidebar [data-key="settings"]').focus();
+  } else {
+    closeDrawer();
+  }
 });
+// Rotation d'écran, fenêtre redimensionnée, thème du système changé
+for (const query of [
+  phone,
+  tablet,
+  matchMedia('(prefers-color-scheme: dark)'),
+]) {
+  query.addEventListener('change', () => {
+    if (phone.matches === false) state.menu.drawer = false;
+    renderSidebar();
+  });
+}
 
 // --- 1. Univers ---
 
@@ -516,6 +852,31 @@ function chatQuestion(stage: number): ChatQuestion | null {
     options: question.options,
     free: false,
   };
+}
+
+// La conversation d'un projet rouvert depuis la barre latérale (#70),
+// retracée à partir de ce qui est enregistré : le brief, le type de produit et
+// les réponses aux 4 questions, posées dans le même ordre
+function transcript(project: Project): Message[] {
+  const messages: Message[] = [{ from: 'user', text: project.brief }];
+  const exchange = (stage: number, answer: string | undefined) => {
+    const question = chatQuestion(stage);
+    if (question && answer) {
+      messages.push(
+        { from: 'ai', text: question.text },
+        { from: 'user', text: answer },
+      );
+    }
+  };
+  exchange(1, project.application);
+  QUALIFICATION_ORDER.forEach((key, index) => {
+    const value = project.qualification?.[key];
+    exchange(
+      index + 2,
+      qualificationLabel(project.universe, key, value) ?? value,
+    );
+  });
+  return messages;
 }
 
 // Une étape est sautée quand la phrase du client y a déjà répondu
@@ -844,7 +1205,7 @@ function renderIdee() {
         ? h(
             'div',
             { class: 'messages' },
-            bubble({ from: 'user', text: state.project!.brief }),
+            ...transcript(state.project!).map(bubble),
             bubble({
               from: 'ai',
               text: isDraft()
@@ -1103,11 +1464,7 @@ function renderPropositions() {
       { class: 'actionbar' },
       isUnmet() && isDraft()
         ? button('Parler à un expert', requestExpert, 'primary')
-        : button(
-            'Parler à un expert',
-            () => $('#to-expert').click(),
-            'secondary',
-          ),
+        : button('Parler à un expert', talkToExpert, 'secondary'),
       button(
         isDraft()
           ? isUnmet()
@@ -2337,6 +2694,20 @@ function renderTableau() {
   const projectGrid = h('div', { class: 'project-grid' });
   const orderPanel = h('div', { id: 'order-panel' });
   const orderList = h('div', { class: 'order-list' });
+  // Tableau de bord, Projets enregistrés ou Commandes (barre latérale, #65)
+  const section = state.section;
+  const heads: Record<Section, [string, string]> = {
+    dashboard: [
+      `Bonjour ${state.client?.name ?? ''}`.trim(),
+      'Vos projets, vos échantillons et vos commandes, au même endroit.',
+    ],
+    projects: [
+      'Projets enregistrés',
+      'Reprenez un brouillon, suivez un échantillon ou relancez une référence.',
+    ],
+    orders: ['Commandes', 'Vos commandes et réassorts, avec leur livraison.'],
+  };
+  const [title, lead] = heads[section];
 
   view('tableau').replaceChildren(
     h(
@@ -2345,28 +2716,19 @@ function renderTableau() {
       h(
         'div',
         { class: 'view-head split-head' },
-        h(
-          'div',
-          {},
-          h('h1', {}, `Bonjour ${state.client?.name ?? ''}`.trim()),
-          h(
-            'p',
-            { class: 'lead' },
-            'Vos projets, vos échantillons et vos commandes, au même endroit.',
-          ),
-        ),
-        button('+ Nouveau projet', () => {
-          state.project = null;
-          state.universe = null;
-          show('univers');
-        }),
+        h('div', {}, h('h1', {}, title), h('p', { class: 'lead' }, lead)),
+        section === 'orders' ? null : button('+ Nouveau projet', newProject),
       ),
-      alertList,
-      h('h2', { class: 'section-title' }, 'Mes projets'),
-      projectGrid,
-      h('h2', { class: 'section-title' }, 'Mes commandes'),
-      orderPanel,
-      orderList,
+      section === 'dashboard' ? alertList : null,
+      section === 'dashboard'
+        ? h('h2', { class: 'section-title' }, 'Mes projets')
+        : null,
+      section === 'orders' ? null : projectGrid,
+      section === 'dashboard'
+        ? h('h2', { class: 'section-title' }, 'Mes commandes')
+        : null,
+      section === 'projects' ? null : orderPanel,
+      section === 'projects' ? null : orderList,
     ),
   );
 
@@ -2404,7 +2766,8 @@ function renderTableau() {
   refreshLists(drawAll);
 }
 
-// Relit projets et commandes, puis met à jour le compteur de l'en-tête
+// Relit projets et commandes, puis met à jour la barre latérale : compteur
+// « à suivre » et conversations
 function refreshLists(then: () => void = () => undefined) {
   Promise.all([
     api<ProjectSummary[]>('GET', '/projects'),
@@ -2413,26 +2776,10 @@ function refreshLists(then: () => void = () => undefined) {
     .then(([projects, orders]) => {
       state.projects = projects;
       state.orders = orders;
-      drawBadge();
+      renderSidebar();
       then();
     })
     .catch(() => undefined);
-}
-
-function drawBadge() {
-  const count = pendingCount(alertsFor(state.projects, state.orders));
-  const link = $('#to-dashboard');
-  link.replaceChildren(
-    'Tableau de bord',
-    ...nodes([
-      count > 0 &&
-        h(
-          'span',
-          { class: 'badge', 'aria-label': `${count} à suivre` },
-          String(count),
-        ),
-    ]),
-  );
 }
 
 function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {

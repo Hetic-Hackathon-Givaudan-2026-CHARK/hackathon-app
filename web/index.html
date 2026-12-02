@@ -5,103 +5,124 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#BE5800" />
     <title>Givaudan · Assistant</title>
+    <!-- Thème choisi dans la barre latérale (ADR 0025), appliqué avant le
+         premier affichage : pas de flash du thème clair -->
+    <script>
+      try {
+        var theme = localStorage.getItem('gv-theme');
+        if (theme === 'dark' || theme === 'light') {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch (error) {
+        // Stockage indisponible : le thème suit celui du système
+      }
+    </script>
   </head>
   <body>
-    <!-- Interface du prototype haute fidélité « The flavour that takes shape » (ADR 0018) -->
-    <header class="topbar">
-      <a class="brand" href="#" id="brand">
+    <!-- Interface du prototype « The flavour that takes shape » (ADR 0018),
+         en V2 : barre latérale, thème sombre (ADR 0025) -->
+
+    <!-- Téléphone : une barre en haut ouvre la barre latérale en tiroir -->
+    <header id="mobilebar" class="mobilebar" hidden>
+      <button
+        type="button"
+        id="menu-open"
+        class="sb-icon"
+        aria-label="Ouvrir le menu"
+        aria-controls="sidebar"
+        aria-expanded="false"
+      ></button>
+      <span class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
-        <strong>Givaudan · Assistant</strong>
-      </a>
-      <nav id="account" class="topnav" aria-label="Compte" hidden>
-        <button type="button" class="link-accent" id="to-dashboard">
-          Tableau de bord
-        </button>
-        <button type="button" class="link-accent" id="to-expert">
-          Parler à un expert
-        </button>
-        <span id="account-name" class="muted"></span>
-        <button type="button" class="link" id="logout">
-          Changer de compte
-        </button>
-      </nav>
+        <strong>Givaudan</strong>
+      </span>
     </header>
 
-    <nav id="progress" class="progress" aria-label="Étapes du parcours" hidden>
-      <ol>
-        <li>
-          <button type="button" data-step="univers">
-            <span class="bar"></span><span class="label">Univers</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" data-step="idee">
-            <span class="bar"></span><span class="label">Votre idée</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" data-step="propositions">
-            <span class="bar"></span><span class="label">Propositions</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" data-step="affinage">
-            <span class="bar"></span><span class="label">Affinage</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" data-step="echantillon">
-            <span class="bar"></span><span class="label">Échantillon</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" data-step="suivi">
-            <span class="bar"></span><span class="label">Suivi</span>
-          </button>
-        </li>
-      </ol>
-    </nav>
+    <aside id="sidebar" class="sidebar" aria-label="Menu" hidden></aside>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
-    <p id="notice" class="notice" role="status" hidden></p>
+    <div id="workspace" class="workspace">
+      <nav
+        id="progress"
+        class="progress"
+        aria-label="Étapes du parcours"
+        hidden
+      >
+        <ol>
+          <li>
+            <button type="button" data-step="univers">
+              <span class="bar"></span><span class="label">Univers</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-step="idee">
+              <span class="bar"></span><span class="label">Votre idée</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-step="propositions">
+              <span class="bar"></span><span class="label">Propositions</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-step="affinage">
+              <span class="bar"></span><span class="label">Affinage</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-step="echantillon">
+              <span class="bar"></span><span class="label">Échantillon</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" data-step="suivi">
+              <span class="bar"></span><span class="label">Suivi</span>
+            </button>
+          </li>
+        </ol>
+      </nav>
 
-    <main>
-      <!-- Connexion : comptes de démo (ADR 0011) -->
-      <section id="login" class="view login" hidden>
-        <span class="brand-dot big" aria-hidden="true"></span>
-        <h1>Bienvenue sur l'assistant Givaudan</h1>
-        <p class="lead">
-          Décrivez votre idée avec vos mots : l'assistant vous pose quelques
-          questions, vous propose trois références expliquées simplement, puis
-          vous accompagne jusqu'à l'échantillon et la commande.
-        </p>
-        <div class="accounts">
-          <button type="button" class="account" data-account="lea">
-            <strong>Continuer en tant que Léa</strong>
-            <span>NutriPeak Foods · boissons protéinées</span>
-          </button>
-          <button type="button" class="account" data-account="marc">
-            <strong>Continuer en tant que Marc</strong>
-            <span>Maison Éclat · cosmétiques</span>
-          </button>
-        </div>
-        <p class="hint">
-          Comptes de démonstration, sans mot de passe. Chaque compte ne voit que
-          ses propres projets et commandes.
-        </p>
-        <p class="hint">
-          Équipe Givaudan :
-          <a href="/intelligence">tableau de bord CHARK Intelligence</a>
-        </p>
-      </section>
+      <p id="notice" class="notice" role="status" hidden></p>
 
-      <section id="view-univers" class="view" hidden></section>
-      <section id="view-idee" class="view" hidden></section>
-      <section id="view-propositions" class="view" hidden></section>
-      <section id="view-affinage" class="view" hidden></section>
-      <section id="view-echantillon" class="view" hidden></section>
-      <section id="view-suivi" class="view" hidden></section>
-      <section id="view-tableau" class="view" hidden></section>
-    </main>
+      <main>
+        <!-- Connexion : comptes de démo (ADR 0011) -->
+        <section id="login" class="view login" hidden>
+          <span class="brand-dot big" aria-hidden="true"></span>
+          <h1>Bienvenue sur l'assistant Givaudan</h1>
+          <p class="lead">
+            Décrivez votre idée avec vos mots : l'assistant vous pose quelques
+            questions, vous propose trois références expliquées simplement, puis
+            vous accompagne jusqu'à l'échantillon et la commande.
+          </p>
+          <div class="accounts">
+            <button type="button" class="account" data-account="lea">
+              <strong>Continuer en tant que Léa</strong>
+              <span>NutriPeak Foods · boissons protéinées</span>
+            </button>
+            <button type="button" class="account" data-account="marc">
+              <strong>Continuer en tant que Marc</strong>
+              <span>Maison Éclat · cosmétiques</span>
+            </button>
+          </div>
+          <p class="hint">
+            Comptes de démonstration, sans mot de passe. Chaque compte ne voit
+            que ses propres projets et commandes.
+          </p>
+          <p class="hint">
+            Équipe Givaudan :
+            <a href="/intelligence">tableau de bord CHARK Intelligence</a>
+          </p>
+        </section>
+
+        <section id="view-univers" class="view" hidden></section>
+        <section id="view-idee" class="view" hidden></section>
+        <section id="view-propositions" class="view" hidden></section>
+        <section id="view-affinage" class="view" hidden></section>
+        <section id="view-echantillon" class="view" hidden></section>
+        <section id="view-suivi" class="view" hidden></section>
+        <section id="view-tableau" class="view" hidden></section>
+      </main>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
