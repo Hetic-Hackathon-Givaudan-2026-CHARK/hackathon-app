@@ -47,3 +47,4 @@ Nous choisissons l'option 2.
 - Positives : le prototype montré au jury et l'application ne font plus qu'un ; la contrainte « distinguer parfums et arômes » se voit dès le premier écran ; les questions de qualification se posent en conversation, plus naturellement qu'un formulaire.
 - Négatives, à accepter : une réécriture complète du front (`web/src/main.ts`, `web/src/style.css`) ; l'écran d'affinage diffère du deck, qu'il faut mettre à jour ; la scène reste une illustration, pas un rendu 3D.
 - À revoir si : le jeu de données fournit un jour des compositions réelles validées par Givaudan (la scène pourrait alors refléter leurs proportions), ou si le produit doit être bilingue.
+- Précisé par : [0029](0029-visuels-3d-des-ingredients-dans-la-scene.md) (2026-12-02). Une note de la scène affiche le visuel 3D de l'équipe produit quand il existe, sa forme sinon ; toujours sans pourcentage.

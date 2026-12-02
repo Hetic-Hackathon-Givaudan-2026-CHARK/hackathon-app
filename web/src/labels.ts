@@ -210,7 +210,30 @@ const SHAPES = [
   'border-radius: 24%; width: 78px; height: 78px; transform: rotate(12deg)',
 ];
 
-export function sceneNotes(profile: string): { name: string; style: string }[] {
+// Les visuels 3D de l'équipe produit (ADR 0029, #81), dans
+// web/public/img/ingredients : la première ligne qui reconnaît la note
+// l'emporte. Une note sans visuel garde sa forme.
+const NOTE_VISUALS: [RegExp, string][] = [
+  [/vanill/, 'vanille'],
+  [/miel/, 'miel'],
+  [/café|expresso|espresso|moka/, 'cafe'],
+  [/chocolat|cacao/, 'chocolat'],
+  [/pralin|noisette|pâte à tartiner|gianduja/, 'pate-a-tartiner'],
+  [/yaourt|yog/, 'yaourt'],
+  [/crèm|crem/, 'creme'],
+  [/\blait|lact/, 'lait'],
+  [/menthe/, 'menthe'],
+  [/cannelle/, 'cannelle'],
+  [/coco|monoï|monoi/, 'coco'],
+  [/banane/, 'banane'],
+];
+
+export type SceneNote = { name: string; style: string; image?: string };
+
+export function sceneNotes(profile: string): SceneNote[] {
+  // Un même visuel ne revient pas deux fois dans une scène (« noisette » et
+  // « praliné ») : la seconde note garde sa forme
+  const used = new Set<string>();
   return profile
     .split(',')
     .map((note) => note.trim())
@@ -221,9 +244,13 @@ export function sceneNotes(profile: string): { name: string; style: string }[] {
       const [, dark, light] = NOTE_COLORS.find(([pattern]) =>
         pattern.test(lower),
       ) ?? [null, '#9c7034', '#ecd3a6'];
+      const visual = NOTE_VISUALS.find(([pattern]) => pattern.test(lower))?.[1];
+      const image = visual && !used.has(visual) ? visual : undefined;
+      if (image) used.add(image);
       return {
         name: name.charAt(0).toUpperCase() + name.slice(1),
         style: `${SHAPES[index % SHAPES.length]}; background: radial-gradient(circle at 35% 30%, ${light} 0%, ${dark} 100%)`,
+        ...(image && { image: `/img/ingredients/${image}.png` }),
       };
     });
 }
