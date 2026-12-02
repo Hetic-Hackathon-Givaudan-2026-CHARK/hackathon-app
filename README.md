@@ -1,5 +1,7 @@
 # Hackathon App
 
+**Lien public : <https://hackathon-app-d0tm.onrender.com>** (tableau de bord interne : <https://hackathon-app-d0tm.onrender.com/intelligence>). Après une pause, la première page peut mettre une minute à s'afficher, le temps que le serveur se réveille ([ADR 0024](./docs/adr/0024-deploiement.md)).
+
 Prototype de commande accompagnée pour les petites entreprises clientes de Givaudan (thématique 2) :
 
 - le client décrit son besoin avec ses mots et reçoit trois références expliquées simplement ;
@@ -201,7 +203,7 @@ npm run db:generate-seed -w api
 
 ### Production : Render et Neon
 
-La démo est en ligne sur Render (image Docker), avec PostgreSQL chez Neon ([ADR 0024](./docs/adr/0024-deploiement.md)). Render redéploie à chaque fusion sur `main` ; pour revenir en arrière, « Rollback » dans sa console.
+La démo est en ligne sur <https://hackathon-app-d0tm.onrender.com>, hébergée par Render (image Docker), avec PostgreSQL chez Neon ([ADR 0024](./docs/adr/0024-deploiement.md)). Render redéploie à chaque fusion sur `main` ; pour revenir en arrière, « Rollback » dans sa console.
 
 - **Variables, dans la console Render (jamais dans l'image) :** `DATABASE_URL` (Neon, avec `sslmode=require`), `DATA_API_URL`, `PSEUDONYM_KEY` (propre à la production), `NODE_ENV=production`, `COOKIE_SECURE=1`. Contrôle de santé : `/api/health`.
 - **Base :** `db/init/` n'est pas joué sur une base managée. Une seule fois, dans l'ordre : `psql "$DATABASE_URL" -f db/init/001-schema.sql`, puis `002` à `005`. Si le port 5432 est bloqué, collez les scripts dans l'éditeur SQL de la console Neon.
