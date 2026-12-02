@@ -1536,6 +1536,15 @@ button:disabled {
   transition: all 0.3s;
 }
 
+/* Visuel 3D d'une note (ADR 0029), à la taille des formes */
+.scene-visual {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  filter: drop-shadow(0 16px 14px rgba(60, 40, 20, 0.3));
+}
+
 .scene-name {
   font-size: 14px;
   font-weight: 600;

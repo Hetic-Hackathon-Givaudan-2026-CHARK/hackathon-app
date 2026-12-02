@@ -1566,11 +1566,22 @@ function scene(title: string, proposition?: Proposition) {
         h(
           'div',
           { class: 'scene-item' },
-          h('span', {
-            class: 'scene-shape',
-            style: note.style,
-            'aria-hidden': 'true',
-          }),
+          // ADR 0029 : le visuel 3D de la note s'il existe, sinon sa forme ;
+          // décoratif, le nom est écrit dessous
+          note.image
+            ? h('img', {
+                class: 'scene-visual',
+                src: note.image,
+                alt: '',
+                width: 96,
+                height: 96,
+                decoding: 'async',
+              })
+            : h('span', {
+                class: 'scene-shape',
+                style: note.style,
+                'aria-hidden': 'true',
+              }),
           h('span', { class: 'scene-name' }, note.name),
         ),
       ),
