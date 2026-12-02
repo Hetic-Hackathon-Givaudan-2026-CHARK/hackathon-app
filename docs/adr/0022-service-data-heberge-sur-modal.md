@@ -1,6 +1,6 @@
 # 0022. Service Data hébergé sur Modal : une URL fixe, un réveil au démarrage de l'API, des délais client inchangés
 
-- Statut : acceptée
+- Statut : acceptée ; URL Modal, en-tête ngrok et maintien éveillé remplacés par [0028](0028-service-data-par-tunnel-ngrok-pour-la-demo.md)
 - Date : 2026-12-01
 - Décideurs : Bryan (tech), avec l'équipe Data
 

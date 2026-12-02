@@ -204,8 +204,8 @@ function fallbackWarning(reason: string, base: Base | undefined): string {
 // --- Le pipeline Pandas de l'équipe Data ---
 
 async function callPipeline(rows: ProjectFact[]): Promise<DataEnvelope> {
-  // Le délai d'« Actualiser » : si le serveur Modal dort, le repli
-  // s'applique au lieu d'attendre son réveil (ADR 0022)
+  // Le délai d'« Actualiser » : si le service Data ne répond pas, le repli
+  // s'applique au lieu de l'attendre (ADR 0022)
   const response = await callData(
     '/analytics/refresh',
     AbortSignal.timeout(config.dataAnalyticsTimeoutMs),

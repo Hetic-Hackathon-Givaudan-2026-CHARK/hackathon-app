@@ -230,9 +230,10 @@ describe('parcours 1 : succès autonome', () => {
     assert.equal(received?.contract_version, '1.0');
     assert.ok(received!.projects_fact.every((item) => item.source === 'app'));
     assert.doesNotMatch(JSON.stringify(received), /CL-\d+/);
-    // Service sur Modal (ADR 0022) : plus d'en-tête de ngrok
+    // Tunnel ngrok de la démo (ADR 0028) : l'en-tête écarte sa page
+    // d'avertissement
     assert.equal(receivedHeaders['content-type'], 'application/json');
-    assert.equal(receivedHeaders['ngrok-skip-browser-warning'], undefined);
+    assert.equal(receivedHeaders['ngrok-skip-browser-warning'], 'true');
   });
 });
 
