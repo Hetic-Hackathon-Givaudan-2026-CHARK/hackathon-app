@@ -247,3 +247,23 @@
 .coherence.is-ko {
   color: #b3261e;
 }
+
+/* En-tête de cette page interne : l'interface client a remplacé le sien par
+   une barre latérale (ADR 0025) */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.topnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+  font-size: 14px;
+}

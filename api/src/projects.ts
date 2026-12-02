@@ -2,10 +2,11 @@
 // un projet d'un autre client est introuvable, donc 404 (ADR 0011).
 import { Router, type Response } from 'express';
 import {
-  UNIVERSES,
+  glossaryOf,
   type Product,
   type StoredProposition,
   type Universe,
+  UNIVERSES,
 } from './catalogue.js';
 import {
   applicationOf,
@@ -17,6 +18,7 @@ import {
 import { config } from './config.js';
 import { db } from './db.js';
 import { recordEvent, recordUnmet } from './events.js';
+import { type Lang, langOf } from './i18n.js';
 import { buildPropositions, loadCatalogue } from './propositions.js';
 import {
   isComplete,
@@ -87,7 +89,11 @@ const needOf = (row: ProjectRow): Need => ({
 
 // ADR 0020 : après le classement, inchangé, chaque référence proposée est
 // évaluée sur les critères de compatibilité
-async function compatibilityOf(row: ProjectRow, catalogue?: Product[]) {
+async function compatibilityOf(
+  row: ProjectRow,
+  catalogue?: Product[],
+  lang: Lang = 'fr',
+) {
   const products = new Map(
     (catalogue ?? (await loadCatalogue(row.universe))).map((p) => [p.id, p]),
   );
@@ -95,7 +101,16 @@ async function compatibilityOf(row: ProjectRow, catalogue?: Product[]) {
   const evaluated = row.propositions.flatMap(({ productId, ...rest }) => {
     const product = products.get(productId);
     return product
-      ? [{ product, ...rest, compatibility: evaluate(product, need) }]
+      ? [
+          {
+            product,
+            ...rest,
+            // ADR 0025 : « En clair » suit la langue de la requête ; la
+            // raison enregistrée garde la langue de sa création
+            ...(lang !== 'fr' && { glossary: glossaryOf(product, lang) }),
+            compatibility: evaluate(product, need, lang),
+          },
+        ]
       : [];
   });
   return {
@@ -137,10 +152,15 @@ async function recordShown(row: ProjectRow): Promise<void> {
 
 // Forme du contrat (schéma Project) : les fiches produit sont relues dans le
 // catalogue de l'univers du projet, jamais dans l'autre.
-async function toProject(row: ProjectRow, catalogue?: Product[]) {
+async function toProject(
+  row: ProjectRow,
+  lang: Lang = 'fr',
+  catalogue?: Product[],
+) {
   const { products, propositions, summary } = await compatibilityOf(
     row,
     catalogue,
+    lang,
   );
   const chosen = row.selected_product_id
     ? products.get(row.selected_product_id)
@@ -164,7 +184,7 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
     }),
     ...(row.adjustments && { adjustments: row.adjustments }),
     ...(row.qualification && { qualification: row.qualification }),
-    ...(await offerOf(row).then(
+    ...(await offerOf(row, lang).then(
       (sampleOffer) => sampleOffer && { sampleOffer },
     )),
     ...(await loadVersions(row.id).then(
@@ -183,6 +203,7 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
         qualification: row.qualification,
         product: chosen,
         adjustments: row.adjustments,
+        lang,
       }),
     }),
   };
@@ -190,13 +211,14 @@ async function toProject(row: ProjectRow, catalogue?: Product[]) {
 
 // ADR 0016 : l'offre d'échantillon, dès que la référence et les 4 réponses
 // sont connues
-const offerOf = (row: ProjectRow) =>
+const offerOf = (row: ProjectRow, lang: Lang = 'fr') =>
   row.selected_product_id && isComplete(row.qualification)
     ? offerFor(
         row.client_id,
         row.selected_product_id,
         row.qualification!,
         row.id,
+        lang,
       )
     : Promise.resolve(undefined);
 
@@ -297,6 +319,7 @@ projects.post('/', async (req, res) => {
     clientOf(res),
     parsed.brief,
     parsed.universe,
+    langOf(res),
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
@@ -330,13 +353,13 @@ projects.post('/', async (req, res) => {
     application: applicationOf(needOf(created))?.label ?? null,
   });
   await recordShown(created);
-  res.status(201).json(await toProject(created));
+  res.status(201).json(await toProject(created, langOf(res)));
 });
 
 projects.get('/:id', async (req, res) => {
   const project = await findProject(clientOf(res).id, req.params.id);
   if (!project) return notFound(res);
-  res.json(await toProject(project));
+  res.json(await toProject(project, langOf(res)));
 });
 
 projects.patch('/:id', async (req, res) => {
@@ -432,7 +455,8 @@ projects.patch('/:id', async (req, res) => {
     if (project.status === 'draft') set('status', 'brief_validated');
   }
 
-  if (updates.length === 0) return res.json(await toProject(project));
+  if (updates.length === 0)
+    return res.json(await toProject(project, langOf(res)));
   const { rows } = await db.query(
     `UPDATE projects SET ${updates.join(', ')}, updated_at = now()
      WHERE id = $1 AND client_id = $2 AND status = $3 RETURNING ${COLUMNS}`,
@@ -443,7 +467,7 @@ projects.patch('/:id', async (req, res) => {
   }
   // De nouvelles réponses peuvent rendre le besoin non couvert
   if (body.qualification !== undefined) await trackCompatibility(rows[0]);
-  res.json(await toProject(rows[0]));
+  res.json(await toProject(rows[0], langOf(res)));
 });
 
 projects.post('/:id/propositions', async (req, res) => {
@@ -461,6 +485,7 @@ projects.post('/:id/propositions', async (req, res) => {
     clientOf(res),
     parsed.brief,
     parsed.universe,
+    langOf(res),
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
@@ -494,7 +519,7 @@ projects.post('/:id/propositions', async (req, res) => {
   );
   if (rows.length === 0) return badRequest(res, 'Le brief est déjà validé');
   await recordShown(rows[0]);
-  res.json(await toProject(rows[0]));
+  res.json(await toProject(rows[0], langOf(res)));
 });
 
 // ADR 0020 : le client confirme que la recommandation correspond à son
@@ -517,7 +542,7 @@ projects.post('/:id/confirm-recommendation', async (req, res) => {
   }
   // Rejouer la confirmation ne change pas son horodatage
   if (project.recommendation_confirmed_at) {
-    return res.json(await toProject(project));
+    return res.json(await toProject(project, langOf(res)));
   }
   const { rows } = await db.query(
     `UPDATE projects SET recommendation_confirmed_at = now(), updated_at = now()
@@ -532,7 +557,7 @@ projects.post('/:id/confirm-recommendation', async (req, res) => {
   await recordEvent(project.id, 'recommendation_confirmed', {
     productId: project.selected_product_id,
   });
-  res.json(await toProject(rows[0]));
+  res.json(await toProject(rows[0], langOf(res)));
 });
 
 projects.post('/:id/next-step', async (req, res) => {
@@ -566,7 +591,7 @@ projects.post('/:id/next-step', async (req, res) => {
     choice === 'sample'
       ? sampleOrdered.includes(project.status)
       : project.status === 'expert_requested';
-  if (alreadyDone) return res.json(await toProject(project));
+  if (alreadyDone) return res.json(await toProject(project, langOf(res)));
   if (
     choice === 'expert' &&
     !['draft', 'brief_validated'].includes(project.status)
@@ -578,7 +603,7 @@ projects.post('/:id/next-step', async (req, res) => {
   // qualifié et que la référence est autorisée sur le marché visé
   let terms: 'free' | 'paid' | null = null;
   if (choice === 'sample') {
-    const offer = await offerOf(project);
+    const offer = await offerOf(project, langOf(res));
     if (!offer) {
       return badRequest(res, 'Répondez aux 4 questions sur votre projet');
     }
@@ -617,7 +642,7 @@ projects.post('/:id/next-step', async (req, res) => {
       from: project.status === 'draft' ? 'propositions' : 'echantillon',
     });
   }
-  res.json(await toProject(rows[0]));
+  res.json(await toProject(rows[0], langOf(res)));
 });
 
 // Retour après test : le client note la version reçue, puis la valide ou
@@ -686,5 +711,5 @@ projects.post('/:id/feedback', async (req, res) => {
     decision: feedback.decision,
   });
   if (next) simulateShipping(project.id, clientId);
-  res.json(await toProject(rows[0]));
+  res.json(await toProject(rows[0], langOf(res)));
 });

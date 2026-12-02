@@ -1,6 +1,7 @@
 // Types et appels du contrat openapi.yaml. Le navigateur ne parle qu'à /api
 // (ADR 0007) et n'envoie jamais d'identifiant de client : la session est dans
 // un cookie HttpOnly posé par l'API (ADR 0011).
+import { lang, t } from './i18n';
 
 export type Universe = 'fragrance' | 'flavor';
 
@@ -196,7 +197,11 @@ export async function api<T>(
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    // ADR 0025 : l'API rédige ses textes dans la langue de l'interface
+    headers: {
+      'Accept-Language': lang(),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 204) return undefined as T;
@@ -204,7 +209,7 @@ export async function api<T>(
   if (!response.ok) {
     throw new ApiError(
       response.status,
-      data.error ?? `Erreur ${response.status}`,
+      data.error ?? t('Erreur {status}', { status: response.status }),
     );
   }
   return data as T;

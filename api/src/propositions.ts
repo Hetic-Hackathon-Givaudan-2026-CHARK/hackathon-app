@@ -11,6 +11,7 @@ import {
 import { config } from './config.js';
 import { type DataSource, searchData } from './data.js';
 import { db } from './db.js';
+import type { Lang } from './i18n.js';
 import { explainRanking, rankCatalogue } from './ranking.js';
 import type { Client } from './session.js';
 
@@ -77,6 +78,8 @@ export async function buildPropositions(
   client: Client,
   brief: string,
   forcedUniverse?: Universe,
+  // ADR 0025 : les explications sont rédigées dans la langue de la requête
+  lang: Lang = 'fr',
 ): Promise<{ universe: Universe; propositions: StoredProposition[] }> {
   const universe = forcedUniverse ?? guessUniverse(brief);
   const catalogue = await loadCatalogue(universe);
@@ -130,7 +133,8 @@ export async function buildPropositions(
       defaultProposition(
         entry.product,
         entry.matchScore,
-        reasons.get(entry.product.id) ?? explainRanking(brief, entry),
+        reasons.get(entry.product.id) ?? explainRanking(brief, entry, lang),
+        lang,
       ),
     ),
   };

@@ -1,5 +1,7 @@
 # Hackathon App
 
+**Lien public : <https://hackathon-app-d0tm.onrender.com>** (tableau de bord interne : <https://hackathon-app-d0tm.onrender.com/intelligence>). Après une pause, la première page peut mettre une minute à s'afficher, le temps que le serveur se réveille ([ADR 0024](./docs/adr/0024-deploiement.md)).
+
 Prototype de commande accompagnée pour les petites entreprises clientes de Givaudan (thématique 2) :
 
 - le client décrit son besoin avec ses mots et reçoit trois références expliquées simplement ;
@@ -98,12 +100,24 @@ Sous Windows, les changements de fichiers ne sont pas toujours détectés dans l
 
 ### Parcours de démo
 
-L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](./docs/adr/0018-interface-du-prototype-haute-fidelite.md)) : 6 étapes et un tableau de bord.
+L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](./docs/adr/0018-interface-du-prototype-haute-fidelite.md)) : 6 étapes et un tableau de bord. Depuis sa V2 ([ADR 0025](./docs/adr/0025-interface-v2-barre-laterale-theme-sombre-langues.md)), une barre latérale remplace l'en-tête :
+
+- en haut : « + Nouveau projet », Tableau de bord, Projets enregistrés, Commandes, Parler à un expert ;
+- au milieu : les conversations, une par projet. Un clic rouvre le projet à son étape, et « Votre idée » retrace l'échange ;
+- en bas : Mode sombre (par défaut, le thème du système), Réglages, et le profil.
+
+Elle se replie en rail d'icônes ; sur téléphone, elle s'ouvre en tiroir depuis la barre du haut.
+
+**Langues** (#64) : français par défaut, anglais et allemand, à choisir dans **Réglages**. Le choix est gardé dans le navigateur, et changer de langue ne fait pas quitter l'étape en cours.
+
+- **Interface :** chaque texte passe par `t()`. Le texte français sert de clé, comme avec gettext, et `web/src/i18n/en.ts` et `de.ts` le traduisent. Un test (`web/test/i18n.test.ts`) refuse un texte sans traduction.
+- **API :** l'assistant comprend aussi un brief écrit en anglais ou en allemand. L'API rédige dans la langue reçue par `Accept-Language` les explications, « En clair », le radar, la compatibilité, l'offre d'échantillon et les erreurs.
+- **Restent en français :** les fiches du catalogue ([ADR 0025](./docs/adr/0025-interface-v2-barre-laterale-theme-sombre-langues.md)) et CHARK Intelligence.
 
 1. Ouvrez [http://localhost:5173](http://localhost:5173) et choisissez **Continuer en tant que Léa** (NutriPeak Foods, `CL-002`).
 2. **Univers** : « Taste & Wellbeing » (arômes) ou « Fragrance & Beauty » (parfums) : deux parcours distincts dès le premier écran.
 3. **Votre idée** : décrivez le projet à l'assistant, par exemple « Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée, vendue en France ». Il redit ce qu'il a compris (type de produit, contrainte, marché, volume, échéance) et ne pose que les questions de qualification restantes ([ADR 0016](./docs/adr/0016-qualifier-le-projet-avant-l-echantillon.md)) : ici, le volume annuel et le lancement. Les réponses se donnent en un clic. Sous les trois façons de commencer, « Repartir d'une de vos références » propose les produits déjà commandés ou testés par le client.
-4. **Propositions** : trois références, la scène de leurs notes, leurs badges (statut, certifications), leur fiche (prix indicatif, commande minimale, délai, marchés), « En clair » et « Pourquoi cette référence ? ». Le petit assistant accepte un détail (« plutôt pour une gamme bio ») et relance la recherche.
+4. **Propositions** : trois références et la scène de leurs notes. Chaque carte se lit d'un coup d'œil : le nom et les notes ; ouverte, les tags (naturalité, certifications, statut s'il limite l'échantillon), « En clair », « Pourquoi cette référence ? » et les notes de la fiche. Ni score, ni prix, ni conformité sur la carte : la compatibilité s'affiche à l'affinage, le prix au devis de commande. Le petit assistant accepte un détail (« plutôt pour une gamme bio ») et relance la recherche.
 5. **Affinage** : trois réglages indépendants, sans dosage ni total, et la synthèse en direct. Les 4 réponses sur le projet restent corrigeables, y compris celles que l'assistant a déduites de la phrase.
    - Le **radar sensoriel** ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)) superpose trois tracés : le besoin initial, la référence recommandée et le profil personnalisé.
    - Le **score** dit en points ce que chaque axe apporte. Bouger un curseur met à jour la scène, le radar et le score (« +17 pts »).
@@ -111,11 +125,11 @@ L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](
 6. **Échantillon** : le résumé de la demande, puis la confirmation « Oui, cette recommandation correspond à mon besoin ». Elle est horodatée et ouvre la demande d'échantillon ([ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md)).
    - Ensuite, trois choix : l'échantillon (offert, facturé ou expert d'abord selon les réponses), un expert, ou enregistrer le projet.
    - Avec « Vanille Amande » (diffusion restreinte), l'écran oriente vers un expert.
-7. **Suivi** : la frise passe à « Expédié » après quelques secondes (simulation de démo). Ouvrez ensuite, depuis le **Tableau de bord**, « Shake mangue passion allégé en sucre ». L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle coûte 350 €, car V1 à V3 sont incluses d'après la FAQ Data.
+7. **Suivi** : la frise passe à « Expédié » après quelques secondes (simulation de démo). Ouvrez ensuite « Shake mangue passion allégé en sucre » depuis les conversations de la barre latérale. L'historique reprend les vrais retours du jeu de données Data (V1 notée 5/10, V2 notée 7/10). Notez la V3, puis validez-la, ou demandez une V4 : elle coûte 350 €, car V1 à V3 sont incluses d'après la FAQ Data.
 8. **Commande et réassort** ([ADR 0017](./docs/adr/0017-commandes-et-reassorts.md)) : une fois la version validée, le suivi propose de commander, avec un devis recalculé à chaque changement (prix de la fiche, remise de 5 % dès 500 kg et de 10 % dès 1 000 kg, quantité minimale, livraison estimée). Dans le **Tableau de bord**, « Mes commandes » reprend les commandes du jeu Data, et « Commander à nouveau » relance un réassort en un clic.
-9. **Tableau de bord** : « À suivre » rassemble les notifications proactives, calculées à partir des projets et commandes du client : avis attendu sur un échantillon, version validée à commander, commande en retard, livraison proche et prochain réassort estimé d'après le rythme des commandes passées (Léa : Mangue Passion tous les 75 jours environ, avec la quantité moyenne préremplie). Le compteur de l'en-tête affiche ce qui demande une action.
+9. **Tableau de bord** : « À suivre » rassemble les notifications proactives, calculées à partir des projets et commandes du client : avis attendu sur un échantillon, version validée à commander, commande en retard, livraison proche et prochain réassort estimé d'après le rythme des commandes passées (Léa : Mangue Passion tous les 75 jours environ, avec la quantité moyenne préremplie). Le compteur à côté de « Tableau de bord », dans la barre latérale, affiche ce qui demande une action.
 
-Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
+Pour montrer le cloisonnement ([ADR 0011](./docs/adr/0011-comptes-de-demo-et-cloisonnement.md)) : **Réglages**, **Changer de compte**, puis **Continuer en tant que Marc** (Maison Éclat, `CL-001`). Sa liste de projets est différente, et aucun projet de Léa n'est accessible.
 
 ### CHARK Intelligence : le tableau de bord interne
 
@@ -201,7 +215,7 @@ npm run db:generate-seed -w api
 
 ### Production : Render et Neon
 
-La démo est en ligne sur Render (image Docker), avec PostgreSQL chez Neon ([ADR 0024](./docs/adr/0024-deploiement.md)). Render redéploie à chaque fusion sur `main` ; pour revenir en arrière, « Rollback » dans sa console.
+La démo est en ligne sur <https://hackathon-app-d0tm.onrender.com>, hébergée par Render (image Docker), avec PostgreSQL chez Neon ([ADR 0024](./docs/adr/0024-deploiement.md)). Render redéploie à chaque fusion sur `main` ; pour revenir en arrière, « Rollback » dans sa console.
 
 - **Variables, dans la console Render (jamais dans l'image) :** `DATABASE_URL` (Neon, avec `sslmode=require`), `DATA_API_URL`, `PSEUDONYM_KEY` (propre à la production), `NODE_ENV=production`, `COOKIE_SECURE=1`. Contrôle de santé : `/api/health`.
 - **Base :** `db/init/` n'est pas joué sur une base managée. Une seule fois, dans l'ordre : `psql "$DATABASE_URL" -f db/init/001-schema.sql`, puis `002` à `005`. Si le port 5432 est bloqué, collez les scripts dans l'éditeur SQL de la console Neon.
