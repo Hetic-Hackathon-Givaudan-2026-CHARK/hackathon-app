@@ -1,6 +1,6 @@
 # 0018. L'interface suit le prototype haute fidélité : univers d'abord, assistant en conversation, 6 étapes
 
-- Statut : acceptée
+- Statut : acceptée ; en-tête, langue et thème remplacés par [0025](0025-interface-v2-barre-laterale-theme-sombre-langues.md)
 - Date : 2026-11-28
 - Décideurs : Bryan (tech), sur la référence de design fixée par l'équipe le 2026-11-28
 
