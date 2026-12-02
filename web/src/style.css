@@ -2514,6 +2514,137 @@ input[type='range']:disabled {
   font-size: 14px;
 }
 
+/* Suivi d'une demande à un expert (#78) : 5 étapes, l'étape en cours en
+   orange clair */
+.expert-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1000px) {
+  .expert-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.expert-steps li {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.expert-steps li.is-current {
+  border: 2px solid var(--accent);
+  background: var(--tag-bg);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.step-number {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--draft-bg);
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.expert-steps li.is-current .step-number {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.step-state {
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.expert-steps li.is-current .step-state {
+  color: var(--accent-text);
+}
+
+.request-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.tracking-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .tracking-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tracking-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tracking-side .secondary {
+  align-self: flex-start;
+}
+
+/* Le résumé de la demande se lit de haut en bas. En grille plutôt qu'en
+   flex colonne : la liste y garde la hauteur de ses lignes réelles */
+.summary.request-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.request-orientations {
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.request-orientations ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* Envoi d'une demande échoué (#78) : le message et « Réessayer » */
+.error-box {
+  padding: 12px 16px;
+  border: 1px solid var(--danger-line);
+  border-radius: 4px;
+  background: var(--danger-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 /* Le type d'une carte de suivi, au-dessus de son titre (#89) */
 .alert-tag {
   display: inline-block;

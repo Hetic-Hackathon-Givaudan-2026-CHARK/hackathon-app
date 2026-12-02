@@ -566,4 +566,29 @@ export const EN: Record<string, string> = {
     '{project} A Givaudan expert will pick up your request: follow it here.',
   'Commande {id} en cours': 'Order {id} in progress',
   '{order}. Statut : {status}.': '{order}. Status: {status}.',
+  Réessayer: 'Try again',
+  'En attente d’examen': 'Pending review',
+  'Votre demande est dans la file des experts.':
+    'Your request is in the expert queue.',
+  'En cours d’examen': 'In review',
+  'Un expert étudie votre demande.': 'An expert is reviewing your request.',
+  'L’expert confirme la référence et vos réglages.':
+    'The expert confirms the reference and your settings.',
+  'Commande lancée': 'Order launched',
+  'La production est en cours de planification.':
+    'Production is being planned.',
+  'Votre commande est arrivée.': 'Your order has arrived.',
+  Produit: 'Product',
+  'Envoyée le': 'Submitted on',
+  'Résumé de la demande': 'Request summary',
+  'Modifier les réglages': 'Edit the settings',
+  'Retour au tableau de bord': 'Back to dashboard',
+  'Votre demande est envoyée': 'Your request is submitted',
+  'Avancement de la demande': 'Request progress',
+  'Un expert Givaudan va reprendre votre demande sous peu. Vous pouvez encore ajuster vos réglages jusqu’au début de l’examen.':
+    'A Givaudan expert will pick up your request shortly. You can still adjust your settings until the review starts.',
+  'Modifier ma demande': 'Edit my request',
+  'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.':
+    'Direct chat with an expert and meeting booking are coming soon, under “Talk to an expert” in the sidebar.',
+  'Vos demandes à un expert': 'Your requests to an expert',
 };

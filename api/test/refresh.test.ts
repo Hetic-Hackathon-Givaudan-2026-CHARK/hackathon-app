@@ -210,6 +210,13 @@ describe('parcours 1 : succès autonome', () => {
       choice: 'sample',
     });
     assert.equal(project.status, 'sample_preparing');
+    // Échantillon commandé : les réglages sont figés (#78)
+    const frozen = await fetch(`${base}/projects/${project.id}`, {
+      method: 'PATCH',
+      headers: { cookie: lea, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adjustments: { temperature: 'fresh' } }),
+    });
+    assert.equal(frozen.status, 400);
 
     const after = await refresh();
     assert.equal(after.source, 'data');
@@ -253,6 +260,15 @@ describe('parcours 2 : besoin non couvert', () => {
     project = await send('POST', `/projects/${project.id}/next-step`, marc, {
       choice: 'expert',
     });
+    assert.equal(project.status, 'expert_requested');
+    // #78 : la demande a sa date, et reste modifiable tant qu'aucun expert
+    // ne l'a reprise
+    assert.ok(Date.parse(project.expertRequestedAt) > 0);
+    project = await send('PATCH', `/projects/${project.id}`, marc, {
+      adjustments: { sweetness: 'pronounced' },
+      qualification: { constraint: 'allergens' },
+    });
+    assert.equal(project.adjustments.sweetness, 'pronounced');
     assert.equal(project.status, 'expert_requested');
 
     const { rows } = await query(
