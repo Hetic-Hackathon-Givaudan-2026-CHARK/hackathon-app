@@ -1,6 +1,6 @@
 # 0026. Le service Data filtre par client avant sa recherche, l'API garde son filtre
 
-- Statut : proposée
+- Statut : acceptée
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), équipe Data
 
@@ -41,5 +41,5 @@ Côté API :
 
 - Positives : un client ne reçoit plus, même en transit, les données d'un autre ; les 10 sources demandées sont toutes utilisables ; `/ask` devient possible.
 - Négatives, à accepter : l'identifiant `CL-…` du client est envoyé au service Data à chaque recherche. Ce sont des identifiants du jeu de données synthétique partagé, pas des données réelles. Les KPI de [0020](0020-chark-intelligence-et-north-star.md) restent pseudonymisés.
-- La copie du contrat [`docs/contrats/data-api.openapi.json`](../contrats/data-api.openapi.json) passe en 2.1.0 quand l'équipe Data livre ; cet ADR passe alors à « acceptée ».
+- Livré par l'équipe Data le 2026-12-02 (`equipe10`, PR #14, API 2.1.0, 216 tests dont `tests/test_client_filter.py`). La copie du contrat [`docs/contrats/data-api.openapi.json`](../contrats/data-api.openapi.json) est en 2.1.0. Le service sur Modal étant coupé, le contrôle sur le service réel reste à faire à sa remise en ligne : une recherche de Marc (`CL-001`) ne renvoie aucun document de Léa (`CL-002`).
 - Précise : [0008](0008-integration-du-service-data.md), pour le cloisonnement.
