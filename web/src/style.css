@@ -1115,18 +1115,62 @@ button:disabled {
   gap: 16px;
 }
 
+/* #76 : trois cartes grises, texte à gauche */
 .starter {
-  min-height: 100px;
-  padding: 20px;
-  border: 1px solid var(--card-line);
+  min-height: 72px;
+  padding: 16px 20px;
+  border: 1px solid var(--line-soft);
   border-radius: 12px;
-  background: var(--paper);
+  background: var(--pill);
   font-size: 15px;
+  text-align: left;
 }
 
 .starter:hover {
-  border-color: var(--accent-link);
-  background: var(--soft);
+  border-color: var(--line-strong);
+  background: var(--pill-hover);
+}
+
+/* Le badge de l'univers choisi et la salutation (#76) */
+.universe-badge-row {
+  display: flex;
+  justify-content: center;
+}
+
+.universe-badge {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--tag-bg);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.welcome-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.welcome-head .lead {
+  color: var(--muted);
+}
+
+/* Retour en icône (#76, #78) */
+.icon-back {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  display: inline-grid;
+  place-items: center;
+}
+
+.icon-back:hover {
+  background: var(--hover);
 }
 
 .messages {
@@ -1300,25 +1344,122 @@ button:disabled {
   font-size: 15px;
 }
 
+/* « Besoin d'inspiration ? » : une ligne, de petits tags gris (#76) */
 .inspiration {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  justify-content: center;
+  gap: 8px 12px;
 }
 
 .inspiration p {
-  font-size: 18px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .inspiration .chips {
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
 }
 
-.inspiration.history p {
-  font-size: 15px;
+/* L'en-tête court de l'affinage (#77) : le nom de la référence en italique,
+   et les règles des réglages dans une info-bulle */
+.tune-ref {
+  font-weight: 400;
+}
+
+.section-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Le panneau des réglages est collé au bord droit : l'info-bulle prend sa
+   largeur, sous le titre, pour ne jamais sortir de l'écran */
+.section-head .info-wrap {
+  position: static;
+}
+
+.section-head .info-bubble {
+  right: 0;
+  width: auto;
+  max-width: none;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.info-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.info-tip {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+}
+
+.info-tip:hover,
+.info-tip[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.info-bubble {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease,
+    visibility 150ms;
+}
+
+.info-tip:focus-visible + .info-bubble,
+.info-tip[aria-expanded='true'] + .info-bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* Le survol seulement là où il existe : sur un écran tactile, c'est le
+   toucher qui ouvre et referme */
+@media (hover: hover) {
+  .info-wrap:hover .info-bubble {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-bubble {
+    transition: none;
+  }
 }
 
 /* --- 3 et 4. Scène et panneau --- */

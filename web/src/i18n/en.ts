@@ -84,10 +84,7 @@ export const EN: Record<string, string> = {
   'Je veux découvrir de nouveaux ingrédients pour ':
     'I want to discover new ingredients for ',
   '← Retour': '← Back',
-  'Parcours {universe}': '{universe} journey',
   'Nouvelle conversation': 'New conversation',
-  'Je suis l’assistant Givaudan,': 'I’m the Givaudan assistant,',
-  'je suis là pour vous guider !': 'I’m here to guide you!',
   'Repartir d’une de vos références': 'Start again from one of your references',
   'Je cherche quelque chose de proche de {name}, pour ':
     'I’m looking for something close to {name}, for ',
@@ -144,10 +141,6 @@ export const EN: Record<string, string> = {
     'Criteria kept apart from the radar: they don’t change the sensory score.',
   'Affinez votre arôme': 'Fine-tune your flavour',
   'Affinez votre parfum': 'Fine-tune your fragrance',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Three independent settings, three levels each: they are directions for the flavourist, not dosages. There is nothing to split and no total to reach.',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Three independent settings, three levels each: they are directions for the perfumer, not dosages. There is nothing to split and no total to reach.',
   'La suite du projet est lancée : ces réglages sont figés.':
     'The next stage of the project has started: these settings are locked.',
   'Il nous manque {count} réponses': '{count} answers missing',
@@ -374,9 +367,6 @@ export const EN: Record<string, string> = {
   'Un yaourt à la fraise': 'A strawberry yoghurt',
   'Un yaourt à la fraise au goût naturel, frais et fruité':
     'A strawberry yoghurt with a natural, fresh and fruity taste',
-  'Une eau pétillante zéro sucre': 'A zero-sugar sparkling water',
-  'Une eau pétillante aux agrumes, sans sucre, acidulée et légère':
-    'A citrus sparkling water, sugar-free, tangy and light',
   'Une senteur premium pour un savon': 'A premium scent for a soap',
   'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux':
     'A premium scent, soft and slightly musky, for artisan soaps',
@@ -386,9 +376,6 @@ export const EN: Record<string, string> = {
   'Une lessive écologique': 'An eco-friendly laundry detergent',
   'Une lessive écologique au parfum de linge propre qui dure longtemps':
     'An eco-friendly laundry detergent with a long-lasting clean-laundry scent',
-  'Un soin pour peaux sensibles': 'A care product for sensitive skin',
-  'Une crème visage pour peaux sensibles, parfum très léger':
-    'A face cream for sensitive skin, very light fragrance',
   'Boisson protéinée': 'Protein drink',
   'Boisson sans sucre': 'Sugar-free drink',
   'Produit laitier': 'Dairy product',
@@ -549,4 +536,15 @@ export const EN: Record<string, string> = {
   '{notice}. Le classement des références n’en dépend pas.':
     '{notice}. The ranking of the references doesn’t depend on it.',
   'Erreur {status}': 'Error {status}',
+  Retour: 'Back',
+  'Bonjour, {name}': 'Hello, {name}',
+  'Comment puis-je vous aider ?': 'How can I help you?',
+  'Déplacez les curseurs pour façonner la scène.':
+    'Move the sliders to shape the scene.',
+  'Vos réglages': 'Your settings',
+  'Règles des réglages': 'Settings rules',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages':
+    'Independent settings · three levels each · nothing to split, no total to reach · directions for the flavourist, not dosages',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
+    'Independent settings · three levels each · nothing to split, no total to reach · directions for the perfumer, not dosages',
 };
