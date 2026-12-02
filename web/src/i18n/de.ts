@@ -294,8 +294,6 @@ export const DE: Record<string, string> = {
     'Ihre Bestellungen und Nachbestellungen mit ihrer Lieferung.',
   '+ Nouveau projet': '+ Neues Projekt',
   'Mes projets': 'Meine Projekte',
-  'Mes commandes': 'Meine Bestellungen',
-  'À suivre': 'Zu erledigen',
   'Aucun projet pour le moment.': 'Noch keine Projekte.',
   'Aucune commande pour le moment.': 'Noch keine Bestellungen.',
   'Préparer le réassort →': 'Nachbestellung vorbereiten →',
@@ -494,10 +492,6 @@ export const DE: Record<string, string> = {
     'Version bestätigt: Sie können bestellen',
   '{project} · {about}. Le devis se calcule en direct, remises de volume comprises.':
     '{project} · {about}. Das Angebot wird live berechnet, Mengenrabatte inklusive.',
-  'Brief validé : choisissez la suite':
-    'Briefing bestätigt: Wählen Sie den nächsten Schritt',
-  "{project} Échantillon ou échange avec un expert : il ne reste qu'un clic.":
-    '{project} Muster oder Gespräch mit einem Experten: Es ist nur noch einen Klick entfernt.',
   'Échantillon V{version} expédié': 'Muster V{version} versandt',
   '{project} Dès réception, testez-le dans votre produit puis donnez votre avis.':
     '{project} Sobald es angekommen ist, testen Sie es in Ihrem Produkt und geben Sie dann Ihre Rückmeldung.',
@@ -551,4 +545,29 @@ export const DE: Record<string, string> = {
     'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Aromatiker, keine Dosierungen',
   'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
     'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Parfümeur, keine Dosierungen',
+  'Suivi des commandes': 'Bestellverfolgung',
+  'Aucune commande en cours': 'Keine laufenden Bestellungen',
+  'Filtrer les projets': 'Projekte filtern',
+  Statut: 'Status',
+  Date: 'Datum',
+  Univers: 'Bereich',
+  'Tous les statuts': 'Alle Status',
+  'Plus récents d’abord': 'Neueste zuerst',
+  'Plus anciens d’abord': 'Älteste zuerst',
+  'Tous les univers': 'Alle Bereiche',
+  'Aucun projet ne correspond à ces filtres':
+    'Kein Projekt entspricht diesen Filtern',
+  'Réinitialiser les filtres': 'Filter zurücksetzen',
+  'Voir plus': 'Mehr anzeigen',
+  'Voir moins': 'Weniger anzeigen',
+  'Commande en cours': 'Laufende Bestellung',
+  'Planifier un réassort': 'Nachbestellung planen',
+  'Échantillon en cours de validation': 'Muster in Prüfung',
+  'Prête à commander': 'Bestellbereit',
+  'En attente d’un expert': 'Wartet auf einen Experten',
+  'Demande envoyée à un expert': 'Anfrage an einen Experten gesendet',
+  '{project} Un expert Givaudan reprend votre demande : suivez-la ici.':
+    '{project} Ein Givaudan-Experte übernimmt Ihre Anfrage: Verfolgen Sie sie hier.',
+  'Commande {id} en cours': 'Bestellung {id} läuft',
+  '{order}. Statut : {status}.': '{order}. Status: {status}.',
 };

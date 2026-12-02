@@ -292,8 +292,6 @@ export const EN: Record<string, string> = {
     'Your orders and reorders, with their delivery.',
   '+ Nouveau projet': '+ New project',
   'Mes projets': 'My projects',
-  'Mes commandes': 'My orders',
-  'À suivre': 'To follow up',
   'Aucun projet pour le moment.': 'No projects yet.',
   'Aucune commande pour le moment.': 'No orders yet.',
   'Préparer le réassort →': 'Prepare the reorder →',
@@ -491,10 +489,6 @@ export const EN: Record<string, string> = {
   'Version validée : vous pouvez commander': 'Version validated: you can order',
   '{project} · {about}. Le devis se calcule en direct, remises de volume comprises.':
     '{project} · {about}. The quote is calculated live, volume discounts included.',
-  'Brief validé : choisissez la suite':
-    'Brief validated: choose what comes next',
-  "{project} Échantillon ou échange avec un expert : il ne reste qu'un clic.":
-    '{project} Sample or a talk with an expert: it’s just one click away.',
   'Échantillon V{version} expédié': 'Sample V{version} shipped',
   '{project} Dès réception, testez-le dans votre produit puis donnez votre avis.':
     '{project} As soon as it arrives, test it in your product, then give your feedback.',
@@ -547,4 +541,29 @@ export const EN: Record<string, string> = {
     'Independent settings · three levels each · nothing to split, no total to reach · directions for the flavourist, not dosages',
   'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
     'Independent settings · three levels each · nothing to split, no total to reach · directions for the perfumer, not dosages',
+  'Suivi des commandes': 'Order tracking',
+  'Aucune commande en cours': 'No orders in progress',
+  'Filtrer les projets': 'Filter the projects',
+  Statut: 'Status',
+  Date: 'Date',
+  Univers: 'Universe',
+  'Tous les statuts': 'All statuses',
+  'Plus récents d’abord': 'Newest first',
+  'Plus anciens d’abord': 'Oldest first',
+  'Tous les univers': 'All universes',
+  'Aucun projet ne correspond à ces filtres':
+    'No project matches these filters',
+  'Réinitialiser les filtres': 'Reset the filters',
+  'Voir plus': 'See more',
+  'Voir moins': 'See less',
+  'Commande en cours': 'Order in progress',
+  'Planifier un réassort': 'Plan a reorder',
+  'Échantillon en cours de validation': 'Sample being validated',
+  'Prête à commander': 'Ready to order',
+  'En attente d’un expert': 'Waiting for an expert',
+  'Demande envoyée à un expert': 'Request sent to an expert',
+  '{project} Un expert Givaudan reprend votre demande : suivez-la ici.':
+    '{project} A Givaudan expert will pick up your request: follow it here.',
+  'Commande {id} en cours': 'Order {id} in progress',
+  '{order}. Statut : {status}.': '{order}. Status: {status}.',
 };

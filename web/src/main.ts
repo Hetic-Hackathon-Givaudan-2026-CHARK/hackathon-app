@@ -3,7 +3,13 @@
 // affinage, échantillon, suivi) et le tableau de bord. Pas de framework :
 // l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
-import { type Alert, alertsFor, isLate, pendingCount } from './alerts';
+import {
+  type Alert,
+  alertsFor,
+  alertTag,
+  isLate,
+  pendingCount,
+} from './alerts';
 import { icon, type IconName } from './icons';
 import { type SensoryPanel, sensoryPanel } from './radar';
 import {
@@ -42,6 +48,7 @@ import {
   sceneNotes,
   type Setting,
   settingsFor,
+  STATUS_LABELS,
   statusLabel,
   synthesisLines,
   timelineSteps,
@@ -3080,9 +3087,88 @@ function watchShipping() {
 
 // --- Tableau de bord : projets et commandes ---
 
+// Filtres de « Mes projets » (#89) : gardés le temps de la session, ils se
+// combinent ; le tableau de bord montre 4 projets à la fois
+type ProjectFilters = {
+  status: Status | 'all';
+  order: 'recent' | 'oldest';
+  universe: Universe | 'all';
+  shown: number;
+};
+const PROJECTS_PAGE = 4;
+const projectFilters: ProjectFilters = {
+  status: 'all',
+  order: 'recent',
+  universe: 'all',
+  shown: PROJECTS_PAGE,
+};
+
+function filteredProjects(): ProjectSummary[] {
+  const { status, order, universe } = projectFilters;
+  const time = (summary: ProjectSummary) => Date.parse(summary.updatedAt);
+  return state.projects
+    .filter((summary) => status === 'all' || summary.status === status)
+    .filter((summary) => universe === 'all' || summary.universe === universe)
+    .sort((a, b) =>
+      order === 'recent' ? time(b) - time(a) : time(a) - time(b),
+    );
+}
+
+function projectFilterBar(redraw: () => void) {
+  const field = (
+    label: string,
+    key: 'status' | 'order' | 'universe',
+    options: [string, string][],
+  ) =>
+    h(
+      'label',
+      { class: 'filter' },
+      h('span', { class: 'muted small' }, label),
+      h(
+        'select',
+        {
+          change: (event: Event) => {
+            const value = (event.target as HTMLSelectElement).value;
+            Object.assign(projectFilters, {
+              [key]: value,
+              shown: PROJECTS_PAGE,
+            });
+            redraw();
+          },
+        },
+        ...options.map(([value, text]) =>
+          h('option', { value, selected: projectFilters[key] === value }, text),
+        ),
+      ),
+    );
+  return h(
+    'div',
+    { class: 'filters', role: 'group', 'aria-label': t('Filtrer les projets') },
+    field(t('Statut'), 'status', [
+      ['all', t('Tous les statuts')],
+      ...(Object.keys(STATUS_LABELS) as Status[]).map(
+        (status): [string, string] => [status, statusLabel(status)],
+      ),
+    ]),
+    field(t('Date'), 'order', [
+      ['recent', t('Plus récents d’abord')],
+      ['oldest', t('Plus anciens d’abord')],
+    ]),
+    field(t('Univers'), 'universe', [
+      ['all', t('Tous les univers')],
+      ['flavor', divisionOf('flavor')],
+      ['fragrance', divisionOf('fragrance')],
+    ]),
+  );
+}
+
 function renderTableau() {
   const alertList = h('div', { class: 'alert-list', 'aria-live': 'polite' });
-  const projectGrid = h('div', { class: 'project-grid' });
+  const dashboard = state.section === 'dashboard';
+  const projectGrid = h('div', {
+    class: dashboard ? 'project-grid is-row' : 'project-grid',
+  });
+  const moreBox = h('div', { class: 'more-box' });
   const orderPanel = h('div', { id: 'order-panel' });
   const orderList = h('div', { class: 'order-list' });
   // Tableau de bord, Projets enregistrés ou Commandes (barre latérale, #65)
@@ -3115,16 +3201,26 @@ function renderTableau() {
         h('div', {}, h('h1', {}, title), h('p', { class: 'lead' }, lead)),
         section === 'orders' ? null : button(t('+ Nouveau projet'), newProject),
       ),
-      section === 'dashboard' ? alertList : null,
-      section === 'dashboard'
-        ? h('h2', { class: 'section-title' }, t('Mes projets'))
-        : null,
+      // #89 : « Mes projets » d'abord, ses filtres sur la même ligne, puis
+      // « Suivi des commandes ». La liste complète des commandes reste dans
+      // la section Commandes : sur le tableau de bord, elle doublerait le
+      // suivi.
+      section === 'orders'
+        ? null
+        : h(
+            'div',
+            { class: 'section-head-row' },
+            h('h2', { class: 'section-title' }, t('Mes projets')),
+            projectFilterBar(() => drawProjects()),
+          ),
       section === 'orders' ? null : projectGrid,
-      section === 'dashboard'
-        ? h('h2', { class: 'section-title' }, t('Mes commandes'))
+      dashboard ? moreBox : null,
+      dashboard
+        ? h('h2', { class: 'section-title' }, t('Suivi des commandes'))
         : null,
+      dashboard ? alertList : null,
       section === 'projects' ? null : orderPanel,
-      section === 'projects' ? null : orderList,
+      section === 'orders' ? orderList : null,
     ),
   );
 
@@ -3132,19 +3228,63 @@ function renderTableau() {
     const alerts = alertsFor(state.projects, state.orders);
     alertList.replaceChildren(
       ...(alerts.length > 0
+        ? alerts.map((alert) => alertRow(alert, orderPanel, drawAll))
+        : [h('p', { class: 'muted' }, t('Aucune commande en cours'))]),
+    );
+  };
+  const drawProjects = () => {
+    const matching = filteredProjects();
+    const shown = dashboard
+      ? matching.slice(0, projectFilters.shown)
+      : matching;
+    projectGrid.replaceChildren(
+      ...(state.projects.length === 0
+        ? [h('p', { class: 'muted' }, t('Aucun projet pour le moment.'))]
+        : matching.length === 0
+          ? [
+              h(
+                'p',
+                { class: 'muted empty-filters' },
+                t('Aucun projet ne correspond à ces filtres'),
+                ' ',
+                button(
+                  t('Réinitialiser les filtres'),
+                  () => {
+                    Object.assign(projectFilters, {
+                      status: 'all',
+                      order: 'recent',
+                      universe: 'all',
+                      shown: PROJECTS_PAGE,
+                    });
+                    renderTableau();
+                  },
+                  'link-accent',
+                ),
+              ),
+            ]
+          : shown.map(projectCard)),
+    );
+    // « Voir plus » montre les 4 suivants ; tout affiché, « Voir moins »
+    moreBox.replaceChildren(
+      ...(matching.length > PROJECTS_PAGE
         ? [
-            h('h2', { class: 'section-title' }, t('À suivre')),
-            ...alerts.map((alert) => alertRow(alert, orderPanel, drawAll)),
+            button(
+              projectFilters.shown < matching.length
+                ? t('Voir plus')
+                : t('Voir moins'),
+              () => {
+                projectFilters.shown =
+                  projectFilters.shown < matching.length
+                    ? projectFilters.shown + PROJECTS_PAGE
+                    : PROJECTS_PAGE;
+                drawProjects();
+              },
+              'secondary',
+            ),
           ]
         : []),
     );
   };
-  const drawProjects = () =>
-    projectGrid.replaceChildren(
-      ...(state.projects.length > 0
-        ? state.projects.map(projectCard)
-        : [h('p', { class: 'muted' }, t('Aucun projet pour le moment.'))]),
-    );
   const drawOrders = () =>
     orderList.replaceChildren(
       ...(state.orders.length > 0
@@ -3216,7 +3356,8 @@ function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {
     { class: `card alert alert-${alert.tone}` },
     h(
       'div',
-      {},
+      { class: 'alert-body' },
+      h('span', { class: 'status alert-tag' }, alertTag(alert.kind)),
       h('strong', {}, alert.title),
       h('p', { class: 'muted small' }, alert.text),
     ),

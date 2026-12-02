@@ -2449,6 +2449,77 @@ input[type='range']:disabled {
   gap: 16px;
 }
 
+/* Tableau de bord (#89) : les 4 projets les plus récents sur une ligne */
+.project-grid.is-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+  .project-grid.is-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .project-grid.is-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.project-grid > p {
+  grid-column: 1 / -1;
+}
+
+.more-box {
+  display: flex;
+  justify-content: center;
+}
+
+.more-box:empty {
+  display: none;
+}
+
+/* « Mes projets » et ses filtres sur la même ligne (#89) */
+.section-head-row {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.section-head-row .section-title {
+  margin-top: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filter select {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--paper);
+  font-size: 14px;
+}
+
+/* Le type d'une carte de suivi, au-dessus de son titre (#89) */
+.alert-tag {
+  display: inline-block;
+  margin-bottom: 6px;
+}
+
 .project {
   gap: 8px;
 }
