@@ -26,6 +26,12 @@
   --paper: #ffffff;
   --ok: #2f6b3a;
   --ok-bg: #eef5ef;
+  /* Maquette V2 (#69) : tags chauds, puces neutres, bord des cartes */
+  --tag-bg: #fbf3ec;
+  --pill: #f5f5f5;
+  --pill-hover: #ebebeb;
+  --card-line: #cfcfcf;
+  --shadow: 0 4px 12px rgba(11, 18, 21, 0.1);
   --gutter: 32px;
   color-scheme: light;
 }
@@ -133,10 +139,10 @@ button:disabled {
 
 .primary,
 .secondary {
-  min-height: 48px;
+  min-height: 44px;
   padding: 8px 22px;
   line-height: 1.3;
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 15px;
   font-weight: 600;
   display: inline-flex;
@@ -179,7 +185,7 @@ button:disabled {
 }
 
 .pill-btn {
-  border-radius: 999px;
+  border-radius: 4px;
 }
 
 .small.primary,
@@ -218,7 +224,7 @@ button:disabled {
   min-height: 40px;
   padding: 0 14px;
   border: 1px solid #cccccc;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--paper);
   font-size: 13px;
 }
@@ -333,7 +339,7 @@ button:disabled {
   margin: 16px var(--gutter) 0;
   padding: 12px 16px;
   border: 1px solid var(--accent);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--soft);
   color: var(--accent-dark);
   font-weight: 500;
@@ -401,7 +407,7 @@ button:disabled {
 .card {
   padding: 20px 24px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -447,16 +453,17 @@ button:disabled {
 }
 
 .chip {
-  min-height: 44px;
-  padding: 10px 20px;
-  border: 1px solid var(--ink);
-  border-radius: 999px;
-  background: var(--paper);
-  font-size: 14px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 4px;
+  background: var(--pill);
+  font-size: 13px;
 }
 
 .chip:hover {
-  background: var(--soft);
+  background: var(--pill-hover);
+  text-decoration: underline;
 }
 
 .tags {
@@ -467,11 +474,16 @@ button:disabled {
 
 .tag,
 .tag-accent {
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: 4px;
   font-size: 12px;
   color: var(--accent-dark);
+}
+
+.tag.is-neutral {
+  border-color: #767676;
+  color: var(--muted);
 }
 
 .tag-accent {
@@ -523,7 +535,7 @@ button:disabled {
   min-height: 100px;
   padding: 20px;
   border: 1px solid var(--ink);
-  border-radius: 28px;
+  border-radius: 12px;
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -648,8 +660,8 @@ button:disabled {
 .starter {
   min-height: 100px;
   padding: 20px;
-  border: 1px solid var(--ink);
-  border-radius: 28px;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
   background: var(--paper);
   font-size: 15px;
 }
@@ -674,7 +686,7 @@ button:disabled {
 .bubble.user {
   align-self: flex-end;
   max-width: 560px;
-  border-radius: 18px 18px 4px 18px;
+  border-radius: 12px 12px 4px 12px;
   background: var(--accent);
   color: var(--paper);
 }
@@ -686,7 +698,7 @@ button:disabled {
 }
 
 .bubble.ai {
-  border-radius: 18px 18px 18px 4px;
+  border-radius: 12px 12px 12px 4px;
   background: var(--soft);
 }
 
@@ -699,9 +711,9 @@ button:disabled {
 
 .option {
   min-height: 44px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--paper);
   color: var(--accent-dark);
   font-size: 14px;
@@ -709,27 +721,112 @@ button:disabled {
 }
 
 .option:hover {
-  background: var(--soft);
+  background: var(--tag-bg);
+  text-decoration: underline;
 }
 
 .composer {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   align-items: center;
-  padding: 8px 8px 8px 14px;
-  border: 1px solid var(--ink);
-  border-radius: 40px;
+  padding: 8px;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
 }
 
 .composer-add {
   flex-shrink: 0;
   width: 40px;
   height: 40px;
+  padding: 0;
   border: none;
-  border-radius: 50%;
-  background: #e8e8e8;
-  font-size: 22px;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+
+/* Pas encore disponible (#67) : le bouton reste survolable pour l'infobulle */
+.composer-add[aria-disabled='true'] {
   color: var(--muted);
+  cursor: help;
+}
+
+.send {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--paper);
+  display: grid;
+  place-items: center;
+}
+
+.send:hover:not(:disabled) {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.send:disabled {
+  border-color: var(--track);
+  background: var(--track);
+  color: var(--muted);
+}
+
+/* Infobulle d'un bouton (#67) : au survol, au focus clavier, et 2 s après un
+   toucher (classe show-tip). Alignée à gauche, pour ne jamais sortir de
+   l'écran sur mobile. */
+.has-tip {
+  position: relative;
+}
+
+.has-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 10;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+}
+
+.has-tip:focus-visible::after,
+.has-tip.show-tip::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* Sur un écran tactile, le survol « colle » après un toucher : l'infobulle n'y
+   suit que la classe show-tip */
+@media (hover: hover) {
+  .has-tip:hover::after {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .has-tip::after {
+    transition: none;
+  }
 }
 
 .composer-field {
@@ -898,7 +995,7 @@ button:disabled {
   min-width: 36px;
   min-height: 36px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--paper);
   font-size: 16px;
 }
@@ -938,7 +1035,7 @@ button:disabled {
   min-width: 0;
   padding: 0 10px;
   border: 1px solid #cccccc;
-  border-radius: 999px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
 }
@@ -955,7 +1052,7 @@ button:disabled {
 .pick {
   padding: 18px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -977,18 +1074,7 @@ button:disabled {
 }
 
 .pick-title {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
   font-size: 17px;
-}
-
-.match {
-  flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent-dark);
 }
 
 .pick-detail {
@@ -1002,11 +1088,8 @@ button:disabled {
 
 .plain {
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--soft);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 .notes {
@@ -1017,7 +1100,7 @@ button:disabled {
 
 .note-row {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--stage);
   display: flex;
   gap: 10px;
@@ -1199,7 +1282,7 @@ input[type='range']:disabled {
   min-height: 40px;
   padding: 8px 14px;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--paper);
   color: var(--accent-dark);
   display: inline-flex;
@@ -1484,20 +1567,6 @@ input[type='range']:disabled {
 
 /* --- Compatibilité (ADR 0020) : toujours à part du radar --- */
 
-.compat-badge {
-  align-self: flex-start;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.compat-badge.is-ok {
-  color: var(--ok);
-}
-
-.compat-badge.is-ko {
-  color: #b3261e;
-}
-
 .compat-list {
   margin: 0;
   padding: 0;
@@ -1656,7 +1725,7 @@ input[type='range']:disabled {
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--accent);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--paper);
   font-size: 15px;
 }
@@ -1799,7 +1868,7 @@ input[type='range']:disabled {
 .status {
   align-self: flex-start;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--soft);
   font-size: 12px;
   font-weight: 600;

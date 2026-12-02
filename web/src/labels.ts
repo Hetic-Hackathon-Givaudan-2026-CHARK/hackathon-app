@@ -19,6 +19,14 @@ export const PROFILE_LABELS: Record<Universe, string> = {
   fragrance: 'Profil olfactif',
 };
 
+// Le statut d'une référence, en tag sur sa carte quand il limite
+// l'échantillon ou la commande : « Disponible » ne s'affiche pas (#66)
+export const PRODUCT_STATUS_TAGS: Record<'restricted' | 'development', string> =
+  {
+    restricted: 'Diffusion restreinte',
+    development: 'En développement',
+  };
+
 export const STATUS_LABELS: Record<Status, string> = {
   draft: 'Brouillon',
   brief_validated: 'Brief validé',
