@@ -4,6 +4,7 @@
 // l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
 import { type Alert, alertsFor, isLate, pendingCount } from './alerts';
+import { icon } from './icons';
 import { type SensoryPanel, sensoryPanel } from './radar';
 import {
   api,
@@ -30,6 +31,7 @@ import {
   FREE_VERSIONS,
   levelIndex,
   ORDER_STATUS_LABELS,
+  PRODUCT_STATUS_TAGS,
   PRODUCT_TYPES,
   PROFILE_LABELS,
   qualificationLabel,
@@ -159,16 +161,20 @@ function notify(message = '') {
 }
 
 // Lance une action réseau : bouton désactivé pendant l'appel, message en cas
-// d'erreur, retour à la connexion si la session a expiré.
+// d'erreur, retour à la connexion si la session a expiré. Un bouton à icône
+// garde son icône : seul son état occupé (aria-busy) change.
 async function run(
   target: HTMLButtonElement | null,
   busyLabel: string,
   action: () => Promise<void>,
 ) {
-  const label = target?.textContent ?? '';
+  const content = target ? [...target.childNodes] : [];
   if (target) {
     target.disabled = true;
-    target.textContent = busyLabel;
+    if (!target.classList.contains('icon-only')) {
+      target.textContent = busyLabel;
+    }
+    target.setAttribute('aria-busy', 'true');
     target.classList.add('is-busy');
   }
   notify();
@@ -188,7 +194,8 @@ async function run(
     // Si la vue a redessiné le bouton entre-temps, on ne le touche plus
     if (target?.classList.contains('is-busy')) {
       target.disabled = false;
-      target.textContent = label;
+      target.replaceChildren(...content);
+      target.removeAttribute('aria-busy');
       target.classList.remove('is-busy');
     }
   }
@@ -213,6 +220,30 @@ function button(
 
 const back = (label: string, step: Step) =>
   button(label, () => show(step), 'link-accent');
+
+// Bouton d'envoi d'une conversation : une flèche vers le haut, sans texte,
+// nommée pour les lecteurs d'écran (maquette V2, #69)
+const sendButton = (
+  onClick: (event: Event) => void,
+  extra: Record<string, unknown> = {},
+) =>
+  h(
+    'button',
+    {
+      type: 'button',
+      class: 'send icon-only',
+      'aria-label': 'Envoyer',
+      click: onClick,
+      ...extra,
+    },
+    icon('arrowUp'),
+  );
+
+// Au toucher, il n'y a pas de survol : l'infobulle reste visible 2 s (#67)
+function showTip(target: HTMLElement) {
+  target.classList.add('show-tip');
+  setTimeout(() => target.classList.remove('show-tip'), 2000);
+}
 
 // --- Projet en cours ---
 
@@ -870,16 +901,20 @@ function renderIdee() {
       h(
         'div',
         { class: 'composer' },
+        // Ajout d'un brief PDF, pas encore disponible (#67) : aria-disabled
+        // plutôt que disabled, sinon ni le survol ni le focus n'affichent
+        // l'infobulle
         h(
           'button',
           {
             type: 'button',
-            class: 'composer-add',
-            disabled: true,
+            class: 'composer-add has-tip',
+            'aria-disabled': 'true',
             'aria-label': 'Ajouter un brief PDF (bientôt disponible)',
-            title: 'Ajouter un brief PDF (bientôt disponible)',
+            'data-tip': 'Ajouter un brief PDF',
+            click: (event: Event) => showTip(clicked(event)),
           },
-          '+',
+          icon('plus', 24),
         ),
         h(
           'label',
@@ -887,7 +922,7 @@ function renderIdee() {
           h('span', { class: 'visually-hidden' }, 'Décrivez votre idée'),
           input,
         ),
-        button('Envoyer', () => chatSend(input.value), 'primary pill-btn', {
+        sendButton(() => chatSend(input.value), {
           disabled: done || resumed,
         }),
       ),
@@ -941,25 +976,7 @@ function scene(title: string, proposition?: Proposition) {
   );
 }
 
-// --- Compatibilité (ADR 0020) : toujours à part du radar ---
-
-function compatibilityBadge(compatibility?: Compatibility) {
-  if (!compatibility) return null;
-  const failed = compatibility.criteria
-    .filter((criterion) => !criterion.ok)
-    .map((criterion) => criterion.label.toLowerCase());
-  return h(
-    'span',
-    {
-      class: compatibility.compatible
-        ? 'compat-badge is-ok'
-        : 'compat-badge is-ko',
-    },
-    compatibility.compatible
-      ? '✓ Compatible avec votre besoin'
-      : `✕ Non conforme : ${failed.join(', ')}`,
-  );
-}
+// --- Compatibilité (ADR 0020) : toujours à part du radar, à l'affinage ---
 
 function compatibilityList(compatibility: Compatibility) {
   return h(
@@ -1117,9 +1134,53 @@ function renderPropositions() {
   );
 }
 
+// Première lettre en capitale : « halal » → « Halal »
+const capitalized = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+// Sous-titre d'une carte : les notes de la fiche (« Mangue mûre · fruit de la
+// passion »)
+const notesLine = (profile = '') =>
+  capitalized(
+    profile
+      .split(',')
+      .map((note) => note.trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .join(' · '),
+  );
+
+// Les tags d'une carte : naturalité et certifications, puis le statut de la
+// référence s'il limite l'échantillon ou la commande (#66)
+function productTags(proposition: Proposition) {
+  const { product } = proposition;
+  const tags = [
+    ...(product.naturalness ? [product.naturalness] : []),
+    ...(product.certifications ?? []),
+  ].map((tag) => h('span', { class: 'tag' }, capitalized(tag)));
+  const status =
+    product.status && product.status !== 'approved'
+      ? PRODUCT_STATUS_TAGS[product.status]
+      : undefined;
+  if (status) {
+    const explained = proposition.glossary?.find(
+      (entry) => entry.term === status.toLowerCase(),
+    );
+    tags.push(
+      h('span', { class: 'tag is-neutral', title: explained?.plain }, status),
+    );
+  }
+  return tags.length > 0 ? h('div', { class: 'tags' }, ...tags) : null;
+}
+
+// Une carte qui se lit d'un coup d'œil (#66) : le nom et les notes ; ouverte,
+// les tags, « En clair », la raison et les notes. Ni score, ni prix, ni
+// conformité : la compatibilité s'affiche à l'affinage (ADR 0020), et le prix
+// au devis de commande (ADR 0017).
 function propositionCard(proposition: Proposition, active: boolean) {
   const { product } = proposition;
   const chosen = state.project?.selectedProductId === product.id;
+  const notes = notesLine(product.profile);
   return h(
     'article',
     { class: active ? 'pick is-active' : 'pick' },
@@ -1134,14 +1195,8 @@ function propositionCard(proposition: Proposition, active: boolean) {
           renderPropositions();
         },
       },
-      h(
-        'span',
-        { class: 'pick-title' },
-        h('strong', {}, productLabel(proposition)),
-        h('span', { class: 'match' }, `${proposition.matchScore} %`),
-      ),
-      h('span', { class: 'muted small' }, proposition.summary),
-      compatibilityBadge(proposition.compatibility),
+      h('strong', { class: 'pick-title' }, product.name),
+      notes ? h('span', { class: 'muted small' }, notes) : null,
       chosen && !isDraft()
         ? h('span', { class: 'tag-accent' }, 'Retenue pour votre projet')
         : null,
@@ -1153,29 +1208,17 @@ function propositionCard(proposition: Proposition, active: boolean) {
 function propositionDetail(proposition: Proposition) {
   const { product } = proposition;
   const notes = sceneNotes(product.profile ?? '');
+  // « En clair » : la famille de la fiche, sans jargon
+  const family = product.family?.toLowerCase();
+  const plain =
+    proposition.glossary?.find((entry) => entry.term === family)?.plain ??
+    proposition.profileHighlight;
   return h(
     'div',
     { class: 'pick-detail' },
-    h(
-      'div',
-      { class: 'tags' },
-      ...(product.badges ?? []).map((badge) =>
-        h('span', { class: 'tag' }, badge),
-      ),
-    ),
-    proposition.glossary?.length
-      ? h(
-          'div',
-          { class: 'plain' },
-          ...proposition.glossary.map((entry) =>
-            h(
-              'p',
-              {},
-              h('strong', {}, `En clair, « ${entry.term} » : `),
-              entry.plain,
-            ),
-          ),
-        )
+    productTags(proposition),
+    plain
+      ? h('p', { class: 'plain' }, h('strong', {}, 'En clair : '), plain)
       : null,
     h(
       'p',
@@ -1183,61 +1226,27 @@ function propositionDetail(proposition: Proposition) {
       h('strong', {}, 'Pourquoi cette référence ? '),
       proposition.reason,
     ),
-    h(
-      'div',
-      { class: 'notes' },
-      h('span', { class: 'eyebrow' }, PROFILE_LABELS[product.universe]),
-      ...notes.map((note) =>
-        h(
-          'div',
-          { class: 'note-row' },
-          h('span', {
-            class: 'note-dot',
-            style: note.style.slice(note.style.indexOf('background')),
-            'aria-hidden': 'true',
-          }),
-          note.name,
-        ),
-      ),
-    ),
-    proposition.compatibility
+    // Les notes de la fiche, sans pourcentage : le catalogue n'a pas de
+    // composition (ADR 0018)
+    notes.length > 0
       ? h(
           'div',
           { class: 'notes' },
-          h('span', { class: 'eyebrow' }, 'Compatibilité avec votre besoin'),
-          compatibilityList(proposition.compatibility),
+          h('span', { class: 'eyebrow' }, PROFILE_LABELS[product.universe]),
+          ...notes.map((note) =>
+            h(
+              'div',
+              { class: 'note-row' },
+              h('span', {
+                class: 'note-dot',
+                style: note.style.slice(note.style.indexOf('background')),
+                'aria-hidden': 'true',
+              }),
+              note.name,
+            ),
+          ),
         )
       : null,
-    factSheet(product),
-  );
-}
-
-// Les chiffres de la fiche catalogue (jeu de données Data) : de quoi décider
-// sans écrire au service client
-function factSheet(product: Proposition['product']) {
-  const facts = [
-    product.application && ['Applications', product.application],
-    product.naturalness && ['Naturalité', product.naturalness],
-    product.priceEurKg !== undefined && [
-      'Prix indicatif',
-      `${product.priceEurKg} €/kg, hors transport`,
-    ],
-    product.moqKg !== undefined && ['Commande minimale', `${product.moqKg} kg`],
-    product.leadTimeDays !== undefined && [
-      'Fabrication',
-      `${product.leadTimeDays} jours ouvrés`,
-    ],
-    product.markets?.length && ['Marchés', product.markets.join(', ')],
-    product.statusNote && ['À savoir', product.statusNote],
-  ].filter((fact): fact is [string, string] => Boolean(fact));
-  if (facts.length === 0) return null;
-  return h(
-    'dl',
-    { class: 'facts' },
-    ...facts.flatMap(([term, value]) => [
-      h('dt', {}, term),
-      h('dd', {}, value),
-    ]),
   );
 }
 
@@ -1349,11 +1358,7 @@ function sideAssistant() {
         h('span', { class: 'visually-hidden' }, 'Écrire à l’assistant'),
         input,
       ),
-      button(
-        'Envoyer',
-        (event) => send(clicked(event)),
-        'primary pill-btn small',
-      ),
+      sendButton((event) => send(clicked(event))),
     ),
   );
 }
