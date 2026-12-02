@@ -75,7 +75,12 @@ export type PackProduct = {
   radar?: Partial<
     Record<'warmth' | 'sweetness' | 'intensity' | 'naturalness', number | null>
   >;
-  translations?: Partial<Record<'en' | 'de', { applications?: string }>>;
+  translations?: Partial<
+    Record<
+      'en' | 'de',
+      { applications?: string; family?: string; profile?: string }
+    >
+  >;
 };
 
 export const packProduct = (id: string): PackProduct | undefined =>

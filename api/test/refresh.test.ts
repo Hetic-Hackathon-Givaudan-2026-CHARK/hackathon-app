@@ -407,6 +407,41 @@ describe('questions du pack Data (ADR 0030)', () => {
   });
 });
 
+describe('catalogue de l’accueil (#94)', () => {
+  test('les références d’un seul univers, décrites dans la langue du client', async () => {
+    const list = async (universe: string, lang: string) => {
+      const response = await fetch(`${base}/catalogue?universe=${universe}`, {
+        headers: { cookie: lea, 'Accept-Language': lang },
+      });
+      return { status: response.status, items: await response.json() };
+    };
+    const fr = await list('flavor', 'fr');
+    assert.equal(fr.status, 200);
+    assert.ok(fr.items.length > 5);
+    assert.ok(
+      fr.items.every((item: { id: string; reference: string }) =>
+        item.reference.startsWith('FLV-'),
+      ),
+    );
+    const vanilla = fr.items.find(
+      (item: { id: string }) => item.id === 'PR-007',
+    );
+    assert.match(vanilla.description, /^Arôme gourmand · vanille/);
+    const en = await list('flavor', 'en');
+    assert.match(
+      en.items.find((item: { id: string }) => item.id === 'PR-007').description,
+      /flavour · /,
+    );
+    const perfumes = await list('fragrance', 'fr');
+    assert.ok(
+      perfumes.items.every((item: { reference: string }) =>
+        item.reference.startsWith('FRG-'),
+      ),
+    );
+    assert.equal((await list('autre', 'fr')).status, 400);
+  });
+});
+
 describe('repli sans service Data', () => {
   test('lignes synthétiques du dernier instantané et export du moment', async () => {
     pipelineDown = true;

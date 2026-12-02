@@ -92,6 +92,15 @@ export type Qualification = {
   [packKey: string]: string | undefined;
 };
 
+// Une référence de la fenêtre « Catalogue Givaudan » (#94)
+export type CatalogueItem = {
+  id: string;
+  reference: string;
+  name: string;
+  description: string;
+  profile: string;
+};
+
 // Les questions du pack Data (ADR 0030) : une question, ou l'issue de la
 // conversation (résultat ou orientation expert)
 export type ConversationQuestion = {

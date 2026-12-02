@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.12.0
+  version: 0.13.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
@@ -355,6 +355,35 @@ paths:
         '403': { $ref: '#/components/responses/ClientOnly' }
         '404':
           description: Référence ou projet inconnu pour ce client
+  /api/catalogue:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      summary: Liste les références d'un univers, pour partir d'un produit existant (#94)
+      description: >
+        La fenêtre « Catalogue Givaudan » de l'accueil de l'assistant : nom,
+        référence et une description courte dans la langue de la requête
+        (famille et première note, traduites par le pack Data quand il les
+        traduit). Le profil reste en français : il choisit le visuel de la
+        référence (ADR 0029). Toujours un seul univers (ADR 0010).
+      parameters:
+        - name: universe
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Universe' }
+      responses:
+        '200':
+          description: Les références de l'univers, par nom
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CatalogueItem' }
+        '400':
+          description: Univers inconnu
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
   /api/conversation:
     post:
       summary: Renvoie l'étape suivante des questions du pack Data (ADR 0030)
@@ -810,6 +839,19 @@ components:
         constraint:
           type: string
           enum: [no_sugar, stability, low_acidity, allergens, longevity, none]
+    CatalogueItem:
+      type: object
+      required: [id, reference, name, description, profile]
+      properties:
+        id: { type: string, example: PR-007 }
+        reference: { type: string, example: FLV-207 }
+        name: { type: string, example: Vanille Amande }
+        description:
+          type: string
+          example: Arôme gourmand · vanille crémeuse
+        profile:
+          type: string
+          example: vanille crémeuse, amande, biscuit
     ConversationRequest:
       type: object
       required: [universe, answers]
