@@ -18,6 +18,8 @@ import {
   type Adjustments,
   type Client,
   type Compatibility,
+  type ConversationNode,
+  type ConversationQuestion,
   type Order,
   type Project,
   type ProjectSummary,
@@ -80,7 +82,12 @@ const STEPS: Step[] = [
 // Les messages de l'assistant sont des fonctions : ils se recalculent à
 // chaque affichage, dans la langue choisie (ADR 0025). Ceux du client restent
 // tels qu'il les a tapés.
-type Message = { from: 'ai' | 'user'; text: string | (() => string) };
+// Une question du pack Data porte son « pourquoi » (ADR 0030)
+type Message = {
+  from: 'ai' | 'user';
+  text: string | (() => string);
+  why?: () => string;
+};
 
 const say = (message: Message) =>
   typeof message.text === 'function' ? message.text() : message.text;
@@ -88,24 +95,30 @@ const say = (message: Message) =>
 // En allemand, les noms gardent leur majuscule au milieu d'une phrase
 const lower = (text: string) => (lang() === 'de' ? text : text.toLowerCase());
 
-// La conversation de l'étape « Votre idée » : le brief, puis le type de
-// produit, puis les 4 questions de qualification (ADR 0016), dans cet ordre
+// La conversation de l'étape « Votre idée » : le brief, le produit fini, les
+// questions du pack Data (ADR 0030), puis le premier marché, le volume et le
+// lancement (ADR 0016), dans cet ordre
 const QUALIFICATION_ORDER: (keyof Qualification)[] = [
-  'constraint',
   'market',
   'volume',
   'launch',
 ];
-const LAST_STAGE = 1 + QUALIFICATION_ORDER.length;
+// Étapes : 0 le brief, 1 le produit fini, 2 les questions du pack, 3 à 5 le
+// marché, le volume et le lancement, 6 terminé
+const PACK_STAGE = 2;
+const LAST_STAGE = PACK_STAGE + QUALIFICATION_ORDER.length;
 
 type Chat = {
   messages: Message[];
-  // 0 : brief attendu ; 1 : type de produit ; 2 à 5 : qualification ;
-  // 6 : terminé
   stage: number;
   brief: string;
   productType: string;
   answers: Qualification;
+  // ADR 0030 : l'étape du pack en cours (question ou issue), dans les trois
+  // langues, et les réponses déjà données, par clé de question
+  pack: Record<Lang, ConversationNode> | null;
+  packAnswers: Record<string, string>;
+  packDone: boolean;
   // La phrase d'introduction des questions n'est dite qu'une fois
   introduced: boolean;
   // Brouillon dont on relance les propositions (sinon : nouveau projet)
@@ -118,6 +131,9 @@ const newChat = (projectId: string | null = null): Chat => ({
   brief: '',
   productType: '',
   answers: {},
+  pack: null,
+  packAnswers: {},
+  packDone: false,
   introduced: false,
   projectId,
 });
@@ -1024,7 +1040,8 @@ function renderUnivers() {
 
 type ChatQuestion = {
   text: string;
-  options: { value: string; label: string }[];
+  // Une réponse du pack dit combien de références elle laisse (ADR 0030)
+  options: { value: string; label: string; count?: number; expert?: boolean }[];
   free: boolean;
 };
 
@@ -1042,7 +1059,13 @@ function chatQuestion(stage: number): ChatQuestion | null {
       free: true,
     };
   }
-  const key = QUALIFICATION_ORDER[stage - 2];
+  // ADR 0030 : la question du pack en cours, dans la langue du client
+  if (stage === PACK_STAGE) {
+    const node = state.chat.pack?.[lang()];
+    if (node?.type !== 'question') return null;
+    return { text: node.question, options: node.options, free: false };
+  }
+  const key = QUALIFICATION_ORDER[stage - PACK_STAGE - 1];
   const question = questionsFor(u).find((item) => item.key === key);
   if (!question) return null;
   return {
@@ -1053,8 +1076,9 @@ function chatQuestion(stage: number): ChatQuestion | null {
 }
 
 // La conversation d'un projet rouvert depuis la barre latérale (#70),
-// retracée à partir de ce qui est enregistré : le brief, le type de produit et
-// les réponses aux 4 questions, posées dans le même ordre
+// retracée à partir de ce qui est enregistré : le brief, le produit fini, les
+// questions du pack et leur issue (rejouées par l'API), puis le marché, le
+// volume et le lancement, dans le même ordre
 function transcript(project: Project): Message[] {
   const messages: Message[] = [{ from: 'user', text: project.brief }];
   const exchange = (stage: number, answer: string | undefined) => {
@@ -1067,10 +1091,18 @@ function transcript(project: Project): Message[] {
     }
   };
   exchange(1, project.application);
+  for (const step of project.conversation?.steps ?? []) {
+    messages.push(
+      { from: 'ai', text: step.question, why: () => step.why },
+      { from: 'user', text: step.answer },
+    );
+  }
+  const outcome = project.conversation?.outcome;
+  if (outcome) messages.push({ from: 'ai', text: outcomeText(outcome) });
   QUALIFICATION_ORDER.forEach((key, index) => {
     const value = project.qualification?.[key];
     exchange(
-      index + 2,
+      index + PACK_STAGE + 1,
       qualificationLabel(project.universe, key, value) ?? value,
     );
   });
@@ -1080,7 +1112,92 @@ function transcript(project: Project): Message[] {
 // Une étape est sautée quand la phrase du client y a déjà répondu
 function answered(chat: Chat, stage: number): boolean {
   if (stage === 1) return chat.productType !== '';
-  return chat.answers[QUALIFICATION_ORDER[stage - 2]] !== undefined;
+  if (stage === PACK_STAGE) return chat.packDone;
+  return (
+    chat.answers[QUALIFICATION_ORDER[stage - PACK_STAGE - 1]] !== undefined
+  );
+}
+
+// L'issue des questions du pack, dite au client (ADR 0030) : le résultat et
+// son complément, ou l'orientation expert et ses alternatives
+function outcomeText(node: ConversationNode): string {
+  if (node.type === 'result') {
+    return [
+      node.summary,
+      node.complement &&
+        t('En complément : {name}. {text}', {
+          name: node.complement.name,
+          text: node.complement.explanation,
+        }),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  if (node.type === 'expert') {
+    return [
+      node.summary,
+      node.message,
+      ...node.alternatives.map(({ text }) => text),
+    ].join(' ');
+  }
+  return '';
+}
+
+// ADR 0030 : l'étape suivante des questions du pack, demandée à l'API. Sans
+// conversation pour ce produit, ou sans réponse de l'API, la conversation
+// passe au marché, au volume et au lancement.
+async function askPack(prefix: () => string = () => '') {
+  const chat = state.chat;
+  let node: Record<Lang, ConversationNode> | null;
+  try {
+    ({ node } = await api<{ node: Record<Lang, ConversationNode> | null }>(
+      'POST',
+      '/conversation',
+      {
+        universe: universe(),
+        application: chat.productType,
+        answers: chat.packAnswers,
+      },
+    ));
+  } catch {
+    node = null;
+  }
+  // Le client a recommencé une conversation entre-temps
+  if (state.chat !== chat) return;
+  chat.pack = node;
+  if (node?.fr.type === 'question') {
+    const asked = node;
+    const current = () => asked[lang()] as ConversationQuestion;
+    chat.messages.push({
+      from: 'ai',
+      text: () => `${prefix()}${current().question}`,
+      why: () => current().why,
+    });
+  } else {
+    chat.packDone = true;
+    if (node) {
+      const reached = node;
+      chat.messages.push({
+        from: 'ai',
+        text: () => `${prefix()}${outcomeText(reached[lang()])}`,
+      });
+      advance();
+    } else {
+      // Pas de questions du pack : le salut passe à la question suivante
+      advance([], prefix);
+    }
+  }
+  renderIdee();
+}
+
+// Le nombre de références qu'une réponse du pack laisse (ADR 0030)
+function countLabel(option: { count?: number; expert?: boolean }): string {
+  if (option.expert || option.count === 0) {
+    return t('Aucune référence : un expert prend le relais');
+  }
+  return option.count === 1
+    ? t('1 référence')
+    : t('{count} références', { count: option.count ?? 0 });
 }
 
 // Retient ce qu'une phrase libre dit déjà (sans écraser une réponse donnée)
@@ -1110,13 +1227,17 @@ function absorb(chat: Chat, text: string): (() => string)[] {
 
 // Passe à la première question sans réponse, en redisant d'abord ce qui a
 // été compris de la dernière phrase
-function advance(noted: (() => string)[] = []) {
+function advance(
+  noted: (() => string)[] = [],
+  // Le salut d'une étape sautée (questions du pack), repris ici
+  carried: () => string = () => '',
+) {
   const chat = state.chat;
   const flavor = universe() === 'flavor';
   // Première réponse de l'assistant : il salue l'idée
   const first = chat.stage === 0;
   const greeting = () =>
-    first ? `${flavor ? t('Bonne idée !') : t('Très bien.')} ` : '';
+    `${carried()}${first ? `${flavor ? t('Bonne idée !') : t('Très bien.')} ` : ''}`;
   let next = chat.stage + 1;
   while (next <= LAST_STAGE && answered(chat, next)) next += 1;
   chat.stage = next;
@@ -1130,13 +1251,18 @@ function advance(noted: (() => string)[] = []) {
     chat.messages.push({
       from: 'ai',
       text: () =>
-        `${greeting()}${heard()}${t('Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.')}`,
+        `${greeting()}${heard()}${t('Parfait, j’ai tout ce qu’il me faut. Je cherche les références les plus proches de votre idée. Vous pourrez corriger vos réponses sur le marché, le volume et le lancement à l’étape Affinage.')}`,
     });
+    return;
+  }
+  // ADR 0030 : les questions du pack viennent de l'API
+  if (next === PACK_STAGE) {
+    void askPack(() => `${greeting()}${heard()}`);
     return;
   }
   if (!chatQuestion(next)) return;
   let intro = () => '';
-  if (next >= 2 && !chat.introduced) {
+  if (next > PACK_STAGE && !chat.introduced) {
     chat.introduced = true;
     const left = QUALIFICATION_ORDER.filter(
       (key) => chat.answers[key] === undefined,
@@ -1155,6 +1281,25 @@ function advance(noted: (() => string)[] = []) {
 
 function chatAnswer(value: string, label: string) {
   const chat = state.chat;
+  // ADR 0030 : une réponse aux questions du pack, puis l'étape suivante. La
+  // question répondue reste celle du message, même si la suivante arrive.
+  if (chat.stage === PACK_STAGE) {
+    const asked = chat.pack;
+    const question = asked?.fr;
+    if (!asked || question?.type !== 'question') return;
+    const shown = () => {
+      const node = asked[lang()];
+      return node.type === 'question'
+        ? node.options.find((option) => option.value === value)?.label
+        : undefined;
+    };
+    chat.messages.push({ from: 'user', text: () => shown() ?? label });
+    chat.packAnswers = { ...chat.packAnswers, [question.key]: value };
+    chat.pack = null;
+    renderIdee();
+    void askPack();
+    return;
+  }
   // Une réponse proposée suit la langue ; une réponse tapée reste telle quelle
   const stage = chat.stage;
   const proposed = () =>
@@ -1171,7 +1316,7 @@ function chatAnswer(value: string, label: string) {
     // Belgique »)
     noted = absorb(chat, label);
   } else {
-    const key = QUALIFICATION_ORDER[chat.stage - 2];
+    const key = QUALIFICATION_ORDER[chat.stage - PACK_STAGE - 1];
     chat.answers = { ...chat.answers, [key]: value };
   }
   advance(noted);
@@ -1247,29 +1392,21 @@ function finishChat(event: Event) {
       chat.productType && chat.productType !== 'Autre'
         ? chat.productType
         : undefined;
+    // Les réponses partent avec le brief : la compatibilité, le radar et le
+    // résultat du pack (ADR 0030) les connaissent dès la création
     const body = {
       brief: composedBrief(chat),
       universe: universe(),
       ...(application && { application }),
+      qualification: { ...chat.answers, ...chat.packAnswers },
     };
-    let project: Project;
-    if (chat.projectId) {
-      project = await api<Project>(
-        'POST',
-        `/projects/${chat.projectId}/propositions`,
-        body,
-      );
-      project = await api<Project>('PATCH', `/projects/${project.id}`, {
-        qualification: chat.answers,
-      });
-    } else {
-      // Les réponses partent avec le brief : la compatibilité et le radar les
-      // connaissent dès la création
-      project = await api<Project>('POST', '/projects', {
-        ...body,
-        qualification: chat.answers,
-      });
-    }
+    const project = chat.projectId
+      ? await api<Project>(
+          'POST',
+          `/projects/${chat.projectId}/propositions`,
+          body,
+        )
+      : await api<Project>('POST', '/projects', body);
     state.project = project;
     state.viewedId = null;
     state.side = { open: true, log: [], text: '' };
@@ -1285,7 +1422,20 @@ function bubble(message: Message) {
         'div',
         { class: 'bubble-row' },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, t('IA')),
-        h('div', { class: 'bubble ai' }, say(message)),
+        h(
+          'div',
+          { class: 'bubble ai' },
+          say(message),
+          // ADR 0030 : le « pourquoi » d'une question du pack, replié
+          message.why
+            ? h(
+                'details',
+                { class: 'why' },
+                h('summary', {}, t('Pourquoi cette question ?')),
+                h('p', {}, message.why()),
+              )
+            : null,
+        ),
       );
 }
 
@@ -1484,10 +1634,21 @@ function renderIdee() {
                   'div',
                   { class: 'chat-options' },
                   ...question.options.map((option) =>
-                    button(
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'option',
+                        click: () => chatAnswer(option.value, option.label),
+                      },
                       option.label,
-                      () => chatAnswer(option.value, option.label),
-                      'option',
+                      option.count !== undefined
+                        ? h(
+                            'span',
+                            { class: 'option-count' },
+                            countLabel(option),
+                          )
+                        : null,
                     ),
                   ),
                 )
@@ -1713,9 +1874,12 @@ function renderPropositions() {
           h(
             'h1',
             {},
-            t('{count} références proches de votre idée', {
-              count: project.propositions.length,
-            }),
+            // ADR 0030 : un résultat du pack peut ne garder qu'une référence
+            project.propositions.length === 1
+              ? t('Une référence proche de votre idée')
+              : t('{count} références proches de votre idée', {
+                  count: project.propositions.length,
+                }),
           ),
           h(
             'p',

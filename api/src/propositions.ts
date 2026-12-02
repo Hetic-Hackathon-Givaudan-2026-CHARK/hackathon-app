@@ -80,9 +80,16 @@ export async function buildPropositions(
   forcedUniverse?: Universe,
   // ADR 0025 : les explications sont rédigées dans la langue de la requête
   lang: Lang = 'fr',
+  // ADR 0030 : les références du résultat de la conversation du pack, qui
+  // respectent déjà les contraintes du client. Le classement les ordonne.
+  only?: string[],
 ): Promise<{ universe: Universe; propositions: StoredProposition[] }> {
   const universe = forcedUniverse ?? guessUniverse(brief);
-  const catalogue = await loadCatalogue(universe);
+  const all = await loadCatalogue(universe);
+  const catalogue =
+    only && only.length > 0
+      ? all.filter((product) => only.includes(product.id))
+      : all;
   const sources = await searchData(brief, client.id, universe);
   const ranked = rankCatalogue(brief, catalogue, sources).slice(0, 3);
   const products = ranked.map(({ product }) => product);

@@ -3,6 +3,7 @@
 // service Data qui respecte le contrat commun (docs/contrats). Le test
 // supprime ce qu'il crée : projets, instantanés, sessions.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
@@ -297,6 +298,98 @@ describe('parcours 2 : besoin non couvert', () => {
         item.family_requested === row.family_requested,
     );
     assert.ok(cell && cell.count >= 1);
+  });
+});
+
+describe('questions du pack Data (ADR 0030)', () => {
+  const PROTEIN = 'Boisson protéinée';
+
+  test('la route donne l’étape suivante, dans les trois langues', async () => {
+    const step = await send('POST', '/conversation', lea, {
+      universe: 'flavor',
+      application: PROTEIN,
+      answers: { masquant: 'oui' },
+    });
+    assert.equal(step.node.fr.type, 'question');
+    assert.equal(step.node.en.key, step.node.fr.key);
+    assert.notEqual(step.node.en.question, step.node.fr.question);
+    const invalid = await fetch(`${base}/conversation`, {
+      method: 'POST',
+      headers: { cookie: lea, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        universe: 'flavor',
+        application: PROTEIN,
+        answers: { masquant: 'peut-être' },
+      }),
+    });
+    assert.equal(invalid.status, 400);
+  });
+
+  test('un résultat limite les propositions à ses références, classées selon le brief', async () => {
+    const project = await send('POST', '/projects', lea, {
+      brief:
+        'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée',
+      universe: 'flavor',
+      application: PROTEIN,
+      qualification: {
+        masquant: 'oui',
+        procede: 'chaleur',
+        allergenes: 'lait',
+      },
+    });
+    created.push(project.id);
+    assert.deepEqual(
+      project.propositions
+        .map((item: { product: { id: string } }) => item.product.id)
+        .sort(),
+      ['PR-001', 'PR-006'],
+    );
+    assert.equal(project.conversation.steps.length, 3);
+    assert.equal(project.conversation.outcome.type, 'result');
+  });
+
+  test('une orientation expert marque le besoin non couvert, avec la raison du pack', async () => {
+    // Le premier chemin du pack qui mène à un expert, cherché dans le pack
+    type PackNode = {
+      type: string;
+      key?: string;
+      options?: { value: string; next: string }[];
+    };
+    const pack = JSON.parse(
+      readFileSync(
+        new URL('../../docs/contrats/chark_data_pack.json', import.meta.url),
+        'utf8',
+      ),
+    ).conversation;
+    const pathTo = (id: string): Record<string, string> | null => {
+      const current: PackNode = pack.nodes[id];
+      if (current.type === 'expert') return {};
+      for (const option of current.options ?? []) {
+        const rest = pathTo(option.next);
+        if (rest) return { [current.key!]: option.value, ...rest };
+      }
+      return null;
+    };
+    const answers = pathTo(pack.entries.flavor.by_application[PROTEIN])!;
+    const node = (
+      await send('POST', '/conversation', lea, {
+        universe: 'flavor',
+        application: PROTEIN,
+        answers,
+      })
+    ).node.fr;
+    assert.equal(node.type, 'expert');
+    const project = await send('POST', '/projects', lea, {
+      brief: 'Un arôme pour ma boisson protéinée, avec des contraintes fortes',
+      universe: 'flavor',
+      application: PROTEIN,
+      qualification: answers,
+    });
+    created.push(project.id);
+    assert.equal(project.compatibility.hasCompatibleReference, false);
+    assert.equal(project.compatibility.unmetReason, node.unmetReason);
+    assert.equal(project.conversation.outcome.type, 'expert');
+    assert.ok(project.propositions.length > 0, 'références proches affichées');
   });
 });
 

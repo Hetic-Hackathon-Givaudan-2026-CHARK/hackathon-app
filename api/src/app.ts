@@ -11,6 +11,7 @@ import { language } from './i18n.js';
 import { internal } from './internal.js';
 import { orders } from './orders.js';
 import { projects } from './projects.js';
+import { questions } from './questions.js';
 import {
   clientOf,
   closeSession,
@@ -56,6 +57,8 @@ app.get('/api/me', requireSession, (_req, res) => {
 });
 
 app.use('/api/projects', requireSession, projects);
+// ADR 0030 : les questions du pack Data, avant la création du projet
+app.use('/api/conversation', requireSession, questions);
 app.use('/api/orders', requireSession, orders);
 
 // --- Routes internes CHARK Intelligence : session interne (ADR 0020) ---

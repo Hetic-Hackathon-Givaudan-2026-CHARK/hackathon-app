@@ -1,6 +1,6 @@
 # 0016. Quatre questions métier qualifient le projet, et décident si l'échantillon est offert
 
-- Statut : proposée
+- Statut : proposée ; contrainte prioritaire remplacée par [0030](0030-questions-du-pack-data-dans-la-conversation.md)
 - Date : 2026-11-28
 - Décideurs : Bryan (tech), à valider par l'équipe produit
 

@@ -56,8 +56,6 @@ export const DE: Record<string, string> = {
   'Bonne idée !': 'Gute Idee!',
   'Très bien.': 'Sehr gut.',
   'J’ai bien noté : {list}.': 'Notiert: {list}.',
-  'Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.':
-    'Perfekt, ich habe alles, was ich brauche. Ich suche die 3 Referenzen, die Ihrer Idee am nächsten kommen. Jede Antwort können Sie im Schritt Verfeinern korrigieren.',
   'Encore {count} questions courtes pour préparer le bon échantillon.':
     'Noch {count} kurze Fragen, um das richtige Muster vorzubereiten.',
   'Une dernière question pour préparer le bon échantillon.':
@@ -595,4 +593,13 @@ export const DE: Record<string, string> = {
   'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.':
     'Der direkte Chat mit einem Experten und die Terminbuchung kommen bald, unter „Experten fragen“ in der Seitenleiste.',
   'Vos demandes à un expert': 'Ihre Anfragen an einen Experten',
+  'Parfait, j’ai tout ce qu’il me faut. Je cherche les références les plus proches de votre idée. Vous pourrez corriger vos réponses sur le marché, le volume et le lancement à l’étape Affinage.':
+    'Perfekt, ich habe alles, was ich brauche. Ich suche die Referenzen, die Ihrer Idee am nächsten kommen. Ihre Antworten zu Markt, Volumen und Markteinführung können Sie im Schritt Verfeinern korrigieren.',
+  'Pourquoi cette question ?': 'Warum diese Frage?',
+  'Aucune référence : un expert prend le relais':
+    'Keine Referenz: Ein Experte übernimmt',
+  '1 référence': '1 Referenz',
+  '{count} références': '{count} Referenzen',
+  'En complément : {name}. {text}': 'Ergänzend: {name}. {text}',
+  'Une référence proche de votre idée': 'Eine Referenz nahe an Ihrer Idee',
 };

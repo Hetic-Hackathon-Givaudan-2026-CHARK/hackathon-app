@@ -56,8 +56,6 @@ export const EN: Record<string, string> = {
   'Bonne idée !': 'Good idea!',
   'Très bien.': 'Very well.',
   'J’ai bien noté : {list}.': 'Noted: {list}.',
-  'Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.':
-    'Perfect, I have everything I need. I’m looking for the 3 references closest to your idea. You can correct every answer in the Refine step.',
   'Encore {count} questions courtes pour préparer le bon échantillon.':
     '{count} more short questions to prepare the right sample.',
   'Une dernière question pour préparer le bon échantillon.':
@@ -591,4 +589,13 @@ export const EN: Record<string, string> = {
   'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.':
     'Direct chat with an expert and meeting booking are coming soon, under “Talk to an expert” in the sidebar.',
   'Vos demandes à un expert': 'Your requests to an expert',
+  'Parfait, j’ai tout ce qu’il me faut. Je cherche les références les plus proches de votre idée. Vous pourrez corriger vos réponses sur le marché, le volume et le lancement à l’étape Affinage.':
+    'Perfect, I have everything I need. I’m looking for the references closest to your idea. You can correct your answers on the market, volume and launch at the Refine step.',
+  'Pourquoi cette question ?': 'Why this question?',
+  'Aucune référence : un expert prend le relais':
+    'No reference: an expert takes over',
+  '1 référence': '1 reference',
+  '{count} références': '{count} references',
+  'En complément : {name}. {text}': 'In addition: {name}. {text}',
+  'Une référence proche de votre idée': 'One reference close to your idea',
 };
