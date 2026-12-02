@@ -1,13 +1,16 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.8.0
+  version: 0.9.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
     interne CHARK Intelligence (ADR 0020 et 0021). Les routes client
     exigent une session client ; les routes /api/internal/* exigent une
     session interne Givaudan. Voir docs/adr/0005-contrat-api-openapi-first.md.
+    Les routes client lisent l'en-tête Accept-Language (fr, en ou de ; le
+    français par défaut) pour rédiger leurs textes dans la langue du client
+    (ADR 0025) ; les fiches du catalogue restent en français.
 servers:
   - url: http://localhost:3000
 security:
@@ -32,6 +35,8 @@ paths:
                     description: État du service RAG de l'équipe Data (ADR 0008)
                     enum: [ok, indisponible]
   /api/session:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
     post:
       summary: Ouvre une session pour un compte de démo (ADR 0011)
       security: []
@@ -68,6 +73,8 @@ paths:
           description: Pas de session
         '403': { $ref: '#/components/responses/ClientOnly' }
   /api/projects:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
     get:
       summary: Liste les projets du client connecté (écran 4, « Mes projets enregistrés »)
       responses:
@@ -113,6 +120,7 @@ paths:
   /api/projects/{id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/AcceptLanguage'
     get:
       summary: Renvoie un projet du client connecté
       responses:
@@ -153,6 +161,7 @@ paths:
   /api/projects/{id}/propositions:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/AcceptLanguage'
     post:
       summary: Relance les propositions après « Modifier mon besoin » (écran 2)
       requestBody:
@@ -176,6 +185,7 @@ paths:
   /api/projects/{id}/confirm-recommendation:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/AcceptLanguage'
     post:
       summary: Le client confirme que la recommandation correspond à son besoin (ADR 0020)
       description: >
@@ -201,6 +211,7 @@ paths:
   /api/projects/{id}/next-step:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/AcceptLanguage'
     post:
       summary: Commande l'échantillon ou demande un expert (écran 5)
       description: >
@@ -237,6 +248,7 @@ paths:
   /api/projects/{id}/feedback:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/AcceptLanguage'
     post:
       summary: Donne son avis sur la version reçue, puis la valide ou demande une modification
       description: >
@@ -266,6 +278,8 @@ paths:
         '404':
           description: Projet inconnu pour ce client
   /api/orders:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
     get:
       summary: Liste les commandes du client connecté (écran 4, « Mes commandes »)
       responses:
@@ -310,6 +324,8 @@ paths:
         '404':
           description: Référence ou projet inconnu pour ce client
   /api/orders/quote:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
     post:
       summary: Calcule le prix et la date de livraison d'une commande, sans l'enregistrer
       description: >
@@ -423,6 +439,18 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: >
+        Langue des textes que l'API rédige (ADR 0025) : explication et
+        « En clair » des propositions, profil sensoriel, critères de
+        compatibilité, offre d'échantillon, messages d'erreur. La première
+        langue proposée parmi fr, en et de, selon les poids q ; le français par
+        défaut. Les explications déjà enregistrées gardent la langue de leur
+        création ; les fiches du catalogue restent en français.
+      schema: { type: string, example: 'en-GB,en;q=0.9' }
   responses:
     ClientOnly:
       description: 'Session interne Givaudan : les routes client lui sont fermées (ADR 0020)'
