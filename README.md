@@ -10,7 +10,7 @@ Prototype de commande accompagnée pour les petites entreprises clientes de Giva
 
 Côté Givaudan, le tableau de bord interne **CHARK Intelligence** suit la North Star et les besoins que le catalogue ne couvre pas ([ADR 0020](./docs/adr/0020-chark-intelligence-et-north-star.md), [ADR 0021](./docs/adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)).
 
-Stack : Node 24, Express 5 (TypeScript), Vite + TypeScript sans framework, PostgreSQL 17 et le service RAG de l'équipe Data, hébergé sur Modal et appelé par l'API ([ADR 0008](./docs/adr/0008-integration-du-service-data.md), [ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)). Pas de LLM côté Tech à ce stade : le classement explique chaque référence, et un LLM compatible `/chat/completions` (Ollama) ne se branche que pour les tests ([ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)). Architecture du prototype : [ADR 0007](./docs/adr/0007-architecture-du-prototype.md). Contrat d'API : [`openapi.yaml`](./openapi.yaml).
+Stack : Node 24, Express 5 (TypeScript), Vite + TypeScript sans framework, PostgreSQL 17 et le service RAG de l'équipe Data, servi pour la démo par son tunnel ngrok et appelé par l'API ([ADR 0008](./docs/adr/0008-integration-du-service-data.md), [ADR 0028](./docs/adr/0028-service-data-par-tunnel-ngrok-pour-la-demo.md)). Pas de LLM côté Tech à ce stade : le classement explique chaque référence, et un LLM compatible `/chat/completions` (Ollama) ne se branche que pour les tests ([ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)). Architecture du prototype : [ADR 0007](./docs/adr/0007-architecture-du-prototype.md). Contrat d'API : [`openapi.yaml`](./openapi.yaml).
 
 Pour le détail et la justification des choix techniques, consultez le registre d'architecture : [docs/adr/](./docs/adr/).
 
@@ -22,7 +22,7 @@ Pour le détail et la justification des choix techniques, consultez le registre 
 - **Docker Desktop** (lancé et en cours d'exécution)
 - **Visual Studio Code** avec l'extension **[Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)**
 
-Le service Data ne demande rien sur la machine : il est hébergé sur Modal par l'équipe Data, à une URL fixe (section 3). Aucun LLM n'est nécessaire ([ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)). Pour tester avec un LLM, installez [Ollama](https://ollama.com) sur la machine hôte (`ollama pull llama3.2:1b`) et renseignez `AI_BASE_URL` et `AI_MODEL` (section 3) ; le conteneur l'appelle par `host.docker.internal:11434`. Sans service Data, le prototype tourne quand même (voir la section 4).
+Le service Data ne demande rien sur la machine : l'équipe Data le sert depuis un de ses postes, derrière un tunnel ngrok (section 3). Aucun LLM n'est nécessaire ([ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)). Pour tester avec un LLM, installez [Ollama](https://ollama.com) sur la machine hôte (`ollama pull llama3.2:1b`) et renseignez `AI_BASE_URL` et `AI_MODEL` (section 3) ; le conteneur l'appelle par `host.docker.internal:11434`. Sans service Data, le prototype tourne quand même (voir la section 4).
 
 ---
 
@@ -45,25 +45,25 @@ Tout se fait dans le dev container, jamais sur l'hôte Windows.
 
 Le fichier n'est jamais commité. Les valeurs par défaut sont dans [`api/.env.example`](./api/.env.example).
 
-| Variable                     | Rôle                                                                                                                                  | Valeur pour la démo                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `DATABASE_URL`               | Connexion PostgreSQL                                                                                                                  | `postgres://app:app@db:5432/app`                            |
-| `AI_BASE_URL`                | Pour les tests seulement : API compatible `/chat/completions`, par exemple Ollama sur l'hôte (`http://host.docker.internal:11434/v1`) | vide : pas de LLM                                           |
-| `AI_MODEL`                   | Pour les tests seulement : modèle du LLM (`llama3.2:1b` avec Ollama)                                                                  | vide                                                        |
-| `AI_API_KEY`                 | Inutile avec Ollama                                                                                                                   | vide                                                        |
-| `AI_TIMEOUT_MS`              | Attente maximale du LLM, s'il est branché, avant la phrase du classement                                                              | `30000`                                                     |
-| `DATA_API_URL`               | URL du service Data sur Modal, sans `/docs` ni `/` final                                                                              | `https://nadiner28--equipe10-rag-api-web.us-east.modal.run` |
-| `DATA_API_TIMEOUT_MS`        | Délai maximal d'une recherche pour le brief d'un client ; au-delà, repli                                                              | `8000`                                                      |
-| `DATA_ANALYTICS_TIMEOUT_MS`  | Délai maximal du calcul des KPI par le pipeline Data (« Actualiser »)                                                                 | `30000`                                                     |
-| `DATA_API_WARMUP_TIMEOUT_MS` | Au démarrage de l'API, délai pour réveiller le service Data (1 à 2 min après 5 min sans requête)                                      | `180000`                                                    |
-| `DATA_API_KEEPALIVE_MS`      | Option de démo : `/health` toutes les N ms garde le service Data éveillé ; consomme les crédits Modal de l'équipe Data                | `0` (désactivé), `240000` le temps d'une démo               |
-| `COOKIE_SECURE`              | En production seulement : `1` marque le cookie de session `Secure` (HTTPS)                                                            | vide en local                                               |
-| `PSEUDONYM_KEY`              | Clé HMAC des pseudonymes de client envoyés au service Data ; sans elle, ils changent à chaque redémarrage                             | `openssl rand -hex 32`                                      |
-| `DEMO_SHIPPING_DELAY_MS`     | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)                                          | `6000`                                                      |
+| Variable                     | Rôle                                                                                                                                  | Valeur pour la démo                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `DATABASE_URL`               | Connexion PostgreSQL                                                                                                                  | `postgres://app:app@db:5432/app`                    |
+| `AI_BASE_URL`                | Pour les tests seulement : API compatible `/chat/completions`, par exemple Ollama sur l'hôte (`http://host.docker.internal:11434/v1`) | vide : pas de LLM                                   |
+| `AI_MODEL`                   | Pour les tests seulement : modèle du LLM (`llama3.2:1b` avec Ollama)                                                                  | vide                                                |
+| `AI_API_KEY`                 | Inutile avec Ollama                                                                                                                   | vide                                                |
+| `AI_TIMEOUT_MS`              | Attente maximale du LLM, s'il est branché, avant la phrase du classement                                                              | `30000`                                             |
+| `DATA_API_URL`               | URL du service Data (tunnel ngrok de l'équipe Data), sans `/docs` ni `/` final                                                        | `https://overture-eccentric-finicky.ngrok-free.dev` |
+| `DATA_API_TIMEOUT_MS`        | Délai maximal d'une recherche pour le brief d'un client ; au-delà, repli                                                              | `8000`                                              |
+| `DATA_ANALYTICS_TIMEOUT_MS`  | Délai maximal du calcul des KPI par le pipeline Data (« Actualiser »)                                                                 | `30000`                                             |
+| `DATA_API_WARMUP_TIMEOUT_MS` | Au démarrage de l'API, délai pour réveiller le service Data (1 à 2 min après 5 min sans requête)                                      | `180000`                                            |
+| `DATA_API_KEEPALIVE_MS`      | `/health` toutes les N ms garde éveillé un serveur qui s'endort (Modal) ; inutile avec le tunnel ngrok                                | `0` (désactivé)                                     |
+| `COOKIE_SECURE`              | En production seulement : `1` marque le cookie de session `Secure` (HTTPS)                                                            | vide en local                                       |
+| `PSEUDONYM_KEY`              | Clé HMAC des pseudonymes de client envoyés au service Data ; sans elle, ils changent à chaque redémarrage                             | `openssl rand -hex 32`                              |
+| `DEMO_SHIPPING_DELAY_MS`     | Simulation de démo : délai avant qu'un échantillon commandé passe à « expédié » (0 = jamais)                                          | `6000`                                              |
 
-Le service Data vit dans un dépôt séparé : [Hetic-Hackathon-Givaudan-2026-CHARK/equipe10](https://github.com/Hetic-Hackathon-Givaudan-2026-CHARK/equipe10). L'équipe Data l'héberge sur Modal, à une URL fixe ([ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)) ; sa documentation Swagger est sur [`/docs`](https://nadiner28--equipe10-rag-api-web.us-east.modal.run/docs). Son contrat est copié dans [`docs/contrats/data-api.openapi.json`](./docs/contrats/data-api.openapi.json).
+Le service Data vit dans un dépôt séparé : [Hetic-Hackathon-Givaudan-2026-CHARK/equipe10](https://github.com/Hetic-Hackathon-Givaudan-2026-CHARK/equipe10). Modal, son hébergement depuis le 1er décembre ([ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)), est coupé (crédits épuisés). Pour la démo, l'équipe Data le sert depuis un de ses postes, derrière un tunnel ngrok ([ADR 0028](./docs/adr/0028-service-data-par-tunnel-ngrok-pour-la-demo.md)) ; sa documentation Swagger est sur [`/docs`](https://overture-eccentric-finicky.ngrok-free.dev/docs) quand le tunnel répond. Son contrat est copié dans [`docs/contrats/data-api.openapi.json`](./docs/contrats/data-api.openapi.json).
 
-Si votre `api/.env` date d'avant le 2026-12-01, il contient encore une URL ngrok : remplacez-la par l'URL Modal ci-dessus, puis relancez l'API.
+Si votre `api/.env` contient encore l'URL Modal (`…modal.run`), remplacez-la par l'URL du tunnel ci-dessus, puis relancez l'API. Quand le tunnel est coupé, ngrok répond aussitôt une erreur, et l'application passe par le pack de données de l'équipe Data (section 4).
 
 ---
 
@@ -172,18 +172,19 @@ Avec un LLM branché pour les tests (`AI_BASE_URL`), il rédige cette phrase à 
 
 Au démarrage, l'API réveille le service Data ; le journal affiche `Service Data prêt (N s)`, puis `Assistant prêt` si un LLM est branché. Attendez ces lignes avant de commencer une démo.
 
-Le serveur Modal du service Data s'endort après 5 min sans requête et met 1 à 2 min à se réveiller ([ADR 0022](./docs/adr/0022-service-data-heberge-sur-modal.md)). Le réveil au démarrage a son propre délai (`DATA_API_WARMUP_TIMEOUT_MS`, 3 min). Au-delà, le journal affiche `Service Data en cours de réveil`. Un client n'attend jamais ce réveil : sa recherche garde ses 8 s, puis passe par le repli.
+Le tunnel ngrok du service Data ne répond que lorsque le poste de l'équipe Data est allumé et connecté ([ADR 0028](./docs/adr/0028-service-data-par-tunnel-ngrok-pour-la-demo.md)). Le réveil au démarrage a son propre délai (`DATA_API_WARMUP_TIMEOUT_MS`, 3 min). Au-delà, le journal affiche `Service Data en cours de réveil`. Un client n'attend jamais : sa recherche garde ses 8 s, puis passe par le pack de données ([ADR 0027](./docs/adr/0027-pack-de-donnees-data-embarque.md)).
 
-Pendant une démo, pour que le serveur ne s'endorme pas entre deux parcours, mettez `DATA_API_KEEPALIVE_MS=240000` dans `api/.env` : l'API appelle `/health` toutes les 4 min. Chaque minute éveillée consomme les crédits Modal de l'équipe Data, donc remettez `0` après la démo.
+Avant une démo, vérifiez avec l'équipe Data que son poste reste allumé : `/api/health` affiche `data: "ok"` quand le tunnel répond.
 
 ### Si le service Data, ou le LLM de test, ne répond pas
 
 La démo continue ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md)) :
 
-- sans service Data, le classement repose sur les mots du brief, et la phrase « Pourquoi » ne cite que les mots repris par la fiche ;
+- sans service Data, l'API reprend la réponse de `/search` précalculée par l'équipe Data pour le brief le plus proche. Le pack de données [`docs/contrats/chark_data_pack.json`](./docs/contrats/chark_data_pack.json) (version 1.1, [ADR 0027](./docs/adr/0027-pack-de-donnees-data-embarque.md)) en contient 362, en français, anglais et allemand, dont les deux parcours et les projets de démo. La réponse est filtrée pour le client comme une vraie réponse, et le journal affiche `Recherche Data reprise du cache` ;
+- sans brief proche dans le pack (brief sans rapport), le classement repose sur les mots du brief, et la phrase « Pourquoi » ne cite que les mots repris par la fiche ;
 - avec un LLM branché mais arrêté, chaque carte garde la phrase du classement.
 
-Le journal de l'API indique `Explications tirées du classement`, ou `Assistant : N/3 explications` avec un LLM. `/api/health` renvoie `data: "ok"` ou `"indisponible"`. Pour ne pas attendre `AI_TIMEOUT_MS` quand Ollama est arrêté, videz `AI_BASE_URL`.
+Au démarrage, le journal de l'API affiche `Pack de données Data 1.1 : 362 recherches précalculées`. Pour chaque brief, il indique `Explications tirées du classement`, ou `Assistant : N/3 explications` avec un LLM. `/api/health` renvoie `data: "ok"` ou `"indisponible"`. Pour ne pas attendre `AI_TIMEOUT_MS` quand Ollama est arrêté, videz `AI_BASE_URL`.
 
 ### Ce qui est simulé
 
@@ -196,7 +197,7 @@ Le journal de l'API indique `Explications tirées du classement`, ou `Assistant 
 - **Le score sensoriel** : un indicateur d'aide à la décision, sans validation scientifique. Ses positions viennent d'un lexique documenté (`api/src/lexicon.ts`), et ses poids sont des hypothèses à étalonner ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)).
 - **Les données** : 100 % fictives, générées à partir des CSV de l'équipe Data (10 clients, 30 références, 12 projets, 17 échantillons, 10 commandes). Le catalogue et les comptes sont dans PostgreSQL ; l'historique (projets, échantillons, commandes) est lu dans le service Data, filtré par client.
 - **L'envoi d'un brief PDF** : le bouton est affiché mais désactivé.
-- **Les replis** : sans service Data, le classement repose sur les mots du brief ; sans rang dans la recherche ni mot repris, l'explication vient de la fiche ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md), [ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)).
+- **Les replis** : sans service Data, la recherche vient du pack de données de l'équipe Data, sinon le classement repose sur les mots du brief ; sans rang dans la recherche ni mot repris, l'explication vient de la fiche ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md), [ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)).
 
 ### Données de test
 
@@ -219,7 +220,7 @@ La démo est en ligne sur <https://hackathon-app-d0tm.onrender.com>, hébergée 
 
 - **Variables, dans la console Render (jamais dans l'image) :** `DATABASE_URL` (Neon, avec `sslmode=require`), `DATA_API_URL`, `PSEUDONYM_KEY` (propre à la production), `NODE_ENV=production`, `COOKIE_SECURE=1`. Contrôle de santé : `/api/health`.
 - **Base :** `db/init/` n'est pas joué sur une base managée. Une seule fois, dans l'ordre : `psql "$DATABASE_URL" -f db/init/001-schema.sql`, puis `002` à `005`. Si le port 5432 est bloqué, collez les scripts dans l'éditeur SQL de la console Neon.
-- **Avant une démo :** ouvrez le lien et `/api/health` 10 minutes avant. Render, Neon et le service Data sur Modal se mettent en veille sans visite.
+- **Avant une démo :** ouvrez le lien et `/api/health` 10 minutes avant. Render et Neon se mettent en veille sans visite ; le tunnel du service Data dépend du poste de l'équipe Data.
 - **Image :** `docker build -t app-prod .` ; la CI (job `image`) vérifie qu'elle ne contient ni secret ni fichier `.env`, et qu'elle ne tourne pas en root.
 
 ---

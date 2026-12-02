@@ -3,7 +3,7 @@
   "info": {
     "title": "Intelligent Ordering Platform RAG API",
     "description": "API RAG de démonstration pour les fragrances et les arômes alimentaires : catalogue, projets de création, échantillons et rectifications, commandes et suivi. Données 100 % fictives. Contrat détaillé : docs/API.md.",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "paths": {
     "/health": {
@@ -265,10 +265,134 @@
           }
         }
       }
+    },
+    "/agent/next": {
+      "post": {
+        "tags": ["Agent"],
+        "summary": "Agent Next",
+        "description": "Prochaine étape de la conversation : une question (avec le pourquoi et le nombre de\nréférences par option), ou le résultat (recommandations vérifiées, ou expert).",
+        "operationId": "agent_next_agent_next_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Agent Next Agent Next Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/precompile": {
+      "get": {
+        "tags": ["Agent"],
+        "summary": "Agent Precompile",
+        "description": "L'agent complet précompilé (toutes les questions et tous les résultats, en français,\nanglais et allemand), à parcourir sans appel réseau : voir docs/AGENT.md.",
+        "operationId": "agent_precompile_agent_precompile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Agent Precompile Agent Precompile Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentRequest": {
+        "properties": {
+          "brief": {
+            "type": "string",
+            "title": "Brief",
+            "description": "Brief libre du client (facultatif) : il pré-remplit les réponses déjà données.",
+            "default": "",
+            "examples": ["Je cherche un arôme vanille pour un yaourt bio"]
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["flavor", "fragrance"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe",
+            "description": "Univers, s'il est déjà connu (sinon l'agent le demande)."
+          },
+          "application": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application",
+            "description": "Produit fini : une famille de l'application (« Produit laitier », « Lessive ou entretien »…) ou « autre:<application du catalogue> » (« autre:chips »). Sinon l'agent le demande.",
+            "examples": ["Produit laitier"]
+          },
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Answers",
+            "description": "Réponses déjà données : clé de la question (« key ») -> valeur de l'option (« value »).",
+            "examples": [
+              {
+                "procede": "chaleur",
+                "profil": "Gourmand"
+              }
+            ]
+          },
+          "lang": {
+            "type": "string",
+            "enum": ["fr", "en", "de"],
+            "title": "Lang",
+            "description": "Langue des textes (questions, options, explications). Les clés et valeurs ne changent pas.",
+            "default": "fr"
+          }
+        },
+        "type": "object",
+        "title": "AgentRequest"
+      },
       "AnalyticsRefreshRequest": {
         "properties": {
           "contract_version": {
@@ -406,11 +530,25 @@
           },
           "top_k": {
             "type": "integer",
-            "maximum": 20,
-            "minimum": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
             "title": "Top K",
             "description": "Nombre maximal de documents pertinents à rechercher.",
             "default": 4
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^CL-\\d{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id",
+            "description": "Client connecté (facultatif). Les documents propres à un client (client, project, sample, order) ne sont gardés que s'ils appartiennent à ce client ; les documents communs (produits, matières premières, FAQ…) ne changent pas. Le filtre s'applique avant top_k. Sans client_id : aucun filtre, comportement inchangé.",
+            "examples": ["CL-001"]
           }
         },
         "type": "object",
@@ -790,8 +928,8 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 10,
-                "minimum": 0
+                "maximum": 10.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"

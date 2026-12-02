@@ -21,19 +21,19 @@ export const config = {
   aiApiKey: env.AI_API_KEY ?? '',
   aiTimeoutMs: Number(env.AI_TIMEOUT_MS ?? 30000),
   aiDebug: env.AI_DEBUG === '1',
-  // Service RAG de l'équipe Data (ADR 0008), hébergé sur Modal (ADR 0022).
+  // Service RAG de l'équipe Data (ADR 0008), servi pour la démo par son
+  // tunnel ngrok (ADR 0028).
   // Chaque usage a son délai : une recherche pour le brief d'un client
   // n'attend jamais le réveil d'un serveur endormi.
   dataApiUrl: env.DATA_API_URL?.replace(/\/+$/, ''),
   dataApiTimeoutMs: Number(env.DATA_API_TIMEOUT_MS ?? 8000),
   // ADR 0021 : un calcul du pipeline Pandas est plus long qu'une recherche
   dataAnalyticsTimeoutMs: Number(env.DATA_ANALYTICS_TIMEOUT_MS ?? 30000),
-  // ADR 0022 : au démarrage de l'API, le temps de réveiller le serveur Modal
-  // (1 à 2 min après 5 min sans requête)
+  // ADR 0022 : au démarrage de l'API, le temps de réveiller le service Data
+  // (un serveur Modal endormi mettait 1 à 2 min)
   dataWarmupTimeoutMs: Number(env.DATA_API_WARMUP_TIMEOUT_MS ?? 180000),
-  // ADR 0022 : un appel à /health toutes les N ms garde le serveur éveillé
-  // pendant une démo. 0 désactive : chaque minute éveillée consomme les
-  // crédits Modal de l'équipe Data.
+  // ADR 0022 : un appel à /health toutes les N ms garde éveillé un serveur qui
+  // s'endort. 0 désactive : inutile avec le tunnel ngrok (ADR 0028).
   dataKeepaliveMs: Number(env.DATA_API_KEEPALIVE_MS ?? 0),
   // Simulation de démo : délai avant qu'un échantillon commandé passe à
   // « expédié » (voir projects.ts). 0 désactive la simulation.
@@ -46,4 +46,8 @@ export const config = {
   analyticsSnapshotFile:
     env.ANALYTICS_SNAPSHOT_FILE ??
     resolve(import.meta.dirname, '../../docs/contrats/analytics-snapshot.json'),
+  // ADR 0027 : pack de données livré par l'équipe Data (repli de searchData)
+  dataPackFile:
+    env.DATA_PACK_FILE ??
+    resolve(import.meta.dirname, '../../docs/contrats/chark_data_pack.json'),
 };

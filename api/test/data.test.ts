@@ -1,10 +1,11 @@
-// Service Data hébergé sur Modal (ADR 0022), contre un faux service qui peut
+// Service Data (ADR 0022 ; tunnel ngrok pour la démo, ADR 0028), contre un
+// faux service qui peut
 // tarder ou se taire comme un serveur endormi :
 // - le réveil au démarrage a son propre délai ; la recherche d'un client
 //   garde le sien et passe par le repli ;
 // - /api/health et le cloisonnement des sources ne changent pas ;
-// - le maintien éveillé appelle /health, et aucun appel ne porte plus
-//   l'en-tête de ngrok.
+// - le maintien éveillé appelle /health, et chaque appel porte l'en-tête de
+//   ngrok (ADR 0028).
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
@@ -84,6 +85,9 @@ before(async () => {
   process.env.DATA_API_WARMUP_TIMEOUT_MS = '1500';
   process.env.DATA_API_KEEPALIVE_MS = '0';
   data = await import('../src/data.ts');
+  // Comme au démarrage de l'API (index.ts) : le pack est lu avant le premier
+  // brief, jamais pendant
+  (await import('../src/pack.ts')).dataPack();
 });
 
 beforeEach(() => {
@@ -124,11 +128,17 @@ describe('réveil au démarrage', () => {
     delay = 400;
     const warming = data.warmUpData();
     const started = Date.now();
-    assert.deepEqual(await data.searchData('vanille', 'CL-002', 'flavor'), []);
+    const sources = await data.searchData('vanille', 'CL-002', 'flavor');
     const waited = Date.now() - started;
     assert.ok(waited < 400, `le client a attendu ${waited} ms`);
+    // Pendant le réveil, le brief prend la réponse précalculée (ADR 0027)
+    assert.ok(sources.some(({ type }) => type === 'product'));
     await warming;
-    assert.match(firstMessage(log), /^Service Data prêt/);
+    assert.ok(
+      log.mock.calls.some(({ arguments: [message] }) =>
+        String(message).startsWith('Service Data prêt'),
+      ),
+    );
   });
 
   test('sans réponse dans son délai : « Service Data en cours de réveil »', async (t) => {
@@ -147,12 +157,14 @@ describe('réveil au démarrage', () => {
 });
 
 describe('recherche et /api/health inchangés', () => {
-  test('le brief garde son domaine, et le client ne voit que ses historiques', async () => {
+  test('le brief garde son domaine et son client, et le client ne voit que ses historiques', async () => {
     const sources = await data.searchData('vanille', 'CL-002', 'flavor');
+    // client_id : contrat 2.1.0 du service Data (#31)
     assert.deepEqual(JSON.parse(calls[0].body), {
       question: 'vanille',
       domain: 'dairy_aroma',
       top_k: 10,
+      client_id: 'CL-002',
     });
     assert.deepEqual(
       sources.map((source) => source.text),
@@ -164,6 +176,89 @@ describe('recherche et /api/health inchangés', () => {
     assert.equal(await data.dataStatus(), 'ok');
     delay = 400;
     assert.equal(await data.dataStatus(), 'indisponible');
+  });
+});
+
+describe('repli sur le pack de données Data (ADR 0027)', () => {
+  // Les deux parcours de démo, dans les trois langues de l'application : le
+  // français est le brief exact du parcours, l'anglais et l'allemand sont
+  // reformulés (aucun n'est mot pour mot dans le pack)
+  const JOURNEYS = [
+    {
+      who: 'Léa',
+      client: 'CL-002',
+      universe: 'flavor',
+      first: 'PR-007',
+      briefs: [
+        'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée, vendue en France',
+        'A vanilla caramel flavour for my protein drink, no added sugar',
+        'Ein Vanille-Karamell-Aroma ohne Zucker für mein Proteingetränk',
+      ],
+    },
+    {
+      who: 'Marc',
+      client: 'CL-001',
+      universe: 'fragrance',
+      first: 'PR-018',
+      briefs: [
+        "Un parfum d'ambiance pour nos bougies, sans allergène à déclarer",
+        'A scented candle fragrance without allergens to declare',
+        'Ein Raumduft für unsere Kerzen ohne Allergene',
+      ],
+    },
+  ] as const;
+
+  for (const { who, client, universe, first, briefs } of JOURNEYS) {
+    test(`service en panne : le parcours de ${who} retrouve sa fiche en tête, en français, anglais et allemand`, async (t) => {
+      t.mock.method(console, 'warn', () => undefined);
+      const log = t.mock.method(console, 'log', () => undefined);
+      status = 503;
+      for (const brief of briefs) {
+        const sources = await data.searchData(brief, client, universe);
+        const products = sources.filter(({ type }) => type === 'product');
+        assert.equal(products[0]?.productId, first, brief);
+        // Le pack contient des projets d'autres clients : seuls ceux du
+        // client connecté restent
+        const history = sources.filter(
+          ({ type }) => type !== 'product' && type !== 'raw_material',
+        );
+        assert.ok(history.length > 0, brief);
+        assert.ok(
+          history.every(({ clientId }) => clientId === client),
+          brief,
+        );
+      }
+      assert.ok(
+        log.mock.calls.every(({ arguments: [message] }) =>
+          String(message).startsWith('Recherche Data reprise du cache'),
+        ),
+      );
+    });
+  }
+
+  test('un brief sans rapport ne prend rien au pack, dans aucune langue', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    const log = t.mock.method(console, 'log', () => undefined);
+    status = 503;
+    for (const brief of [
+      'Réserver une salle de réunion lundi',
+      'Book a meeting room for Monday',
+    ]) {
+      assert.deepEqual(await data.searchData(brief, 'CL-001', 'flavor'), []);
+    }
+    assert.match(firstMessage(log), /^Aucun brief proche dans le cache Data/);
+  });
+
+  test('les parfums ne reçoivent jamais une réponse arômes', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    t.mock.method(console, 'log', () => undefined);
+    status = 503;
+    const sources = await data.searchData(
+      JOURNEYS[0].briefs[0],
+      'CL-001',
+      'fragrance',
+    );
+    assert.ok(!sources.some((source) => source.productId === 'PR-007'));
   });
 });
 
@@ -192,10 +287,10 @@ describe('maintien éveillé', () => {
   });
 });
 
-test('aucun appel ne porte l’en-tête de ngrok, et les corps sont en JSON', () => {
+test('chaque appel porte l’en-tête de ngrok (ADR 0028), et les corps sont en JSON', () => {
   assert.ok(seen.length > 10);
   for (const call of seen) {
-    assert.equal(call.headers['ngrok-skip-browser-warning'], undefined);
+    assert.equal(call.headers['ngrok-skip-browser-warning'], 'true');
     if (call.method === 'POST') {
       assert.equal(call.headers['content-type'], 'application/json');
     }

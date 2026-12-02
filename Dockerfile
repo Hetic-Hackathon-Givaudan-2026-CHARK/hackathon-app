@@ -30,7 +30,8 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/api/dist api/dist
 COPY --from=build /app/web/dist web/dist
 # Instantané des KPI livré par l'équipe Data, repli du tableau de bord
-# CHARK Intelligence (ADR 0021), et le contrat qui le décrit
+# CHARK Intelligence (ADR 0021), le contrat qui le décrit, et le pack de
+# données de l'équipe Data, lu au démarrage de l'API (ADR 0027)
 COPY docs/contrats docs/contrats
 
 # Les secrets ne sont jamais dans l'image : l'hébergeur (ou compose, avec
