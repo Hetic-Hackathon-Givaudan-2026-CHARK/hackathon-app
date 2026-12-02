@@ -1,10 +1,12 @@
 // Service RAG de l'équipe Data (ADR 0008), hébergé sur Modal (ADR 0022) : on
 // n'utilise que la recherche, avec les métadonnées de chaque document
 // (docs/contrats/data-api.openapi.json). Tout échec (URL absente, délai
-// dépassé, réponse illisible) renvoie [] : l'assistant répond alors à partir
-// du catalogue PostgreSQL seul.
+// dépassé, réponse illisible) passe au cache de réponses précalculées par
+// l'équipe Data (search-cache.ts) ; sans brief proche en cache, [] : le
+// classement se fait alors sur les mots du brief.
 import type { Universe } from './catalogue.js';
 import { config } from './config.js';
+import { cachedSearch } from './search-cache.js';
 
 // Tous les appels au service Data : URL de base et corps JSON. Le délai vient
 // de l'appelant, car chaque usage a le sien (ADR 0022) : recherche d'un
@@ -79,29 +81,50 @@ export function keepForClient(
 }
 
 // Sources utiles au brief, dans l'univers du projet, déjà filtrées pour le
-// client de la session
+// client : celles du service Data, ou à défaut celles du cache
 export async function searchData(
   question: string,
   clientId: string,
   universe: Universe,
 ): Promise<DataSource[]> {
-  if (!config.dataApiUrl) return [];
+  const domain = DATA_DOMAINS[universe];
+  const sources =
+    (await liveSearch(question, domain)) ?? fromCache(question, domain);
+  return sources.flatMap((source) => keepForClient(source, clientId) ?? []);
+}
+
+// La réponse brute de POST /search, ou undefined si le service ne répond pas
+async function liveSearch(
+  question: string,
+  domain: string,
+): Promise<unknown[] | undefined> {
+  if (!config.dataApiUrl) return undefined;
   try {
-    // Le délai d'un client : si le serveur Modal dort, le brief passe par le
-    // repli au lieu d'attendre son réveil
+    // Le délai d'un client : si le serveur dort, le brief passe par le repli
+    // au lieu d'attendre son réveil
     const response = await callData(
       '/search',
       AbortSignal.timeout(config.dataApiTimeoutMs),
-      { question, domain: DATA_DOMAINS[universe], top_k: 10 },
+      { question, domain, top_k: 10 },
     );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sources: unknown = await response.json();
     if (!Array.isArray(sources)) throw new Error('réponse inattendue');
-    return sources.flatMap((source) => keepForClient(source, clientId) ?? []);
+    return sources;
   } catch (error) {
     console.warn(`Service Data indisponible : ${(error as Error).message}`);
-    return [];
+    return undefined;
   }
+}
+
+function fromCache(question: string, domain: string): unknown[] {
+  const sources = cachedSearch(question, domain);
+  console.log(
+    sources.length > 0
+      ? `Recherche Data reprise du cache (${domain})`
+      : `Aucun brief proche dans le cache Data (${domain})`,
+  );
+  return sources;
 }
 
 // Pour /api/health : le service répond-il ?

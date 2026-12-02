@@ -46,4 +46,8 @@ export const config = {
   analyticsSnapshotFile:
     env.ANALYTICS_SNAPSHOT_FILE ??
     resolve(import.meta.dirname, '../../docs/contrats/analytics-snapshot.json'),
+  // Réponses de /search précalculées par l'équipe Data (repli de searchData)
+  searchCacheFile:
+    env.DATA_SEARCH_CACHE_FILE ??
+    resolve(import.meta.dirname, '../../docs/contrats/data-search-cache.json'),
 };

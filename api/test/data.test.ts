@@ -128,7 +128,12 @@ describe('réveil au démarrage', () => {
     const waited = Date.now() - started;
     assert.ok(waited < 400, `le client a attendu ${waited} ms`);
     await warming;
-    assert.match(firstMessage(log), /^Service Data prêt/);
+    // Le brief est passé par le cache pendant le réveil
+    assert.ok(
+      log.mock.calls.some(({ arguments: [message] }) =>
+        String(message).startsWith('Service Data prêt'),
+      ),
+    );
   });
 
   test('sans réponse dans son délai : « Service Data en cours de réveil »', async (t) => {
@@ -164,6 +169,65 @@ describe('recherche et /api/health inchangés', () => {
     assert.equal(await data.dataStatus(), 'ok');
     delay = 400;
     assert.equal(await data.dataStatus(), 'indisponible');
+  });
+});
+
+describe('repli sur le cache de recherche de l’équipe Data', () => {
+  const LEA =
+    'Un arôme vanille-caramel sans sucre ajouté pour ma boisson protéinée, vendue en France';
+
+  test('service en panne : le brief de Léa reprend la réponse précalculée', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    const log = t.mock.method(console, 'log', () => undefined);
+    status = 503;
+    const sources = await data.searchData(LEA, 'CL-001', 'flavor');
+    assert.equal(sources[0]?.type, 'product');
+    assert.ok(sources.some((source) => source.productId === 'PR-007'));
+    assert.match(firstMessage(log), /^Recherche Data reprise du cache/);
+  });
+
+  test('le cache passe par le même cloisonnement qu’une vraie réponse', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    t.mock.method(console, 'log', () => undefined);
+    status = 503;
+    for (const client of ['CL-001', 'CL-002']) {
+      const sources = await data.searchData(LEA, client, 'flavor');
+      for (const { type, clientId } of sources) {
+        if (type !== 'product' && type !== 'raw_material') {
+          assert.equal(clientId, client);
+        }
+      }
+    }
+  });
+
+  test('un brief sans rapport, ou dans une autre langue, ne prend rien au cache', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    t.mock.method(console, 'log', () => undefined);
+    status = 503;
+    assert.deepEqual(
+      await data.searchData(
+        'Réserver une salle de réunion lundi',
+        'CL-001',
+        'flavor',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await data.searchData(
+        'A vanilla caramel flavour for my protein drink',
+        'CL-001',
+        'flavor',
+      ),
+      [],
+    );
+  });
+
+  test('les parfums ne reçoivent jamais une réponse arômes', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    t.mock.method(console, 'log', () => undefined);
+    status = 503;
+    const sources = await data.searchData(LEA, 'CL-001', 'fragrance');
+    assert.ok(!sources.some((source) => source.productId === 'PR-007'));
   });
 });
 

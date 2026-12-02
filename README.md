@@ -180,7 +180,8 @@ Pendant une démo, pour que le serveur ne s'endorme pas entre deux parcours, met
 
 La démo continue ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md)) :
 
-- sans service Data, le classement repose sur les mots du brief, et la phrase « Pourquoi » ne cite que les mots repris par la fiche ;
+- sans service Data, l'API reprend la réponse de `/search` précalculée par l'équipe Data pour le brief le plus proche (194 briefs, dont les deux parcours et les projets de démo, dans [`docs/contrats/data-search-cache.json`](./docs/contrats/data-search-cache.json)), filtrée pour le client comme une vraie réponse. Le journal affiche `Recherche Data reprise du cache` ;
+- sans brief proche dans ce cache (brief sans rapport, ou écrit en anglais ou en allemand), le classement repose sur les mots du brief, et la phrase « Pourquoi » ne cite que les mots repris par la fiche ;
 - avec un LLM branché mais arrêté, chaque carte garde la phrase du classement.
 
 Le journal de l'API indique `Explications tirées du classement`, ou `Assistant : N/3 explications` avec un LLM. `/api/health` renvoie `data: "ok"` ou `"indisponible"`. Pour ne pas attendre `AI_TIMEOUT_MS` quand Ollama est arrêté, videz `AI_BASE_URL`.
@@ -196,7 +197,7 @@ Le journal de l'API indique `Explications tirées du classement`, ou `Assistant 
 - **Le score sensoriel** : un indicateur d'aide à la décision, sans validation scientifique. Ses positions viennent d'un lexique documenté (`api/src/lexicon.ts`), et ses poids sont des hypothèses à étalonner ([ADR 0019](./docs/adr/0019-radar-et-score-sensoriel.md)).
 - **Les données** : 100 % fictives, générées à partir des CSV de l'équipe Data (10 clients, 30 références, 12 projets, 17 échantillons, 10 commandes). Le catalogue et les comptes sont dans PostgreSQL ; l'historique (projets, échantillons, commandes) est lu dans le service Data, filtré par client.
 - **L'envoi d'un brief PDF** : le bouton est affiché mais désactivé.
-- **Les replis** : sans service Data, le classement repose sur les mots du brief ; sans rang dans la recherche ni mot repris, l'explication vient de la fiche ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md), [ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)).
+- **Les replis** : sans service Data, la recherche vient du cache précalculé par l'équipe Data, sinon le classement repose sur les mots du brief ; sans rang dans la recherche ni mot repris, l'explication vient de la fiche ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md), [ADR 0023](./docs/adr/0023-pas-de-llm-cote-tech.md)).
 
 ### Données de test
 
