@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.11.0
+  version: 0.12.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
@@ -619,6 +619,29 @@ components:
           type: string
           description: Bloc « Pourquoi cette référence ? »
         compatibility: { $ref: '#/components/schemas/Compatibility' }
+        proofs:
+          description: >
+            ADR 0031 : quand la conversation du pack Data aboutit à un
+            résultat, ce qui prouve que la référence tient chaque contrainte
+            du client (critère et donnée de la fiche), ses alertes (allergène
+            à déclarer, diffusion restreinte, produit en développement) et si
+            elle est commandable aujourd'hui, dans la langue de la requête
+          type: object
+          required: [checks, warnings, orderable]
+          properties:
+            checks:
+              type: array
+              items:
+                type: object
+                required: [criterion, label, detail]
+                properties:
+                  criterion: { type: string }
+                  label: { type: string }
+                  detail: { type: string }
+            warnings:
+              type: array
+              items: { type: string }
+            orderable: { type: boolean }
     CompatibilityCriterion:
       type: object
       description: Un critère de compatibilité, évalué à part du radar (ADR 0020)

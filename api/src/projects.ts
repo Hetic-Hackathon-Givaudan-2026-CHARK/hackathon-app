@@ -117,8 +117,20 @@ async function compatibilityOf(
     (catalogue ?? (await loadCatalogue(row.universe))).map((p) => [p.id, p]),
   );
   const need = needOf(row);
+  // ADR 0030 et 0031 : l'issue de la conversation du pack, dans la langue de
+  // la requête
+  const outcome = outcomeFor(need, lang);
+  const proofs = new Map(
+    outcome?.type === 'result'
+      ? outcome.recommendations.map(({ productId, ...rest }) => [
+          productId,
+          rest,
+        ])
+      : [],
+  );
   const evaluated = row.propositions.flatMap(({ productId, ...rest }) => {
     const product = products.get(productId);
+    const proof = proofs.get(productId);
     return product
       ? [
           {
@@ -128,13 +140,14 @@ async function compatibilityOf(
             // raison enregistrée garde la langue de sa création
             ...(lang !== 'fr' && { glossary: glossaryOf(product, lang) }),
             compatibility: evaluate(product, need, lang),
+            // ADR 0031 : preuves et alertes du résultat du pack
+            ...(proof && { proofs: proof }),
           },
         ]
       : [];
   });
   // ADR 0030 : une orientation expert du pack marque le besoin comme non
   // couvert, avec sa raison (mêmes codes que les KPI)
-  const outcome = outcomeFor(need);
   return {
     products,
     propositions: evaluated,

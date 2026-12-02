@@ -598,4 +598,7 @@ export const EN: Record<string, string> = {
   '{count} références': '{count} references',
   'En complément : {name}. {text}': 'In addition: {name}. {text}',
   'Une référence proche de votre idée': 'One reference close to your idea',
+  'Ce que la fiche prouve': 'What the sheet proves',
+  'À savoir avant de commander un échantillon':
+    'Good to know before ordering a sample',
 };

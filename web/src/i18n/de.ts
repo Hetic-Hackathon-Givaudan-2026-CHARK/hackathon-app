@@ -602,4 +602,7 @@ export const DE: Record<string, string> = {
   '{count} références': '{count} Referenzen',
   'En complément : {name}. {text}': 'Ergänzend: {name}. {text}',
   'Une référence proche de votre idée': 'Eine Referenz nahe an Ihrer Idee',
+  'Ce que la fiche prouve': 'Was das Datenblatt belegt',
+  'À savoir avant de commander un échantillon':
+    'Vor der Musterbestellung zu wissen',
 };

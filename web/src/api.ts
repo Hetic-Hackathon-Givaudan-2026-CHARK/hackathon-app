@@ -67,6 +67,12 @@ export type Proposition = {
   glossary?: { term: string; plain: string }[];
   reason: string;
   compatibility?: Compatibility;
+  // ADR 0031 : preuves et alertes du résultat du pack Data
+  proofs?: {
+    checks: ConversationCheck[];
+    warnings: string[];
+    orderable: boolean;
+  };
 };
 
 export type Adjustments = {

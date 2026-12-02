@@ -1,7 +1,8 @@
 // Langues de l'API (ADR 0025) : elle rédige ses textes dans la langue que le
 // front envoie par Accept-Language (fr, en ou de), le français par défaut.
-// Les fiches du catalogue (noms, notes, applications) restent en français ;
-// CHARK Intelligence, interne, aussi.
+// Les fiches du catalogue (noms, notes) restent en français, sauf les
+// applications, traduites par le pack Data (ADR 0031) ; CHARK Intelligence,
+// interne, reste aussi en français.
 import type { NextFunction, Request, Response } from 'express';
 import { translateError } from './messages.js';
 

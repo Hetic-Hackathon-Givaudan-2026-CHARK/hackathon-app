@@ -1753,6 +1753,50 @@ function scene(title: string, proposition?: Proposition) {
 
 // --- Compatibilité (ADR 0020) : toujours à part du radar, à l'affinage ---
 
+// ADR 0031 : ce que la fiche prouve pour chaque contrainte du client, et les
+// alertes, tirés du résultat de la conversation du pack Data
+function proofsBlock(proposition: Proposition) {
+  const proofs = proposition.proofs;
+  if (!proofs || (proofs.checks.length === 0 && proofs.warnings.length === 0))
+    return null;
+  return h(
+    'div',
+    { class: 'proofs' },
+    proofs.checks.length > 0
+      ? h(
+          'div',
+          {},
+          h('h3', {}, t('Ce que la fiche prouve')),
+          h(
+            'ul',
+            {},
+            ...proofs.checks.map((check) =>
+              // L'espace avant les deux-points est française
+              h(
+                'li',
+                {},
+                h('strong', {}, check.label),
+                `${lang() === 'fr' ? ' : ' : ': '}${check.detail}`,
+              ),
+            ),
+          ),
+        )
+      : null,
+    warningsBox(proposition),
+  );
+}
+
+function warningsBox(proposition: Proposition | undefined) {
+  const warnings = proposition?.proofs?.warnings ?? [];
+  if (warnings.length === 0) return null;
+  return h(
+    'div',
+    { class: 'warning-box', role: 'note' },
+    h('strong', {}, t('À savoir avant de commander un échantillon')),
+    h('ul', {}, ...warnings.map((warning) => h('li', {}, warning))),
+  );
+}
+
 function compatibilityList(compatibility: Compatibility) {
   return h(
     'ul',
@@ -2227,6 +2271,7 @@ function renderAffinage() {
                 ),
               ),
               compatibilityList(proposition.compatibility),
+              proofsBlock(proposition),
             )
           : null,
       ),
@@ -2652,6 +2697,9 @@ function renderEchantillon() {
           ...offer.reasons.map((reason) => h('li', {}, reason)),
         )
       : null,
+    // ADR 0031 : les alertes de la référence, visibles avant la commande
+    // d'échantillon (condition de l'équipe Data)
+    warningsBox(proposition),
     h(
       'p',
       { class: 'choice-note' },
