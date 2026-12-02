@@ -1,6 +1,6 @@
 # 0025. L'interface suit la V2 du prototype : barre latérale, thème sombre, trois langues
 
-- Statut : proposée
+- Statut : acceptée
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), sur la demande de l'équipe produit (tickets #64 à #70)
 
