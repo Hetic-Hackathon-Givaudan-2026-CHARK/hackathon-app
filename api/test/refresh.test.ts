@@ -346,6 +346,20 @@ describe('questions du pack Data (ADR 0030)', () => {
     );
     assert.equal(project.conversation.steps.length, 3);
     assert.equal(project.conversation.outcome.type, 'result');
+    // ADR 0031 : chaque référence porte ses preuves et ses alertes
+    type Proofs = { checks: { criterion: string }[]; warnings: string[] };
+    const proofs = Object.fromEntries(
+      project.propositions.map(
+        (item: { product: { id: string }; proofs: Proofs }) => [
+          item.product.id,
+          item.proofs,
+        ],
+      ),
+    ) as Record<string, Proofs>;
+    assert.ok(
+      proofs['PR-001'].checks.some(({ criterion }) => criterion === 'procede'),
+    );
+    assert.match(proofs['PR-006'].warnings.join(), /fruits à coque/);
   });
 
   test('une orientation expert marque le besoin non couvert, avec la raison du pack', async () => {

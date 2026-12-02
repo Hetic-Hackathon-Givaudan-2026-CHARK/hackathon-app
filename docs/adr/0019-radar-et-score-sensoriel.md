@@ -64,3 +64,4 @@ score = 100 × Σ wᵢ × (1 − |pᵢ − bᵢ| / 100) / Σ wᵢ
 - Positives : le client voit l'effet de chaque réglage et ce qu'il garde de sa demande ; chaque point du score s'explique par un axe ; aucune valeur inventée, le classement reste intact.
 - Négatives, à accepter : un lexique de mots à entretenir ; les poids sont des hypothèses ; « naturel » placé à 50 est une convention ordinale ; la douceur des parfums et l'intensité des arômes ne se règlent pas.
 - À revoir si : Givaudan fournit des mesures sensorielles (panels, profils quantifiés), qui remplaceraient le lexique ; ou si un quatrième curseur est ajouté.
+- Précisé par : [0031](0031-preuves-alertes-et-radar-tires-du-pack-data.md) (2026-12-02). La position de la référence vient des mesures de l'équipe Data (pack de données) ; la déduction par les mots reste pour un axe non mesuré.

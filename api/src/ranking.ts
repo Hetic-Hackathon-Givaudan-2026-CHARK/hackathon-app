@@ -6,6 +6,7 @@
 import type { Product } from './catalogue.js';
 import type { DataSource } from './data.js';
 import { type Lang, listOf } from './i18n.js';
+import { applicationsIn } from './pack.js';
 
 // Quelques mots du métier qui n'apparaissent pas tels quels dans les fiches
 const SYNONYMS: Record<string, string[]> = {
@@ -253,6 +254,7 @@ export function explainRanking(
   else if (search) first = `${search}.`;
   else if (echo) first = `${echo.charAt(0).toUpperCase()}${echo.slice(1)}.`;
   else return undefined;
+  // ADR 0031 : les applications traduites par le pack, quand il les traduit
   const usage = text.usage(product.application.includes(','));
-  return `${first} ${usage} ${product.application}.`;
+  return `${first} ${usage} ${applicationsIn(product, lang)}.`;
 }

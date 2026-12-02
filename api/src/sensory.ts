@@ -9,6 +9,7 @@
 //   besoin initial. Il ne change pas l'ordre des références (ranking.ts).
 import type { Universe } from './catalogue.js';
 import type { Lang } from './i18n.js';
+import { packProduct } from './pack.js';
 import {
   type AxisKey,
   BRIEF_CUES,
@@ -154,6 +155,8 @@ const CUES: Record<
     family: (value: string) => string;
     note: (value: string) => string;
     neither: string;
+    // ADR 0031 : la position mesurée par l'équipe Data
+    measured: string;
     answers: Record<string, string>;
   }
 > = {
@@ -165,6 +168,7 @@ const CUES: Record<
     family: (value) => `famille : ${value}`,
     note: (value) => `note : ${value}`,
     neither: 'ni famille ni note marquée : milieu',
+    measured: 'profil sensoriel mesuré par l’équipe Data',
     answers: {},
   },
   en: {
@@ -175,6 +179,7 @@ const CUES: Record<
     family: (value) => `family: ${value}`,
     note: (value) => `note: ${value}`,
     neither: 'no marked family or note: middle',
+    measured: 'sensory profile measured by the Data team',
     answers: { no_sugar: 'answer “no added sugar”' },
   },
   de: {
@@ -185,6 +190,7 @@ const CUES: Record<
     family: (value) => `Familie: ${value}`,
     note: (value) => `Note: ${value}`,
     neither: 'weder Familie noch ausgeprägte Note: Mitte',
+    measured: 'vom Data-Team gemessenes Sensorikprofil',
     answers: { no_sugar: 'Antwort „ohne Zuckerzusatz“' },
   },
 };
@@ -195,6 +201,8 @@ export type SensoryInput = {
   qualification?: { constraint?: string } | null;
   // La fiche de la référence recommandée (champs du catalogue)
   product: {
+    // ADR 0031 : pour lire ses positions mesurées dans le pack
+    id?: string;
     family?: string;
     profile?: string;
     intensity?: string;
@@ -253,8 +261,30 @@ function needOf(
   };
 }
 
-// Position de la référence sur un axe : les champs de sa fiche
+// Position de la référence sur un axe. ADR 0031 : la position mesurée par
+// l'équipe Data (pack de données) quand elle existe ; sinon, celle que les
+// champs de la fiche donnent (ADR 0019). L'intensité et la naturalité gardent
+// leur indice tiré de la fiche ; la fraîcheur et la douceur citent la mesure.
 function referenceOf(
+  axis: AxisKey,
+  input: SensoryInput,
+): { position: number; cues: string[] } {
+  const deduced = deducedReference(axis, input);
+  const measured = input.product.id
+    ? packProduct(input.product.id)?.radar?.[axis]
+    : undefined;
+  if (typeof measured !== 'number') return deduced;
+  return {
+    position: Math.min(HIGH, Math.max(LOW, measured)),
+    cues:
+      axis === 'warmth' || axis === 'sweetness'
+        ? [CUES[input.lang ?? 'fr'].measured]
+        : deduced.cues,
+  };
+}
+
+// Position déduite des champs de la fiche (ADR 0019)
+function deducedReference(
   axis: AxisKey,
   input: SensoryInput,
 ): { position: number; cues: string[] } {
