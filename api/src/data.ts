@@ -53,7 +53,9 @@ const field = (metadata: Record<string, unknown>, key: string) =>
 // - les commandes, échantillons et projets dont `client_id` est celui de la
 //   session.
 // Tout le reste (fiches client, FAQ, autre client, type inconnu, document
-// sans métadonnées) est écarté.
+// sans métadonnées) est écarté. Depuis la version 2.1.0, le service Data
+// applique aussi `client_id` avant sa recherche (#31, ADR 0026) : ce filtre
+// reste une seconde barrière, et le seul pour le cache précalculé.
 export function keepForClient(
   source: unknown,
   clientId: string,
@@ -89,13 +91,15 @@ export async function searchData(
 ): Promise<DataSource[]> {
   const domain = DATA_DOMAINS[universe];
   const sources =
-    (await liveSearch(question, domain)) ?? fromCache(question, domain);
+    (await liveSearch(question, clientId, domain)) ??
+    fromCache(question, domain);
   return sources.flatMap((source) => keepForClient(source, clientId) ?? []);
 }
 
 // La réponse brute de POST /search, ou undefined si le service ne répond pas
 async function liveSearch(
   question: string,
+  clientId: string,
   domain: string,
 ): Promise<unknown[] | undefined> {
   if (!config.dataApiUrl) return undefined;
@@ -105,7 +109,10 @@ async function liveSearch(
     const response = await callData(
       '/search',
       AbortSignal.timeout(config.dataApiTimeoutMs),
-      { question, domain, top_k: 10 },
+      // `client_id` : le service écarte, avant sa recherche, les projets,
+      // échantillons, commandes et fiches des autres clients (#31). Un
+      // service plus ancien ignore ce champ.
+      { question, domain, top_k: 10, client_id: clientId },
     );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sources: unknown = await response.json();

@@ -152,12 +152,14 @@ describe('réveil au démarrage', () => {
 });
 
 describe('recherche et /api/health inchangés', () => {
-  test('le brief garde son domaine, et le client ne voit que ses historiques', async () => {
+  test('le brief garde son domaine et son client, et le client ne voit que ses historiques', async () => {
     const sources = await data.searchData('vanille', 'CL-002', 'flavor');
+    // client_id : contrat 2.1.0 du service Data (#31)
     assert.deepEqual(JSON.parse(calls[0].body), {
       question: 'vanille',
       domain: 'dairy_aroma',
       top_k: 10,
+      client_id: 'CL-002',
     });
     assert.deepEqual(
       sources.map((source) => source.text),
@@ -180,7 +182,7 @@ describe('repli sur le cache de recherche de l’équipe Data', () => {
     t.mock.method(console, 'warn', () => undefined);
     const log = t.mock.method(console, 'log', () => undefined);
     status = 503;
-    const sources = await data.searchData(LEA, 'CL-001', 'flavor');
+    const sources = await data.searchData(LEA, 'CL-002', 'flavor');
     assert.equal(sources[0]?.type, 'product');
     assert.ok(sources.some((source) => source.productId === 'PR-007'));
     assert.match(firstMessage(log), /^Recherche Data reprise du cache/);
