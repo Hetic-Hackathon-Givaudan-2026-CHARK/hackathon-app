@@ -16,10 +16,15 @@ import {
   projectCompatibility,
 } from './compatibility.js';
 import { config } from './config.js';
+import { type ConversationOutcome, outcomeOf, replay } from './conversation.js';
 import { db } from './db.js';
 import { recordEvent, recordUnmet } from './events.js';
 import { type Lang, langOf } from './i18n.js';
-import { buildPropositions, loadCatalogue } from './propositions.js';
+import {
+  buildPropositions,
+  guessUniverse,
+  loadCatalogue,
+} from './propositions.js';
 import {
   isComplete,
   offerFor,
@@ -87,6 +92,20 @@ const needOf = (row: ProjectRow): Need => ({
   qualification: row.qualification,
 });
 
+// ADR 0030 : le produit fini de la conversation du pack est la famille de
+// l'application, donnée dans la conversation ou déduite du brief
+const familyOf = (need: Need) => applicationOf(need)?.family?.label;
+
+// L'issue de la conversation du pack pour ce besoin, si elle est atteinte
+const outcomeFor = (need: Need, lang: Lang = 'fr') =>
+  outcomeOf(need.universe, familyOf(need), need.qualification, lang);
+
+// Un résultat limite les propositions à ses références
+const resultIds = (outcome?: ConversationOutcome) =>
+  outcome?.type === 'result'
+    ? outcome.recommendations.map(({ productId }) => productId)
+    : undefined;
+
 // ADR 0020 : après le classement, inchangé, chaque référence proposée est
 // évaluée sur les critères de compatibilité
 async function compatibilityOf(
@@ -113,12 +132,18 @@ async function compatibilityOf(
         ]
       : [];
   });
+  // ADR 0030 : une orientation expert du pack marque le besoin comme non
+  // couvert, avec sa raison (mêmes codes que les KPI)
+  const outcome = outcomeFor(need);
   return {
     products,
     propositions: evaluated,
-    summary: projectCompatibility(
-      evaluated.map(({ compatibility }) => compatibility),
-    ),
+    summary:
+      outcome?.type === 'expert'
+        ? { hasCompatibleReference: false, unmetReason: outcome.unmetReason }
+        : projectCompatibility(
+            evaluated.map(({ compatibility }) => compatibility),
+          ),
   };
 }
 
@@ -178,6 +203,14 @@ async function toProject(
     ? products.get(row.selected_product_id)
     : undefined;
   const application = applicationOf(needOf(row));
+  // ADR 0030 : les questions du pack déjà posées et leur issue, rejouées à
+  // partir du produit et des réponses enregistrées
+  const conversation = replay(
+    row.universe,
+    familyOf(needOf(row)),
+    row.qualification,
+    lang,
+  );
   return {
     id: row.id,
     name: row.name,
@@ -188,6 +221,15 @@ async function toProject(
     propositions,
     ...(application && { application: application.label }),
     compatibility: summary,
+    ...(conversation &&
+      conversation.steps.length > 0 && {
+        conversation: {
+          steps: conversation.steps,
+          ...(conversation.node.type !== 'question' && {
+            outcome: conversation.node,
+          }),
+        },
+      }),
     ...(row.recommendation_confirmed_at && {
       recommendationConfirmedAt: row.recommendation_confirmed_at.toISOString(),
     }),
@@ -329,16 +371,8 @@ projects.get('/', async (_req, res) => {
 projects.post('/', async (req, res) => {
   const parsed = parseBrief(req.body);
   if (typeof parsed === 'string') return badRequest(res, parsed);
+  const universe = parsed.universe ?? guessUniverse(parsed.brief);
 
-  const { universe, propositions } = await buildPropositions(
-    clientOf(res),
-    parsed.brief,
-    parsed.universe,
-    langOf(res),
-  );
-  if (propositions.length === 0) {
-    return res.status(502).json({ error: 'Aucune proposition exploitable' });
-  }
   // Réponses déjà données dans la conversation : enregistrées dès la
   // création, pour la compatibilité et le radar
   let qualification: Qualification | null = null;
@@ -346,6 +380,24 @@ projects.post('/', async (req, res) => {
     const answers = parseQualification(parsed.qualification, universe);
     if (!answers) return badRequest(res, 'Réponse inconnue');
     qualification = answers;
+  }
+  // ADR 0030 : le résultat de la conversation du pack limite le classement à
+  // ses références
+  const outcome = outcomeFor({
+    universe,
+    brief: parsed.brief,
+    application: parsed.application,
+    qualification,
+  });
+  const { propositions } = await buildPropositions(
+    clientOf(res),
+    parsed.brief,
+    universe,
+    langOf(res),
+    resultIds(outcome),
+  );
+  if (propositions.length === 0) {
+    return res.status(502).json({ error: 'Aucune proposition exploitable' });
   }
   const { rows } = await db.query(
     `INSERT INTO projects
@@ -469,7 +521,7 @@ projects.patch('/:id', async (req, res) => {
     if (!isComplete(qualification)) {
       return badRequest(
         res,
-        'Répondez aux 4 questions sur votre projet avant de valider le brief',
+        'Répondez aux questions sur votre projet avant de valider le brief',
       );
     }
     if (project.status === 'draft') set('status', 'brief_validated');
@@ -500,20 +552,37 @@ projects.post('/:id/propositions', async (req, res) => {
   if (project.status !== 'draft') {
     return badRequest(res, 'Le brief est déjà validé');
   }
+  const universe = parsed.universe ?? guessUniverse(parsed.brief);
 
-  const { universe, propositions } = await buildPropositions(
+  // Les réponses aux questions restent, sauf si l'univers change (les
+  // questions en dépendent) ; celles de la nouvelle conversation s'y ajoutent
+  let qualification: Qualification | null =
+    universe === project.universe ? project.qualification : null;
+  if (parsed.qualification !== undefined) {
+    const answers = parseQualification(parsed.qualification, universe);
+    if (!answers) return badRequest(res, 'Réponse inconnue');
+    qualification = { ...qualification, ...answers };
+  }
+  const application = parsed.application ?? project.application;
+  // ADR 0030 : comme à la création, le résultat du pack limite le classement
+  const outcome = outcomeFor({
+    universe,
+    brief: parsed.brief,
+    application,
+    qualification,
+  });
+  const { propositions } = await buildPropositions(
     clientOf(res),
     parsed.brief,
-    parsed.universe,
+    universe,
     langOf(res),
+    resultIds(outcome),
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
   }
-  // Nouvelles propositions : le choix et les réglages précédents tombent. Les
-  // réponses aux questions restent, sauf si l'univers change (la question sur
-  // la contrainte en dépend). Le nom suit le brief tant que le client ne l'a
-  // pas personnalisé.
+  // Nouvelles propositions : le choix et les réglages précédents tombent. Le
+  // nom suit le brief tant que le client ne l'a pas personnalisé.
   const name =
     project.name === nameFromBrief(project.brief)
       ? nameFromBrief(parsed.brief)
@@ -522,7 +591,7 @@ projects.post('/:id/propositions', async (req, res) => {
     `UPDATE projects
      SET name = $3, universe = $4, brief = $5, propositions = $6::jsonb,
          selected_product_id = NULL, adjustments = NULL,
-         qualification = CASE WHEN universe = $4 THEN qualification END,
+         qualification = $8::jsonb,
          application = COALESCE($7, application),
          recommendation_confirmed_at = NULL,
          updated_at = now()
@@ -535,6 +604,7 @@ projects.post('/:id/propositions', async (req, res) => {
       parsed.brief,
       JSON.stringify(propositions),
       parsed.application ?? null,
+      qualification && JSON.stringify(qualification),
     ],
   );
   if (rows.length === 0) return badRequest(res, 'Le brief est déjà validé');
@@ -625,7 +695,7 @@ projects.post('/:id/next-step', async (req, res) => {
   if (choice === 'sample') {
     const offer = await offerOf(project, langOf(res));
     if (!offer) {
-      return badRequest(res, 'Répondez aux 4 questions sur votre projet');
+      return badRequest(res, 'Répondez aux questions sur votre projet');
     }
     if (offer.decision === 'expert') {
       return badRequest(res, offer.reasons[0]);

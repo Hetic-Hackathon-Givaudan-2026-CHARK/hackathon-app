@@ -399,7 +399,7 @@ export const levelIndex = (setting: Setting, value: string): number =>
     setting.levels.findIndex((level) => level.value === value),
   );
 
-// Les 4 questions de l'écran 3 (ADR 0016). Elles décident de l'offre
+// Les questions de l'ADR 0016 encore posées. Elles décident de l'offre
 // d'échantillon : marché autorisé, volume et échéance du projet. Les valeurs
 // restent les mêmes dans toutes les langues ; seuls les libellés changent.
 export type Question = {
@@ -461,6 +461,12 @@ export const questionsFor = (universe: Universe): Question[] => [
   marketQuestion(),
   volumeQuestion(universe),
   launchQuestion(),
+];
+
+// La contrainte prioritaire de l'ADR 0016 n'est plus posée : les questions
+// du pack Data la remplacent (ADR 0030). Elle reste lisible dans les projets
+// plus anciens.
+const constraintQuestion = (universe: Universe): Question =>
   universe === 'flavor'
     ? {
         key: 'constraint',
@@ -487,8 +493,7 @@ export const questionsFor = (universe: Universe): Question[] => [
           { value: 'longevity', label: t('Bonne tenue dans le produit') },
           { value: 'none', label: t('Aucune en particulier') },
         ],
-      },
-];
+      };
 
 // Ce que la phrase du client dit déjà : l'assistant ne repose pas la question
 // (critique du jury : « questions trop génériques »). Simple lecture de mots,
@@ -606,7 +611,7 @@ export function qualificationLabel(
   key: keyof Qualification,
   value: string | undefined,
 ): string | undefined {
-  return questionsFor(universe)
+  return [...questionsFor(universe), constraintQuestion(universe)]
     .find((question) => question.key === key)
     ?.options.find((option) => option.value === value)?.label;
 }

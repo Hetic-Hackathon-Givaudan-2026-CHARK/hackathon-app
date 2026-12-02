@@ -1220,6 +1220,34 @@ button:disabled {
   color: var(--accent-text);
   font-size: 14px;
   font-weight: 500;
+  text-align: left;
+}
+
+/* Le nombre de références d'une réponse du pack (ADR 0030), sous son
+   libellé */
+.option-count {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* « Pourquoi cette question ? » : replié, à la couleur des liens */
+.why {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.why summary {
+  width: fit-content;
+  color: var(--accent-link);
+  cursor: pointer;
+}
+
+.why p {
+  margin-top: 6px;
+  color: var(--muted);
 }
 
 .option:hover {
