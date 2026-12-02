@@ -81,9 +81,13 @@ export const ERRORS: Record<string, { en: string; de: string }> = {
     en: 'The sample has already been ordered',
     de: 'Das Muster ist bereits bestellt',
   },
-  'Répondez aux 4 questions sur votre projet': {
-    en: 'Answer the 4 questions about your project',
-    de: 'Beantworten Sie die 4 Fragen zu Ihrem Projekt',
+  'Répondez aux questions sur votre projet': {
+    en: 'Answer the questions about your project',
+    de: 'Beantworten Sie die Fragen zu Ihrem Projekt',
+  },
+  'Répondez aux questions sur votre projet avant de valider le brief': {
+    en: 'Answer the questions about your project before validating the brief',
+    de: 'Beantworten Sie die Fragen zu Ihrem Projekt, bevor Sie das Briefing bestätigen',
   },
   'Note attendue : un entier de 0 à 10': {
     en: 'Expected score: a whole number from 0 to 10',
@@ -94,6 +98,14 @@ export const ERRORS: Record<string, { en: string; de: string }> = {
     de: 'Unbekannte Entscheidung (validate oder modify)',
   },
   'Commentaire invalide': { en: 'Invalid comment', de: 'Ungültiger Kommentar' },
+  "Les réglages sont figés une fois l'étape suivante choisie": {
+    en: 'The settings are locked once the next step is chosen',
+    de: 'Die Einstellungen sind festgelegt, sobald der nächste Schritt gewählt ist',
+  },
+  "Les réponses sont figées une fois l'étape suivante choisie": {
+    en: 'The answers are locked once the next step is chosen',
+    de: 'Die Antworten sind festgelegt, sobald der nächste Schritt gewählt ist',
+  },
   'Dites ce qu’il faut changer pour préparer la version suivante': {
     en: 'Say what should change so we can prepare the next version',
     de: 'Sagen Sie, was sich ändern soll, damit wir die nächste Version vorbereiten können',

@@ -110,11 +110,11 @@ describe('textes rédigés par l’API', () => {
     );
     assert.equal(
       explainRanking(brief, ranked, 'en'),
-      'Our catalogue search ranks it first for your brief, and its sheet uses your words “vanille” and “shake”. Intended application: shake protéiné.',
+      'Our catalogue search ranks it first for your brief, and its sheet uses your words “vanille” and “shake”. Intended application: protein shake.',
     );
     assert.equal(
       explainRanking(brief, { ...ranked, dataRank: -1 }, 'de'),
-      'Ihr Datenblatt greift Ihre Wörter „vanille“ und „shake“ auf. Vorgesehene Anwendung: shake protéiné.',
+      'Ihr Datenblatt greift Ihre Wörter „vanille“ und „shake“ auf. Vorgesehene Anwendung: Proteinshake.',
     );
   });
 
@@ -142,7 +142,7 @@ describe('textes rédigés par l’API', () => {
     assert.equal(criteria[0].detail, 'Same universe as your project');
     assert.equal(
       criteria[1].detail,
-      'Intended for protein drink (shake protéiné)',
+      'Intended for protein drink (protein shake)',
     );
     assert.equal(
       criteria[2].detail,
@@ -170,7 +170,7 @@ describe('textes rédigés par l’API', () => {
     ).criteria;
     assert.equal(
       german[1].detail,
-      'Vorgesehen für Proteingetränk (shake protéiné)',
+      'Vorgesehen für Proteingetränk (Proteinshake)',
     );
   });
 

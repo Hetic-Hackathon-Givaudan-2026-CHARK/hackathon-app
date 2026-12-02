@@ -181,3 +181,41 @@ describe('sensoryProfile', () => {
     assert.equal(warmth.needExpressed, false);
   });
 });
+
+// ADR 0031 : la position de la référence vient des mesures de l'équipe Data
+// (pack de données) ; un axe non mesuré garde la déduction par les mots
+describe('positions mesurées du pack', () => {
+  const reference = (id: string, profile: string, family: string) =>
+    Object.fromEntries(
+      sensoryProfile({
+        universe: 'flavor',
+        brief: 'Un arôme pour ma boisson',
+        product: { id, family, profile, intensity: 'moyenne' },
+      }).axes.map((axis) => [axis.key, axis]),
+    );
+
+  test('Mangue Passion prend ses quatre positions mesurées', () => {
+    const axes = reference(
+      'PR-001',
+      'mangue mûre, fruit de la passion, note tropicale',
+      'Fruité',
+    );
+    assert.equal(axes.warmth.reference, 50);
+    assert.equal(axes.sweetness.reference, 100);
+    assert.equal(axes.intensity.reference, 50);
+    assert.equal(axes.naturalness.reference, 50);
+    assert.match(axes.sweetness.referenceCues.join(), /mesuré/);
+  });
+
+  test('le masquant, sans goût propre, garde la déduction sur la fraîcheur et la douceur', () => {
+    const measured = reference(
+      'PR-014',
+      'neutre, masque l’amertume',
+      'Fonctionnel',
+    );
+    const deduced = reference('', 'neutre, masque l’amertume', 'Fonctionnel');
+    assert.equal(measured.warmth.reference, deduced.warmth.reference);
+    assert.equal(measured.sweetness.reference, deduced.sweetness.reference);
+    assert.equal(measured.intensity.reference, 0);
+  });
+});

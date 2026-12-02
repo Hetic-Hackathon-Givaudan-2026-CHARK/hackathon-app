@@ -3,15 +3,24 @@
 // affinage, échantillon, suivi) et le tableau de bord. Pas de framework :
 // l'état tient dans `state`, et chaque vue a une fonction qui la redessine.
 import './style.css';
-import { type Alert, alertsFor, isLate, pendingCount } from './alerts';
+import {
+  type Alert,
+  alertsFor,
+  alertTag,
+  isLate,
+  pendingCount,
+} from './alerts';
 import { icon, type IconName } from './icons';
 import { type SensoryPanel, sensoryPanel } from './radar';
 import {
   api,
   ApiError,
   type Adjustments,
+  type CatalogueItem,
   type Client,
   type Compatibility,
+  type ConversationNode,
+  type ConversationQuestion,
   type Order,
   type Project,
   type ProjectSummary,
@@ -24,6 +33,7 @@ import {
 import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
   DEFAULT_ADJUSTMENTS,
+  divisionOf,
   examples,
   formatDate,
   formatDateTime,
@@ -41,6 +51,7 @@ import {
   sceneNotes,
   type Setting,
   settingsFor,
+  STATUS_LABELS,
   statusLabel,
   synthesisLines,
   timelineSteps,
@@ -72,7 +83,12 @@ const STEPS: Step[] = [
 // Les messages de l'assistant sont des fonctions : ils se recalculent à
 // chaque affichage, dans la langue choisie (ADR 0025). Ceux du client restent
 // tels qu'il les a tapés.
-type Message = { from: 'ai' | 'user'; text: string | (() => string) };
+// Une question du pack Data porte son « pourquoi » (ADR 0030)
+type Message = {
+  from: 'ai' | 'user';
+  text: string | (() => string);
+  why?: () => string;
+};
 
 const say = (message: Message) =>
   typeof message.text === 'function' ? message.text() : message.text;
@@ -80,24 +96,30 @@ const say = (message: Message) =>
 // En allemand, les noms gardent leur majuscule au milieu d'une phrase
 const lower = (text: string) => (lang() === 'de' ? text : text.toLowerCase());
 
-// La conversation de l'étape « Votre idée » : le brief, puis le type de
-// produit, puis les 4 questions de qualification (ADR 0016), dans cet ordre
+// La conversation de l'étape « Votre idée » : le brief, le produit fini, les
+// questions du pack Data (ADR 0030), puis le premier marché, le volume et le
+// lancement (ADR 0016), dans cet ordre
 const QUALIFICATION_ORDER: (keyof Qualification)[] = [
-  'constraint',
   'market',
   'volume',
   'launch',
 ];
-const LAST_STAGE = 1 + QUALIFICATION_ORDER.length;
+// Étapes : 0 le brief, 1 le produit fini, 2 les questions du pack, 3 à 5 le
+// marché, le volume et le lancement, 6 terminé
+const PACK_STAGE = 2;
+const LAST_STAGE = PACK_STAGE + QUALIFICATION_ORDER.length;
 
 type Chat = {
   messages: Message[];
-  // 0 : brief attendu ; 1 : type de produit ; 2 à 5 : qualification ;
-  // 6 : terminé
   stage: number;
   brief: string;
   productType: string;
   answers: Qualification;
+  // ADR 0030 : l'étape du pack en cours (question ou issue), dans les trois
+  // langues, et les réponses déjà données, par clé de question
+  pack: Record<Lang, ConversationNode> | null;
+  packAnswers: Record<string, string>;
+  packDone: boolean;
   // La phrase d'introduction des questions n'est dite qu'une fois
   introduced: boolean;
   // Brouillon dont on relance les propositions (sinon : nouveau projet)
@@ -110,6 +132,9 @@ const newChat = (projectId: string | null = null): Chat => ({
   brief: '',
   productType: '',
   answers: {},
+  pack: null,
+  packAnswers: {},
+  packDone: false,
   introduced: false,
   projectId,
 });
@@ -263,6 +288,56 @@ function button(
 const back = (label: string, step: Step) =>
   button(label, () => show(step), 'link-accent');
 
+// Retour en icône (maquette V2, #76 et #78) : une flèche, nommée pour les
+// lecteurs d'écran
+const backIcon = (step: Step) =>
+  h(
+    'button',
+    {
+      type: 'button',
+      class: 'icon-back',
+      'aria-label': t('Retour'),
+      click: () => show(step),
+    },
+    icon('arrowLeft', 20),
+  );
+
+// Une icône ⓘ qui explique une règle (#77) : au survol, au focus clavier, et
+// au toucher ; un deuxième toucher, ou un toucher ailleurs, la referme
+let infoTips = 0;
+function infoTip(label: string, text: string) {
+  const id = `info-tip-${++infoTips}`;
+  const toggle = h(
+    'button',
+    {
+      type: 'button',
+      class: 'info-tip',
+      'aria-label': label,
+      'aria-describedby': id,
+      'aria-expanded': 'false',
+      click: () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'),
+      keydown: (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setOpen(false);
+      },
+    },
+    icon('info', 16),
+  );
+  function outside(event: Event) {
+    if (!toggle.contains(event.target as Node)) setOpen(false);
+  }
+  function setOpen(open: boolean) {
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) document.addEventListener('pointerdown', outside, true);
+    else document.removeEventListener('pointerdown', outside, true);
+  }
+  return h(
+    'span',
+    { class: 'info-wrap' },
+    toggle,
+    h('span', { id, role: 'tooltip', class: 'info-bubble' }, text),
+  );
+}
+
 // Bouton d'envoi d'une conversation : une flèche vers le haut, sans texte,
 // nommée pour les lecteurs d'écran (maquette V2, #69)
 const sendButton = (
@@ -290,9 +365,12 @@ function showTip(target: HTMLElement) {
 // --- Projet en cours ---
 
 const isDraft = () => state.project?.status === 'draft';
+// Réglages modifiables en brouillon, brief validé, et tant qu'aucun expert
+// n'a repris la demande (#78)
 const adjustable = () =>
   state.project?.status === 'draft' ||
-  state.project?.status === 'brief_validated';
+  state.project?.status === 'brief_validated' ||
+  state.project?.status === 'expert_requested';
 const selected = (): Proposition | undefined =>
   state.project?.propositions.find(
     (proposition) =>
@@ -419,8 +497,8 @@ async function openProject(id: string) {
   state.saveMode = 'idle';
   const status = state.project.status;
   if (status === 'draft') show(selected() ? 'affinage' : 'propositions');
-  else if (status === 'brief_validated' || status === 'expert_requested')
-    show('echantillon');
+  else if (status === 'brief_validated') show('echantillon');
+  // #78 : une demande à un expert s'ouvre sur son suivi
   else show('suivi');
 }
 
@@ -963,7 +1041,8 @@ function renderUnivers() {
 
 type ChatQuestion = {
   text: string;
-  options: { value: string; label: string }[];
+  // Une réponse du pack dit combien de références elle laisse (ADR 0030)
+  options: { value: string; label: string; count?: number; expert?: boolean }[];
   free: boolean;
 };
 
@@ -981,7 +1060,13 @@ function chatQuestion(stage: number): ChatQuestion | null {
       free: true,
     };
   }
-  const key = QUALIFICATION_ORDER[stage - 2];
+  // ADR 0030 : la question du pack en cours, dans la langue du client
+  if (stage === PACK_STAGE) {
+    const node = state.chat.pack?.[lang()];
+    if (node?.type !== 'question') return null;
+    return { text: node.question, options: node.options, free: false };
+  }
+  const key = QUALIFICATION_ORDER[stage - PACK_STAGE - 1];
   const question = questionsFor(u).find((item) => item.key === key);
   if (!question) return null;
   return {
@@ -992,8 +1077,9 @@ function chatQuestion(stage: number): ChatQuestion | null {
 }
 
 // La conversation d'un projet rouvert depuis la barre latérale (#70),
-// retracée à partir de ce qui est enregistré : le brief, le type de produit et
-// les réponses aux 4 questions, posées dans le même ordre
+// retracée à partir de ce qui est enregistré : le brief, le produit fini, les
+// questions du pack et leur issue (rejouées par l'API), puis le marché, le
+// volume et le lancement, dans le même ordre
 function transcript(project: Project): Message[] {
   const messages: Message[] = [{ from: 'user', text: project.brief }];
   const exchange = (stage: number, answer: string | undefined) => {
@@ -1006,10 +1092,18 @@ function transcript(project: Project): Message[] {
     }
   };
   exchange(1, project.application);
+  for (const step of project.conversation?.steps ?? []) {
+    messages.push(
+      { from: 'ai', text: step.question, why: () => step.why },
+      { from: 'user', text: step.answer },
+    );
+  }
+  const outcome = project.conversation?.outcome;
+  if (outcome) messages.push({ from: 'ai', text: outcomeText(outcome) });
   QUALIFICATION_ORDER.forEach((key, index) => {
     const value = project.qualification?.[key];
     exchange(
-      index + 2,
+      index + PACK_STAGE + 1,
       qualificationLabel(project.universe, key, value) ?? value,
     );
   });
@@ -1019,7 +1113,92 @@ function transcript(project: Project): Message[] {
 // Une étape est sautée quand la phrase du client y a déjà répondu
 function answered(chat: Chat, stage: number): boolean {
   if (stage === 1) return chat.productType !== '';
-  return chat.answers[QUALIFICATION_ORDER[stage - 2]] !== undefined;
+  if (stage === PACK_STAGE) return chat.packDone;
+  return (
+    chat.answers[QUALIFICATION_ORDER[stage - PACK_STAGE - 1]] !== undefined
+  );
+}
+
+// L'issue des questions du pack, dite au client (ADR 0030) : le résultat et
+// son complément, ou l'orientation expert et ses alternatives
+function outcomeText(node: ConversationNode): string {
+  if (node.type === 'result') {
+    return [
+      node.summary,
+      node.complement &&
+        t('En complément : {name}. {text}', {
+          name: node.complement.name,
+          text: node.complement.explanation,
+        }),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  if (node.type === 'expert') {
+    return [
+      node.summary,
+      node.message,
+      ...node.alternatives.map(({ text }) => text),
+    ].join(' ');
+  }
+  return '';
+}
+
+// ADR 0030 : l'étape suivante des questions du pack, demandée à l'API. Sans
+// conversation pour ce produit, ou sans réponse de l'API, la conversation
+// passe au marché, au volume et au lancement.
+async function askPack(prefix: () => string = () => '') {
+  const chat = state.chat;
+  let node: Record<Lang, ConversationNode> | null;
+  try {
+    ({ node } = await api<{ node: Record<Lang, ConversationNode> | null }>(
+      'POST',
+      '/conversation',
+      {
+        universe: universe(),
+        application: chat.productType,
+        answers: chat.packAnswers,
+      },
+    ));
+  } catch {
+    node = null;
+  }
+  // Le client a recommencé une conversation entre-temps
+  if (state.chat !== chat) return;
+  chat.pack = node;
+  if (node?.fr.type === 'question') {
+    const asked = node;
+    const current = () => asked[lang()] as ConversationQuestion;
+    chat.messages.push({
+      from: 'ai',
+      text: () => `${prefix()}${current().question}`,
+      why: () => current().why,
+    });
+  } else {
+    chat.packDone = true;
+    if (node) {
+      const reached = node;
+      chat.messages.push({
+        from: 'ai',
+        text: () => `${prefix()}${outcomeText(reached[lang()])}`,
+      });
+      advance();
+    } else {
+      // Pas de questions du pack : le salut passe à la question suivante
+      advance([], prefix);
+    }
+  }
+  renderIdee();
+}
+
+// Le nombre de références qu'une réponse du pack laisse (ADR 0030)
+function countLabel(option: { count?: number; expert?: boolean }): string {
+  if (option.expert || option.count === 0) {
+    return t('Aucune référence : un expert prend le relais');
+  }
+  return option.count === 1
+    ? t('1 référence')
+    : t('{count} références', { count: option.count ?? 0 });
 }
 
 // Retient ce qu'une phrase libre dit déjà (sans écraser une réponse donnée)
@@ -1049,13 +1228,17 @@ function absorb(chat: Chat, text: string): (() => string)[] {
 
 // Passe à la première question sans réponse, en redisant d'abord ce qui a
 // été compris de la dernière phrase
-function advance(noted: (() => string)[] = []) {
+function advance(
+  noted: (() => string)[] = [],
+  // Le salut d'une étape sautée (questions du pack), repris ici
+  carried: () => string = () => '',
+) {
   const chat = state.chat;
   const flavor = universe() === 'flavor';
   // Première réponse de l'assistant : il salue l'idée
   const first = chat.stage === 0;
   const greeting = () =>
-    first ? `${flavor ? t('Bonne idée !') : t('Très bien.')} ` : '';
+    `${carried()}${first ? `${flavor ? t('Bonne idée !') : t('Très bien.')} ` : ''}`;
   let next = chat.stage + 1;
   while (next <= LAST_STAGE && answered(chat, next)) next += 1;
   chat.stage = next;
@@ -1069,13 +1252,18 @@ function advance(noted: (() => string)[] = []) {
     chat.messages.push({
       from: 'ai',
       text: () =>
-        `${greeting()}${heard()}${t('Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.')}`,
+        `${greeting()}${heard()}${t('Parfait, j’ai tout ce qu’il me faut. Je cherche les références les plus proches de votre idée. Vous pourrez corriger vos réponses sur le marché, le volume et le lancement à l’étape Affinage.')}`,
     });
+    return;
+  }
+  // ADR 0030 : les questions du pack viennent de l'API
+  if (next === PACK_STAGE) {
+    void askPack(() => `${greeting()}${heard()}`);
     return;
   }
   if (!chatQuestion(next)) return;
   let intro = () => '';
-  if (next >= 2 && !chat.introduced) {
+  if (next > PACK_STAGE && !chat.introduced) {
     chat.introduced = true;
     const left = QUALIFICATION_ORDER.filter(
       (key) => chat.answers[key] === undefined,
@@ -1094,6 +1282,25 @@ function advance(noted: (() => string)[] = []) {
 
 function chatAnswer(value: string, label: string) {
   const chat = state.chat;
+  // ADR 0030 : une réponse aux questions du pack, puis l'étape suivante. La
+  // question répondue reste celle du message, même si la suivante arrive.
+  if (chat.stage === PACK_STAGE) {
+    const asked = chat.pack;
+    const question = asked?.fr;
+    if (!asked || question?.type !== 'question') return;
+    const shown = () => {
+      const node = asked[lang()];
+      return node.type === 'question'
+        ? node.options.find((option) => option.value === value)?.label
+        : undefined;
+    };
+    chat.messages.push({ from: 'user', text: () => shown() ?? label });
+    chat.packAnswers = { ...chat.packAnswers, [question.key]: value };
+    chat.pack = null;
+    renderIdee();
+    void askPack();
+    return;
+  }
   // Une réponse proposée suit la langue ; une réponse tapée reste telle quelle
   const stage = chat.stage;
   const proposed = () =>
@@ -1110,7 +1317,7 @@ function chatAnswer(value: string, label: string) {
     // Belgique »)
     noted = absorb(chat, label);
   } else {
-    const key = QUALIFICATION_ORDER[chat.stage - 2];
+    const key = QUALIFICATION_ORDER[chat.stage - PACK_STAGE - 1];
     chat.answers = { ...chat.answers, [key]: value };
   }
   advance(noted);
@@ -1186,29 +1393,21 @@ function finishChat(event: Event) {
       chat.productType && chat.productType !== 'Autre'
         ? chat.productType
         : undefined;
+    // Les réponses partent avec le brief : la compatibilité, le radar et le
+    // résultat du pack (ADR 0030) les connaissent dès la création
     const body = {
       brief: composedBrief(chat),
       universe: universe(),
       ...(application && { application }),
+      qualification: { ...chat.answers, ...chat.packAnswers },
     };
-    let project: Project;
-    if (chat.projectId) {
-      project = await api<Project>(
-        'POST',
-        `/projects/${chat.projectId}/propositions`,
-        body,
-      );
-      project = await api<Project>('PATCH', `/projects/${project.id}`, {
-        qualification: chat.answers,
-      });
-    } else {
-      // Les réponses partent avec le brief : la compatibilité et le radar les
-      // connaissent dès la création
-      project = await api<Project>('POST', '/projects', {
-        ...body,
-        qualification: chat.answers,
-      });
-    }
+    const project = chat.projectId
+      ? await api<Project>(
+          'POST',
+          `/projects/${chat.projectId}/propositions`,
+          body,
+        )
+      : await api<Project>('POST', '/projects', body);
     state.project = project;
     state.viewedId = null;
     state.side = { open: true, log: [], text: '' };
@@ -1224,7 +1423,20 @@ function bubble(message: Message) {
         'div',
         { class: 'bubble-row' },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, t('IA')),
-        h('div', { class: 'bubble ai' }, say(message)),
+        h(
+          'div',
+          { class: 'bubble ai' },
+          say(message),
+          // ADR 0030 : le « pourquoi » d'une question du pack, replié
+          message.why
+            ? h(
+                'details',
+                { class: 'why' },
+                h('summary', {}, t('Pourquoi cette question ?')),
+                h('p', {}, message.why()),
+              )
+            : null,
+        ),
       );
 }
 
@@ -1284,22 +1496,99 @@ function renderIdee() {
     field.setSelectionRange(start.length, start.length);
   };
 
-  const starters: [string, string][] = [
-    [
-      t('Partir d’un produit existant'),
-      t('Je cherche quelque chose de proche de '),
-    ],
-    [
-      t('Laisser l’assistant trouver les notes'),
-      u === 'flavor'
-        ? t('Je veux un arôme pour ')
-        : t('Je veux un parfum pour '),
-    ],
-    [
-      t('Découvrir de nouveaux ingrédients'),
-      t('Je veux découvrir de nouveaux ingrédients pour '),
-    ],
+  // #94 : trois points de départ, un seul choisi à la fois ; chacun montre
+  // ses suggestions entre les entrées et le champ
+  const starters: [Starter, string][] = [
+    ['product', t('Partir d’un produit existant')],
+    ['notes', t('Laisser l’assistant trouver les notes')],
+    ['references', t('Repartir d’une de vos références')],
   ];
+  const suggestions = h('div', { class: 'starter-suggestions' });
+  const drawSuggestions = () => {
+    if (starterChoice === 'notes') {
+      // Une suggestion remplit le champ, sans l'envoyer
+      suggestions.replaceChildren(
+        h(
+          'div',
+          { class: 'inspiration' },
+          h('p', {}, t('Besoin d’inspiration ?')),
+          h(
+            'div',
+            { class: 'chips' },
+            ...examples(u).map((example) =>
+              button(example.label, () => startWith(example.brief), 'chip', {
+                title: example.brief,
+              }),
+            ),
+          ),
+        ),
+      );
+    } else if (starterChoice === 'references') {
+      // Une référence du client lance la conversation
+      suggestions.replaceChildren(
+        known.length > 0
+          ? h(
+              'div',
+              { class: 'inspiration' },
+              h(
+                'div',
+                { class: 'chips' },
+                ...known.map((name) =>
+                  button(name, () => startFrom(name), 'chip'),
+                ),
+              ),
+            )
+          : h(
+              'p',
+              { class: 'muted small center' },
+              t('Vous n’avez pas encore de référence'),
+            ),
+      );
+    } else {
+      suggestions.replaceChildren(
+        h(
+          'div',
+          { class: 'inspiration' },
+          button(
+            t('Ouvrir le catalogue'),
+            (event) => openCatalogue(clicked(event)),
+            'link-accent',
+          ),
+        ),
+      );
+    }
+  };
+  const startersBox = h(
+    'div',
+    { class: 'starters' },
+    ...starters.map(([key, label]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: starterChoice === key ? 'starter is-selected' : 'starter',
+          'aria-pressed': String(starterChoice === key),
+          'data-starter': key,
+          // Sans tout redessiner : l'entrée garde le focus, qui y revient à
+          // la fermeture du catalogue
+          click: (event: Event) => {
+            starterChoice = key;
+            for (const item of startersBox.querySelectorAll<HTMLElement>(
+              '.starter',
+            )) {
+              const on = item.dataset.starter === key;
+              item.classList.toggle('is-selected', on);
+              item.setAttribute('aria-pressed', String(on));
+            }
+            drawSuggestions();
+            if (key === 'product') openCatalogue(clicked(event));
+          },
+        },
+        label,
+      ),
+    ),
+  );
+  drawSuggestions();
 
   view('idee').replaceChildren(
     h(
@@ -1308,15 +1597,10 @@ function renderIdee() {
       h(
         'div',
         { class: 'subbar' },
-        back(t('← Retour'), 'univers'),
+        backIcon('univers'),
         h(
           'span',
           { class: 'subbar-right' },
-          h(
-            'span',
-            { class: 'muted small' },
-            t('Parcours {universe}', { universe: universeLabel(u) }),
-          ),
           chat.messages.length > 0
             ? button(
                 t('Nouvelle conversation'),
@@ -1329,49 +1613,28 @@ function renderIdee() {
             : null,
         ),
       ),
+      // #76 : l'univers choisi, en badge centré (nom de la division Givaudan)
+      h(
+        'p',
+        { class: 'universe-badge-row' },
+        h('span', { class: 'universe-badge' }, divisionOf(u)),
+      ),
       empty
         ? h(
             'div',
             { class: 'chat-welcome' },
             h(
-              'h1',
-              {},
-              t('Je suis l’assistant Givaudan,'),
-              h('br'),
-              t('je suis là pour vous guider !'),
-            ),
-            h(
               'div',
-              { class: 'starters' },
-              ...starters.map(([label, start]) =>
-                button(label, () => startWith(start), 'starter'),
+              { class: 'welcome-head' },
+              h(
+                'h1',
+                {},
+                t('Bonjour, {name}', { name: state.client?.name ?? '' }),
               ),
+              h('p', { class: 'lead' }, t('Comment puis-je vous aider ?')),
             ),
-            known.length > 0
-              ? h(
-                  'div',
-                  { class: 'inspiration history' },
-                  h('p', {}, t('Repartir d’une de vos références')),
-                  h(
-                    'div',
-                    { class: 'chips' },
-                    ...known.map((name) =>
-                      button(
-                        name,
-                        () =>
-                          startWith(
-                            t(
-                              'Je cherche quelque chose de proche de {name}, pour ',
-                              { name },
-                            ),
-                          ),
-                        'chip',
-                        { 'aria-label': t('Partir de {name}', { name }) },
-                      ),
-                    ),
-                  ),
-                )
-              : null,
+            startersBox,
+            suggestions,
           )
         : null,
       resumed
@@ -1419,10 +1682,21 @@ function renderIdee() {
                   'div',
                   { class: 'chat-options' },
                   ...question.options.map((option) =>
-                    button(
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'option',
+                        click: () => chatAnswer(option.value, option.label),
+                      },
                       option.label,
-                      () => chatAnswer(option.value, option.label),
-                      'option',
+                      option.count !== undefined
+                        ? h(
+                            'span',
+                            { class: 'option-count' },
+                            countLabel(option),
+                          )
+                        : null,
                     ),
                   ),
                 )
@@ -1464,22 +1738,120 @@ function renderIdee() {
           disabled: done || resumed,
         }),
       ),
-      empty
-        ? h(
+    ),
+  );
+}
+
+// --- #94 : les points de départ de l'accueil et le catalogue ---
+
+type Starter = 'product' | 'notes' | 'references';
+// L'entrée choisie ; « Laisser l'assistant trouver les notes » par défaut
+let starterChoice: Starter = 'notes';
+
+// Partir d'une référence (catalogue ou historique du client) : la
+// conversation commence aussitôt
+function startFrom(name: string) {
+  chatSend(t('Je cherche quelque chose de proche de {name}.', { name }));
+}
+
+// La fenêtre « Catalogue Givaudan » : les références de l'univers choisi.
+// Fenêtre native (dialog) : le focus y reste, Échap la ferme, et le focus
+// revient sur l'entrée qui l'a ouverte.
+function openCatalogue(trigger: HTMLElement) {
+  const u = universe();
+  const body = h('div', { class: 'modal-body' });
+  const dialog = h(
+    'dialog',
+    { class: 'modal', 'aria-labelledby': 'catalogue-title' },
+    h(
+      'div',
+      { class: 'modal-head' },
+      h('h2', { id: 'catalogue-title' }, t('Catalogue Givaudan')),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'modal-close',
+          'aria-label': t('Fermer le catalogue'),
+          click: () => dialog.close(),
+        },
+        icon('close', 20),
+      ),
+    ),
+    body,
+  ) as HTMLDialogElement;
+  // Un clic sur le fond assombri ferme la fenêtre
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    document.documentElement.classList.remove('has-modal');
+    dialog.remove();
+    if (trigger.isConnected) trigger.focus();
+  });
+  const load = () => {
+    body.replaceChildren(
+      h('p', { class: 'muted', role: 'status' }, t('Chargement du catalogue…')),
+    );
+    api<CatalogueItem[]>('GET', `/catalogue?universe=${u}`)
+      .then((items) =>
+        body.replaceChildren(
+          h(
+            'ul',
+            { class: 'catalogue-list' },
+            ...items.map((item) => h('li', {}, catalogueItem(item, dialog))),
+          ),
+        ),
+      )
+      .catch(() =>
+        body.replaceChildren(
+          h(
             'div',
-            { class: 'inspiration' },
-            h('p', {}, t('Besoin d’inspiration ?')),
-            h(
-              'div',
-              { class: 'chips' },
-              ...examples(u).map((example) =>
-                button(example.label, () => chatSend(example.brief), 'chip', {
-                  title: example.brief,
-                }),
-              ),
-            ),
-          )
-        : null,
+            { class: 'error-box', role: 'alert' },
+            h('p', {}, t('Le catalogue ne répond pas.')),
+            button(t('Réessayer'), load, 'secondary'),
+          ),
+        ),
+      );
+  };
+  document.body.append(dialog);
+  document.documentElement.classList.add('has-modal');
+  dialog.showModal();
+  load();
+}
+
+function catalogueItem(item: CatalogueItem, dialog: HTMLDialogElement) {
+  // Le visuel de sa première note (ADR 0029), sinon une pastille de sa
+  // couleur
+  const [note] = sceneNotes(item.profile);
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'catalogue-item',
+      click: () => {
+        dialog.close();
+        startFrom(`${item.name} ${item.reference}`);
+      },
+    },
+    note?.image
+      ? h('img', {
+          class: 'catalogue-visual',
+          src: note.image,
+          alt: '',
+          width: 56,
+          height: 56,
+        })
+      : h('span', {
+          class: 'catalogue-dot',
+          style: `background: ${note?.background ?? 'var(--soft)'}`,
+          'aria-hidden': 'true',
+        }),
+    h(
+      'span',
+      { class: 'catalogue-text' },
+      h('strong', {}, item.name),
+      h('span', { class: 'muted small' }, item.description),
     ),
   );
 }
@@ -1501,11 +1873,22 @@ function scene(title: string, proposition?: Proposition) {
         h(
           'div',
           { class: 'scene-item' },
-          h('span', {
-            class: 'scene-shape',
-            style: note.style,
-            'aria-hidden': 'true',
-          }),
+          // ADR 0029 : le visuel 3D de la note s'il existe, sinon sa forme ;
+          // décoratif, le nom est écrit dessous
+          note.image
+            ? h('img', {
+                class: 'scene-visual',
+                src: note.image,
+                alt: '',
+                width: 96,
+                height: 96,
+                decoding: 'async',
+              })
+            : h('span', {
+                class: 'scene-shape',
+                style: note.style,
+                'aria-hidden': 'true',
+              }),
           h('span', { class: 'scene-name' }, note.name),
         ),
       ),
@@ -1515,6 +1898,50 @@ function scene(title: string, proposition?: Proposition) {
 }
 
 // --- Compatibilité (ADR 0020) : toujours à part du radar, à l'affinage ---
+
+// ADR 0031 : ce que la fiche prouve pour chaque contrainte du client, et les
+// alertes, tirés du résultat de la conversation du pack Data
+function proofsBlock(proposition: Proposition) {
+  const proofs = proposition.proofs;
+  if (!proofs || (proofs.checks.length === 0 && proofs.warnings.length === 0))
+    return null;
+  return h(
+    'div',
+    { class: 'proofs' },
+    proofs.checks.length > 0
+      ? h(
+          'div',
+          {},
+          h('h3', {}, t('Ce que la fiche prouve')),
+          h(
+            'ul',
+            {},
+            ...proofs.checks.map((check) =>
+              // L'espace avant les deux-points est française
+              h(
+                'li',
+                {},
+                h('strong', {}, check.label),
+                `${lang() === 'fr' ? ' : ' : ': '}${check.detail}`,
+              ),
+            ),
+          ),
+        )
+      : null,
+    warningsBox(proposition),
+  );
+}
+
+function warningsBox(proposition: Proposition | undefined) {
+  const warnings = proposition?.proofs?.warnings ?? [];
+  if (warnings.length === 0) return null;
+  return h(
+    'div',
+    { class: 'warning-box', role: 'note' },
+    h('strong', {}, t('À savoir avant de commander un échantillon')),
+    h('ul', {}, ...warnings.map((warning) => h('li', {}, warning))),
+  );
+}
 
 function compatibilityList(compatibility: Compatibility) {
   return h(
@@ -1552,7 +1979,7 @@ async function askExpert() {
     `/projects/${state.project!.id}/next-step`,
     { choice: 'expert' },
   );
-  show('echantillon');
+  show('suivi');
 }
 
 const requestExpert = (event: Event) =>
@@ -1637,9 +2064,12 @@ function renderPropositions() {
           h(
             'h1',
             {},
-            t('{count} références proches de votre idée', {
-              count: project.propositions.length,
-            }),
+            // ADR 0030 : un résultat du pack peut ne garder qu'une référence
+            project.propositions.length === 1
+              ? t('Une référence proche de votre idée')
+              : t('{count} références proches de votre idée', {
+                  count: project.propositions.length,
+                }),
           ),
           h(
             'p',
@@ -1987,6 +2417,7 @@ function renderAffinage() {
                 ),
               ),
               compatibilityList(proposition.compatibility),
+              proofsBlock(proposition),
             )
           : null,
       ),
@@ -1996,22 +2427,23 @@ function renderAffinage() {
         h(
           'div',
           {},
+          // #77 : le titre et le nom de la référence choisie, en italique
           h(
             'h1',
-            {},
+            { class: 'tune-title' },
             flavor ? t('Affinez votre arôme') : t('Affinez votre parfum'),
+            h(
+              'span',
+              { class: 'tune-ref' },
+              ' · ',
+              h('em', {}, proposition.product.name),
+            ),
           ),
           h(
             'p',
             { class: 'muted small' },
             editable
-              ? flavor
-                ? t(
-                    'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.',
-                  )
-                : t(
-                    'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.',
-                  )
+              ? t('Déplacez les curseurs pour façonner la scène.')
               : t('La suite du projet est lancée : ces réglages sont figés.'),
           ),
         ),
@@ -2043,6 +2475,24 @@ function renderAffinage() {
               ),
             )
           : null,
+        // #77 : les règles des réglages passent dans une info-bulle. Sans
+        // pourcentage ni total (ADR 0016 et 0025), à la différence de la
+        // « Composition 100 % » de la maquette
+        h(
+          'div',
+          { class: 'section-head' },
+          h('h2', {}, t('Vos réglages')),
+          infoTip(
+            t('Règles des réglages'),
+            flavor
+              ? t(
+                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages',
+                )
+              : t(
+                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages',
+                ),
+          ),
+        ),
         h(
           'div',
           { class: 'sliders' },
@@ -2254,26 +2704,41 @@ function validateBrief(event: Event) {
       );
     }
     state.saveMode = 'idle';
-    show('echantillon');
+    show(
+      state.project!.status === 'expert_requested' ? 'suivi' : 'echantillon',
+    );
   });
 }
 
 // --- 5. Échantillon, expert ou enregistrement ---
 
+// #78 : l'envoi d'une demande à un expert qui a échoué, affiché sur sa
+// carte avec « Réessayer » ; le client reste sur l'écran Échantillon
+let expertError = '';
+
 function chooseNextStep(choice: 'sample' | 'expert', busyLabel: string) {
   return (event: Event) =>
     run(clicked(event), busyLabel, async () => {
-      state.project = await api<Project>(
-        'POST',
-        `/projects/${state.project!.id}/next-step`,
-        { choice },
-      );
-      if (choice === 'sample') {
-        watchShipping();
-        show('suivi');
-      } else {
+      try {
+        state.project = await api<Project>(
+          'POST',
+          `/projects/${state.project!.id}/next-step`,
+          { choice },
+        );
+      } catch (error) {
+        const expired = error instanceof ApiError && error.status === 401;
+        if (choice !== 'expert' || expired) throw error;
+        expertError =
+          error instanceof ApiError
+            ? error.message
+            : t("L'application ne répond pas. Réessayez dans un instant.");
         renderEchantillon();
+        return;
       }
+      expertError = '';
+      if (choice === 'sample') watchShipping();
+      // #78 : la demande à un expert s'ouvre sur sa page de suivi
+      show('suivi');
     });
 }
 
@@ -2378,6 +2843,9 @@ function renderEchantillon() {
           ...offer.reasons.map((reason) => h('li', {}, reason)),
         )
       : null,
+    // ADR 0031 : les alertes de la référence, visibles avant la commande
+    // d'échantillon (condition de l'équipe Data)
+    warningsBox(proposition),
     h(
       'p',
       { class: 'choice-note' },
@@ -2428,11 +2896,25 @@ function renderEchantillon() {
           { class: 'choice-note' },
           t('Demande transmise · Un expert vous recontacte'),
         )
-      : button(
-          t('Demander l’avis d’un expert Givaudan'),
-          chooseNextStep('expert', t('Demande en cours…')),
-          'secondary wide',
-        ),
+      : expertError
+        ? h(
+            'div',
+            { class: 'error-box', role: 'alert' },
+            h('p', {}, expertError),
+            button(
+              t('Réessayer'),
+              chooseNextStep('expert', t('Demande en cours…')),
+              'secondary',
+            ),
+          )
+        : button(
+            t('Demander l’avis d’un expert Givaudan'),
+            chooseNextStep('expert', t('Demande en cours…')),
+            'secondary wide',
+          ),
+    project.status === 'expert_requested'
+      ? button(t('Suivre ma demande →'), () => show('suivi'), 'link-accent')
+      : null,
     project.status === 'expert_requested'
       ? h(
           'p',
@@ -2747,8 +3229,209 @@ function simulationNote(status: Status): string | null {
   }
 }
 
+// --- #78 : suivi d'une demande à un expert ---
+
+// Les 5 étapes d'une demande. Sans espace expert dans le prototype, elle
+// reste « En attente d'examen » : c'est aussi la seule où le client peut
+// encore la modifier.
+const expertSteps = (): { title: string; text: string }[] => [
+  {
+    title: t('En attente d’examen'),
+    text: t('Votre demande est dans la file des experts.'),
+  },
+  { title: t('En cours d’examen'), text: t('Un expert étudie votre demande.') },
+  {
+    title: t('Validée'),
+    text: t('L’expert confirme la référence et vos réglages.'),
+  },
+  {
+    title: t('Commande lancée'),
+    text: t('La production est en cours de planification.'),
+  },
+  { title: t('Livrée'), text: t('Votre commande est arrivée.') },
+];
+
+function requestSummary(project: Project, editable: boolean) {
+  const proposition = selected();
+  const orientations = synthesisLines(
+    project.universe,
+    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    {},
+  );
+  const facts: [string, string | null][] = [
+    [t('Projet'), project.name],
+    [t('Produit'), project.application ?? null],
+    [t('Référence choisie'), proposition ? productLabel(proposition) : null],
+    [
+      t('Envoyée le'),
+      formatDate(project.expertRequestedAt ?? project.updatedAt),
+    ],
+    [t('Contrainte prioritaire'), answerLabel('constraint')],
+    [t('Premier marché'), answerLabel('market')],
+  ];
+  return h(
+    'section',
+    { class: 'card summary request-summary' },
+    h('h2', {}, t('Résumé de la demande')),
+    h(
+      'dl',
+      {},
+      ...facts
+        .filter((fact): fact is [string, string] => Boolean(fact[1]))
+        .map(([term, value]) =>
+          h('div', {}, h('dt', {}, term), h('dd', {}, value)),
+        ),
+    ),
+    // Les orientations des curseurs, sans pourcentage (ADR 0016 et 0025), à
+    // la place de la composition de la maquette
+    h(
+      'div',
+      { class: 'request-orientations' },
+      h('p', { class: 'eyebrow' }, t('Vos orientations')),
+      h('ul', {}, ...orientations.map((line) => h('li', {}, line))),
+      editable
+        ? button(
+            t('Modifier les réglages'),
+            () => show('affinage'),
+            'link-accent',
+          )
+        : null,
+    ),
+  );
+}
+
+function renderExpertTracking() {
+  const project = state.project!;
+  const proposition = selected();
+  const steps = expertSteps();
+  // La demande attend un expert (étape 1) : rien ne la fait encore avancer
+  const current = 0;
+  const editable = current === 0;
+  view('suivi').replaceChildren(
+    h(
+      'div',
+      { class: 'narrow wide-ish' },
+      h(
+        'div',
+        { class: 'subbar' },
+        backIcon('echantillon'),
+        button(t('Retour au tableau de bord'), () => show('tableau')),
+      ),
+      h(
+        'div',
+        { class: 'view-head' },
+        h(
+          'span',
+          { class: 'eyebrow' },
+          t('Projet · {name}', { name: project.name }),
+        ),
+        h('h1', {}, t('Votre demande est envoyée')),
+        h(
+          'p',
+          { class: 'lead request-line' },
+          [proposition?.product.name, project.application]
+            .filter(Boolean)
+            .join(' · '),
+          h(
+            'span',
+            { class: 'status status-expert_requested' },
+            steps[current].title,
+          ),
+        ),
+      ),
+      h(
+        'ol',
+        { class: 'expert-steps', 'aria-label': t('Avancement de la demande') },
+        ...steps.map((step, index) =>
+          h(
+            'li',
+            {
+              class:
+                index === current
+                  ? 'is-current'
+                  : index < current
+                    ? 'is-done'
+                    : '',
+              'aria-current': index === current ? 'step' : null,
+            },
+            h(
+              'div',
+              { class: 'step-head' },
+              h(
+                'span',
+                { class: 'step-number', 'aria-hidden': 'true' },
+                String(index + 1),
+              ),
+              h('strong', {}, step.title),
+            ),
+            h('p', { class: 'muted small' }, step.text),
+            h(
+              'span',
+              { class: 'step-state' },
+              index === current
+                ? t('En cours')
+                : index < current
+                  ? t('Terminé')
+                  : t('À venir'),
+            ),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'tracking-grid' },
+        requestSummary(project, editable),
+        h(
+          'div',
+          { class: 'tracking-side' },
+          h(
+            'section',
+            { class: 'card soft' },
+            h('h2', {}, t('En attente d’un expert')),
+            h(
+              'p',
+              {},
+              t(
+                'Un expert Givaudan va reprendre votre demande sous peu. Vous pouvez encore ajuster vos réglages jusqu’au début de l’examen.',
+              ),
+            ),
+            editable
+              ? button(
+                  t('Modifier ma demande'),
+                  () => show('affinage'),
+                  'secondary',
+                )
+              : null,
+          ),
+          h(
+            'section',
+            { class: 'card' },
+            h('h2', {}, t('Une question sur votre demande ?')),
+            h(
+              'p',
+              { class: 'muted' },
+              t(
+                'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.',
+              ),
+            ),
+          ),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'muted small italic' },
+        simulationNote('expert_requested'),
+      ),
+    ),
+  );
+}
+
 function renderSuivi() {
   const project = state.project!;
+  if (project.status === 'expert_requested') {
+    renderExpertTracking();
+    return;
+  }
   const proposition = selected();
   const { title, text } = panelCopy(project);
   const note = simulationNote(project.status);
@@ -3006,9 +3689,91 @@ function watchShipping() {
 
 // --- Tableau de bord : projets et commandes ---
 
+// Filtres de « Mes projets » (#89) : gardés le temps de la session, ils se
+// combinent ; le tableau de bord montre 4 projets à la fois
+type ProjectFilters = {
+  status: Status | 'all';
+  order: 'recent' | 'oldest';
+  universe: Universe | 'all';
+  shown: number;
+};
+const PROJECTS_PAGE = 4;
+const projectFilters: ProjectFilters = {
+  status: 'all',
+  order: 'recent',
+  universe: 'all',
+  shown: PROJECTS_PAGE,
+};
+
+function filteredProjects(): ProjectSummary[] {
+  const { status, order, universe } = projectFilters;
+  const time = (summary: ProjectSummary) => Date.parse(summary.updatedAt);
+  return state.projects
+    .filter((summary) => status === 'all' || summary.status === status)
+    .filter((summary) => universe === 'all' || summary.universe === universe)
+    .sort((a, b) =>
+      order === 'recent' ? time(b) - time(a) : time(a) - time(b),
+    );
+}
+
+function projectFilterBar(redraw: () => void) {
+  const field = (
+    label: string,
+    key: 'status' | 'order' | 'universe',
+    options: [string, string][],
+  ) =>
+    h(
+      'label',
+      { class: 'filter' },
+      h('span', { class: 'muted small' }, label),
+      h(
+        'select',
+        {
+          change: (event: Event) => {
+            const value = (event.target as HTMLSelectElement).value;
+            Object.assign(projectFilters, {
+              [key]: value,
+              shown: PROJECTS_PAGE,
+            });
+            redraw();
+          },
+        },
+        ...options.map(([value, text]) =>
+          h('option', { value, selected: projectFilters[key] === value }, text),
+        ),
+      ),
+    );
+  return h(
+    'div',
+    { class: 'filters', role: 'group', 'aria-label': t('Filtrer les projets') },
+    field(t('Statut'), 'status', [
+      ['all', t('Tous les statuts')],
+      ...(Object.keys(STATUS_LABELS) as Status[]).map(
+        (status): [string, string] => [status, statusLabel(status)],
+      ),
+    ]),
+    field(t('Date'), 'order', [
+      ['recent', t('Plus récents d’abord')],
+      ['oldest', t('Plus anciens d’abord')],
+    ]),
+    field(t('Univers'), 'universe', [
+      ['all', t('Tous les univers')],
+      ['flavor', divisionOf('flavor')],
+      ['fragrance', divisionOf('fragrance')],
+    ]),
+  );
+}
+
 function renderTableau() {
   const alertList = h('div', { class: 'alert-list', 'aria-live': 'polite' });
-  const projectGrid = h('div', { class: 'project-grid' });
+  const dashboard = state.section === 'dashboard';
+  const projectGrid = h('div', {
+    class: dashboard ? 'project-grid is-row' : 'project-grid',
+  });
+  const moreBox = h('div', { class: 'more-box' });
+  // #78 : la section Commandes liste aussi les demandes à un expert, qui
+  // ouvrent leur suivi
+  const expertList = h('div', { class: 'alert-list' });
   const orderPanel = h('div', { id: 'order-panel' });
   const orderList = h('div', { class: 'order-list' });
   // Tableau de bord, Projets enregistrés ou Commandes (barre latérale, #65)
@@ -3041,16 +3806,27 @@ function renderTableau() {
         h('div', {}, h('h1', {}, title), h('p', { class: 'lead' }, lead)),
         section === 'orders' ? null : button(t('+ Nouveau projet'), newProject),
       ),
-      section === 'dashboard' ? alertList : null,
-      section === 'dashboard'
-        ? h('h2', { class: 'section-title' }, t('Mes projets'))
-        : null,
+      // #89 : « Mes projets » d'abord, ses filtres sur la même ligne, puis
+      // « Suivi des commandes ». La liste complète des commandes reste dans
+      // la section Commandes : sur le tableau de bord, elle doublerait le
+      // suivi.
+      section === 'orders'
+        ? null
+        : h(
+            'div',
+            { class: 'section-head-row' },
+            h('h2', { class: 'section-title' }, t('Mes projets')),
+            projectFilterBar(() => drawProjects()),
+          ),
       section === 'orders' ? null : projectGrid,
-      section === 'dashboard'
-        ? h('h2', { class: 'section-title' }, t('Mes commandes'))
+      dashboard ? moreBox : null,
+      dashboard
+        ? h('h2', { class: 'section-title' }, t('Suivi des commandes'))
         : null,
+      dashboard ? alertList : null,
+      section === 'orders' ? expertList : null,
       section === 'projects' ? null : orderPanel,
-      section === 'projects' ? null : orderList,
+      section === 'orders' ? orderList : null,
     ),
   );
 
@@ -3058,29 +3834,87 @@ function renderTableau() {
     const alerts = alertsFor(state.projects, state.orders);
     alertList.replaceChildren(
       ...(alerts.length > 0
+        ? alerts.map((alert) => alertRow(alert, orderPanel, drawAll))
+        : [h('p', { class: 'muted' }, t('Aucune commande en cours'))]),
+    );
+  };
+  const drawProjects = () => {
+    const matching = filteredProjects();
+    const shown = dashboard
+      ? matching.slice(0, projectFilters.shown)
+      : matching;
+    projectGrid.replaceChildren(
+      ...(state.projects.length === 0
+        ? [h('p', { class: 'muted' }, t('Aucun projet pour le moment.'))]
+        : matching.length === 0
+          ? [
+              h(
+                'p',
+                { class: 'muted empty-filters' },
+                t('Aucun projet ne correspond à ces filtres'),
+                ' ',
+                button(
+                  t('Réinitialiser les filtres'),
+                  () => {
+                    Object.assign(projectFilters, {
+                      status: 'all',
+                      order: 'recent',
+                      universe: 'all',
+                      shown: PROJECTS_PAGE,
+                    });
+                    renderTableau();
+                  },
+                  'link-accent',
+                ),
+              ),
+            ]
+          : shown.map(projectCard)),
+    );
+    // « Voir plus » montre les 4 suivants ; tout affiché, « Voir moins »
+    moreBox.replaceChildren(
+      ...(matching.length > PROJECTS_PAGE
         ? [
-            h('h2', { class: 'section-title' }, t('À suivre')),
-            ...alerts.map((alert) => alertRow(alert, orderPanel, drawAll)),
+            button(
+              projectFilters.shown < matching.length
+                ? t('Voir plus')
+                : t('Voir moins'),
+              () => {
+                projectFilters.shown =
+                  projectFilters.shown < matching.length
+                    ? projectFilters.shown + PROJECTS_PAGE
+                    : PROJECTS_PAGE;
+                drawProjects();
+              },
+              'secondary',
+            ),
           ]
         : []),
     );
   };
-  const drawProjects = () =>
-    projectGrid.replaceChildren(
-      ...(state.projects.length > 0
-        ? state.projects.map(projectCard)
-        : [h('p', { class: 'muted' }, t('Aucun projet pour le moment.'))]),
-    );
   const drawOrders = () =>
     orderList.replaceChildren(
       ...(state.orders.length > 0
         ? state.orders.map((order) => orderRow(order, orderPanel, drawAll))
         : [h('p', { class: 'muted' }, t('Aucune commande pour le moment.'))]),
     );
+  const drawExperts = () => {
+    const requests = alertsFor(state.projects, []).filter(
+      ({ kind }) => kind === 'expert',
+    );
+    expertList.replaceChildren(
+      ...(requests.length > 0
+        ? [
+            h('h2', { class: 'section-title' }, t('Vos demandes à un expert')),
+            ...requests.map((alert) => alertRow(alert, orderPanel, drawAll)),
+          ]
+        : []),
+    );
+  };
   const drawAll = () => {
     drawAlerts();
     drawProjects();
     drawOrders();
+    drawExperts();
   };
   drawAll();
   // Les listes sont relues à chaque affichage : elles ne contiennent que les
@@ -3142,7 +3976,8 @@ function alertRow(alert: Alert, panel: HTMLElement, redraw: () => void) {
     { class: `card alert alert-${alert.tone}` },
     h(
       'div',
-      {},
+      { class: 'alert-body' },
+      h('span', { class: 'status alert-tag' }, alertTag(alert.kind)),
       h('strong', {}, alert.title),
       h('p', { class: 'muted small' }, alert.text),
     ),

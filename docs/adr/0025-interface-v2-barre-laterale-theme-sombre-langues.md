@@ -57,3 +57,4 @@ Nous choisissons l'option 2. Elle remplace 0018 sur trois points : l'en-tête, l
 - À revoir si :
   - Givaudan fournit des compositions réelles ou des fiches traduites ;
   - une autre langue est demandée (espagnol, portugais : liste finale du PO, #64).
+- Précisé par : [0031](0031-preuves-alertes-et-radar-tires-du-pack-data.md) (2026-12-02). Les applications des fiches sont traduites quand le pack Data les traduit.

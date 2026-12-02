@@ -1,10 +1,13 @@
 // Qualification du projet et offre d'échantillon (ADR 0016).
 //
-// Le client répond à 4 questions métier à l'écran 3. L'API en déduit, avec des
-// règles lisibles, si l'échantillon de la référence choisie est offert, facturé
-// (déduit de la première commande) ou s'il faut d'abord un expert. Les seuils
-// sont des hypothèses à caler sur les données réelles de Givaudan.
+// Le client répond au premier marché, au volume et au lancement (ADR 0016),
+// et aux questions du pack Data (ADR 0030), enregistrées sous la clé de leur
+// question. L'API en déduit, avec des règles lisibles, si l'échantillon de la
+// référence choisie est offert, facturé (déduit de la première commande) ou
+// s'il faut d'abord un expert. Les seuils sont des hypothèses à caler sur les
+// données réelles de Givaudan.
 import type { Universe } from './catalogue.js';
+import { packAnswerValues } from './conversation.js';
 import { db } from './db.js';
 import { countryName, type Lang } from './i18n.js';
 
@@ -23,8 +26,8 @@ export const MARKETS = [
 const VOLUMES = ['lt20', '20to100', 'gt100', 'unknown'] as const;
 const LAUNCHES = ['lt6m', '6to12m', 'none'] as const;
 
-// Une question propre à chaque univers, tirée des briefs et des alertes des
-// matières premières (stabilité en boisson, allergènes à déclarer)
+// La contrainte prioritaire de l'ADR 0016 n'est plus posée (ADR 0030 : les
+// questions du pack la remplacent) ; celle d'un projet plus ancien reste lue
 const CONSTRAINTS: Record<Universe, readonly string[]> = {
   flavor: ['no_sugar', 'stability', 'low_acidity', 'none'],
   fragrance: ['allergens', 'longevity', 'none'],
@@ -35,6 +38,8 @@ export type Qualification = {
   volume?: (typeof VOLUMES)[number];
   launch?: (typeof LAUNCHES)[number];
   constraint?: string;
+  // Réponses aux questions du pack Data (ADR 0030) : procede, allergenes…
+  [packKey: string]: string | undefined;
 };
 
 export type SampleOffer = {
@@ -42,7 +47,8 @@ export type SampleOffer = {
   reasons: string[];
 };
 
-const KEYS = ['market', 'volume', 'launch', 'constraint'] as const;
+// Les réponses exigées pour valider le brief
+const REQUIRED = ['market', 'volume', 'launch'] as const;
 
 // Réponses partielles acceptées ; une clé ou une valeur inconnue invalide tout
 export function parseQualification(
@@ -56,14 +62,18 @@ export function parseQualification(
     launch: LAUNCHES,
     constraint: CONSTRAINTS[universe],
   };
+  const pack = packAnswerValues();
   for (const [key, answer] of Object.entries(value)) {
-    if (!allowed[key]?.includes(answer as string)) return undefined;
+    const known = allowed[key]
+      ? allowed[key].includes(answer as string)
+      : Boolean(pack.get(key)?.has(answer as string));
+    if (!known) return undefined;
   }
   return value as Qualification;
 }
 
 export const isComplete = (q: Qualification | null | undefined): boolean =>
-  Boolean(q) && KEYS.every((key) => q![key] !== undefined);
+  Boolean(q) && REQUIRED.every((key) => q![key] !== undefined);
 
 // Au-delà, les échantillons suivants sont facturés (hypothèse à caler)
 export const FREE_SAMPLES_PER_90_DAYS = 3;

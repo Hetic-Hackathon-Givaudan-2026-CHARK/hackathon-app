@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import type { Universe } from './catalogue.js';
 import { config } from './config.js';
+import type { Lang } from './i18n.js';
 
 // Une réponse de POST /search précalculée pour un brief
 export type SearchCacheEntry = {
@@ -65,6 +66,37 @@ export function dataPack(): DataPack | null {
     loaded = null;
   }
   return loaded;
+}
+
+// Une fiche du catalogue enrichi par l'équipe Data (ADR 0031) : positions
+// mesurées du radar (0 / 50 / 100, null pour un axe non mesuré) et textes
+// traduits
+export type PackProduct = {
+  radar?: Partial<
+    Record<'warmth' | 'sweetness' | 'intensity' | 'naturalness', number | null>
+  >;
+  translations?: Partial<
+    Record<
+      'en' | 'de',
+      { applications?: string; family?: string; profile?: string }
+    >
+  >;
+};
+
+export const packProduct = (id: string): PackProduct | undefined =>
+  dataPack()?.catalogue[id] as PackProduct | undefined;
+
+// ADR 0031 : les applications d'une fiche dans la langue du client, quand le
+// pack les traduit ; sinon le texte français de la fiche
+export function applicationsIn(
+  product: { id: string; application: string },
+  lang: Lang,
+): string {
+  if (lang === 'fr') return product.application;
+  return (
+    packProduct(product.id)?.translations?.[lang]?.applications ||
+    product.application
+  );
 }
 
 // Au démarrage de l'API : lit le pack et dit ce qu'il apporte

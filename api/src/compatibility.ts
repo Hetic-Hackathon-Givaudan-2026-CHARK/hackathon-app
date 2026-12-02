@@ -7,6 +7,7 @@
 import type { Product, Universe } from './catalogue.js';
 import type { Lang } from './i18n.js';
 import { normalize } from './lexicon.js';
+import { applicationsIn } from './pack.js';
 
 export type CriterionKey =
   'universe' | 'application' | 'allergens' | 'certifications' | 'status';
@@ -37,8 +38,9 @@ export type Need = {
   qualification?: { constraint?: string } | null;
 };
 
-// Les textes des critères dans chaque langue (ADR 0025). Les valeurs tirées
-// de la fiche (applications, allergènes, note de statut) restent en français.
+// Les textes des critères dans chaque langue (ADR 0025). Les applications de
+// la fiche sont traduites par le pack Data (ADR 0031) ; les autres valeurs
+// tirées de la fiche (allergènes, note de statut) restent en français.
 type Texts = {
   labels: Record<CriterionKey, string>;
   unspecified: string;
@@ -280,6 +282,7 @@ function applicationCriterion(
   product: Product,
   need: Need,
   text: Texts,
+  lang: Lang,
 ): Criterion {
   const wanted = applicationOf(need);
   const label = text.labels.application;
@@ -295,9 +298,10 @@ function applicationCriterion(
     key: 'application',
     label,
     ok,
+    // ADR 0031 : les applications de la fiche, traduites par le pack
     detail: ok
-      ? text.designedFor(shownWanted, product.application)
-      : text.notFor(product.application, shownWanted),
+      ? text.designedFor(shownWanted, applicationsIn(product, lang))
+      : text.notFor(applicationsIn(product, lang), shownWanted),
   };
 }
 
@@ -470,7 +474,7 @@ export function evaluate(
           ? text.sameUniverse
           : text.otherUniverse,
     },
-    applicationCriterion(product, need, text),
+    applicationCriterion(product, need, text, lang),
     allergenCriterion(product, need, text),
     certificationCriterion(product, need, text),
     {

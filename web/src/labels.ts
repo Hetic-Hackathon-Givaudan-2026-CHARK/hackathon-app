@@ -94,20 +94,24 @@ export const universeCards = (): {
   {
     universe: 'flavor',
     eyebrow: t('Arômes · Alimentaire et boissons'),
-    division: 'Taste & Wellbeing',
+    division: divisionOf('flavor'),
     text: t('Un arôme pour votre boisson, votre snack ou votre recette.'),
     image: '/img/taste-wellbeing.jpg',
   },
   {
     universe: 'fragrance',
     eyebrow: t('Parfums · Beauté et maison'),
-    division: 'Fragrance & Beauty',
+    division: divisionOf('fragrance'),
     text: t(
       "Une senteur pour vos cosmétiques, vos savons ou vos produits d'entretien.",
     ),
     image: '/img/fragrance-beauty.jpg',
   },
 ];
+
+// Le nom de la division Givaudan d'un univers, en anglais (badge, #76)
+export const divisionOf = (universe: Universe): string =>
+  universe === 'flavor' ? 'Taste & Wellbeing' : 'Fragrance & Beauty';
 
 // « Besoin d'inspiration ? » : un libellé court, et le brief complet qu'il
 // insère, dans la langue du client
@@ -132,12 +136,6 @@ export const examples = (
           label: t('Un yaourt à la fraise'),
           brief: t('Un yaourt à la fraise au goût naturel, frais et fruité'),
         },
-        {
-          label: t('Une eau pétillante zéro sucre'),
-          brief: t(
-            'Une eau pétillante aux agrumes, sans sucre, acidulée et légère',
-          ),
-        },
       ]
     : [
         {
@@ -155,10 +153,6 @@ export const examples = (
           brief: t(
             'Une lessive écologique au parfum de linge propre qui dure longtemps',
           ),
-        },
-        {
-          label: t('Un soin pour peaux sensibles'),
-          brief: t('Une crème visage pour peaux sensibles, parfum très léger'),
         },
       ];
 
@@ -216,7 +210,36 @@ const SHAPES = [
   'border-radius: 24%; width: 78px; height: 78px; transform: rotate(12deg)',
 ];
 
-export function sceneNotes(profile: string): { name: string; style: string }[] {
+// Les visuels 3D de l'équipe produit (ADR 0029, #81), dans
+// web/public/img/ingredients : la première ligne qui reconnaît la note
+// l'emporte. Une note sans visuel garde sa forme.
+const NOTE_VISUALS: [RegExp, string][] = [
+  [/vanill/, 'vanille'],
+  [/miel/, 'miel'],
+  [/café|expresso|espresso|moka/, 'cafe'],
+  [/chocolat|cacao/, 'chocolat'],
+  [/pralin|noisette|pâte à tartiner|gianduja/, 'pate-a-tartiner'],
+  [/yaourt|yog/, 'yaourt'],
+  [/crèm|crem/, 'creme'],
+  [/\blait|lact/, 'lait'],
+  [/menthe/, 'menthe'],
+  [/cannelle/, 'cannelle'],
+  [/coco|monoï|monoi/, 'coco'],
+  [/banane/, 'banane'],
+];
+
+export type SceneNote = {
+  name: string;
+  style: string;
+  // La couleur seule, pour une petite pastille (catalogue, #94)
+  background: string;
+  image?: string;
+};
+
+export function sceneNotes(profile: string): SceneNote[] {
+  // Un même visuel ne revient pas deux fois dans une scène (« noisette » et
+  // « praliné ») : la seconde note garde sa forme
+  const used = new Set<string>();
   return profile
     .split(',')
     .map((note) => note.trim())
@@ -227,9 +250,15 @@ export function sceneNotes(profile: string): { name: string; style: string }[] {
       const [, dark, light] = NOTE_COLORS.find(([pattern]) =>
         pattern.test(lower),
       ) ?? [null, '#9c7034', '#ecd3a6'];
+      const visual = NOTE_VISUALS.find(([pattern]) => pattern.test(lower))?.[1];
+      const image = visual && !used.has(visual) ? visual : undefined;
+      if (image) used.add(image);
+      const background = `radial-gradient(circle at 35% 30%, ${light} 0%, ${dark} 100%)`;
       return {
         name: name.charAt(0).toUpperCase() + name.slice(1),
-        style: `${SHAPES[index % SHAPES.length]}; background: radial-gradient(circle at 35% 30%, ${light} 0%, ${dark} 100%)`,
+        style: `${SHAPES[index % SHAPES.length]}; background: ${background}`,
+        background,
+        ...(image && { image: `/img/ingredients/${image}.png` }),
       };
     });
 }
@@ -378,7 +407,7 @@ export const levelIndex = (setting: Setting, value: string): number =>
     setting.levels.findIndex((level) => level.value === value),
   );
 
-// Les 4 questions de l'écran 3 (ADR 0016). Elles décident de l'offre
+// Les questions de l'ADR 0016 encore posées. Elles décident de l'offre
 // d'échantillon : marché autorisé, volume et échéance du projet. Les valeurs
 // restent les mêmes dans toutes les langues ; seuls les libellés changent.
 export type Question = {
@@ -440,6 +469,12 @@ export const questionsFor = (universe: Universe): Question[] => [
   marketQuestion(),
   volumeQuestion(universe),
   launchQuestion(),
+];
+
+// La contrainte prioritaire de l'ADR 0016 n'est plus posée : les questions
+// du pack Data la remplacent (ADR 0030). Elle reste lisible dans les projets
+// plus anciens.
+const constraintQuestion = (universe: Universe): Question =>
   universe === 'flavor'
     ? {
         key: 'constraint',
@@ -466,8 +501,7 @@ export const questionsFor = (universe: Universe): Question[] => [
           { value: 'longevity', label: t('Bonne tenue dans le produit') },
           { value: 'none', label: t('Aucune en particulier') },
         ],
-      },
-];
+      };
 
 // Ce que la phrase du client dit déjà : l'assistant ne repose pas la question
 // (critique du jury : « questions trop génériques »). Simple lecture de mots,
@@ -585,7 +619,7 @@ export function qualificationLabel(
   key: keyof Qualification,
   value: string | undefined,
 ): string | undefined {
-  return questionsFor(universe)
+  return [...questionsFor(universe), constraintQuestion(universe)]
     .find((question) => question.key === key)
     ?.options.find((option) => option.value === value)?.label;
 }

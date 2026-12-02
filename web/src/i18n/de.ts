@@ -56,8 +56,6 @@ export const DE: Record<string, string> = {
   'Bonne idée !': 'Gute Idee!',
   'Très bien.': 'Sehr gut.',
   'J’ai bien noté : {list}.': 'Notiert: {list}.',
-  'Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.':
-    'Perfekt, ich habe alles, was ich brauche. Ich suche die 3 Referenzen, die Ihrer Idee am nächsten kommen. Jede Antwort können Sie im Schritt Verfeinern korrigieren.',
   'Encore {count} questions courtes pour préparer le bon échantillon.':
     'Noch {count} kurze Fragen, um das richtige Muster vorzubereiten.',
   'Une dernière question pour préparer le bon échantillon.':
@@ -75,23 +73,11 @@ export const DE: Record<string, string> = {
   'Choisissez une réponse ci-dessus, ou tapez-la':
     'Wählen Sie oben eine Antwort oder tippen Sie sie ein',
   'Partir d’un produit existant': 'Von einem bestehenden Produkt ausgehen',
-  'Je cherche quelque chose de proche de ': 'Ich suche etwas Ähnliches wie ',
   'Laisser l’assistant trouver les notes':
     'Den Assistenten die Noten finden lassen',
-  'Je veux un arôme pour ': 'Ich möchte ein Aroma für ',
-  'Je veux un parfum pour ': 'Ich möchte einen Duft für ',
-  'Découvrir de nouveaux ingrédients': 'Neue Zutaten entdecken',
-  'Je veux découvrir de nouveaux ingrédients pour ':
-    'Ich möchte neue Zutaten entdecken für ',
   '← Retour': '← Zurück',
-  'Parcours {universe}': 'Bereich {universe}',
   'Nouvelle conversation': 'Neue Unterhaltung',
-  'Je suis l’assistant Givaudan,': 'Ich bin der Givaudan-Assistent,',
-  'je suis là pour vous guider !': 'ich bin hier, um Sie zu begleiten!',
   'Repartir d’une de vos références': 'Von einer Ihrer Referenzen ausgehen',
-  'Je cherche quelque chose de proche de {name}, pour ':
-    'Ich suche etwas Ähnliches wie {name}, für ',
-  'Partir de {name}': 'Von {name} ausgehen',
   'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.':
     'Ihr Entwurf ist geöffnet. Sehen Sie sich seine Vorschläge an oder beginnen Sie eine neue Unterhaltung, um sie neu zu erstellen.',
   'Ce projet est déjà lancé : retrouvez-le dans le suivi.':
@@ -145,10 +131,6 @@ export const DE: Record<string, string> = {
     'Kriterien getrennt vom Radar: Sie ändern den sensorischen Score nicht.',
   'Affinez votre arôme': 'Verfeinern Sie Ihr Aroma',
   'Affinez votre parfum': 'Verfeinern Sie Ihren Duft',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Drei unabhängige Einstellungen mit je drei Stufen: Es sind Richtungen für den Aromatiker, keine Dosierungen. Es gibt nichts aufzuteilen und keine Summe zu erreichen.',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Drei unabhängige Einstellungen mit je drei Stufen: Es sind Richtungen für den Parfümeur, keine Dosierungen. Es gibt nichts aufzuteilen und keine Summe zu erreichen.',
   'La suite du projet est lancée : ces réglages sont figés.':
     'Der nächste Projektschritt hat begonnen: Diese Einstellungen sind festgelegt.',
   'Il nous manque {count} réponses': 'Es fehlen {count} Antworten',
@@ -301,8 +283,6 @@ export const DE: Record<string, string> = {
     'Ihre Bestellungen und Nachbestellungen mit ihrer Lieferung.',
   '+ Nouveau projet': '+ Neues Projekt',
   'Mes projets': 'Meine Projekte',
-  'Mes commandes': 'Meine Bestellungen',
-  'À suivre': 'Zu erledigen',
   'Aucun projet pour le moment.': 'Noch keine Projekte.',
   'Aucune commande pour le moment.': 'Noch keine Bestellungen.',
   'Préparer le réassort →': 'Nachbestellung vorbereiten →',
@@ -376,9 +356,6 @@ export const DE: Record<string, string> = {
   'Un yaourt à la fraise': 'Ein Erdbeerjoghurt',
   'Un yaourt à la fraise au goût naturel, frais et fruité':
     'Ein Erdbeerjoghurt mit natürlichem, frischem und fruchtigem Geschmack',
-  'Une eau pétillante zéro sucre': 'Ein zuckerfreies Sprudelwasser',
-  'Une eau pétillante aux agrumes, sans sucre, acidulée et légère':
-    'Ein Zitrus-Sprudelwasser, zuckerfrei, spritzig und leicht',
   'Une senteur premium pour un savon': 'Ein Premiumduft für eine Seife',
   'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux':
     'Ein Premiumduft, sanft und leicht moschusartig, für handgemachte Seifen',
@@ -388,9 +365,6 @@ export const DE: Record<string, string> = {
   'Une lessive écologique': 'Ein umweltfreundliches Waschmittel',
   'Une lessive écologique au parfum de linge propre qui dure longtemps':
     'Ein umweltfreundliches Waschmittel mit langanhaltendem Duft nach frischer Wäsche',
-  'Un soin pour peaux sensibles': 'Eine Pflege für empfindliche Haut',
-  'Une crème visage pour peaux sensibles, parfum très léger':
-    'Eine Gesichtscreme für empfindliche Haut, sehr leichter Duft',
   'Boisson protéinée': 'Proteingetränk',
   'Boisson sans sucre': 'Zuckerfreies Getränk',
   'Produit laitier': 'Milchprodukt',
@@ -507,10 +481,6 @@ export const DE: Record<string, string> = {
     'Version bestätigt: Sie können bestellen',
   '{project} · {about}. Le devis se calcule en direct, remises de volume comprises.':
     '{project} · {about}. Das Angebot wird live berechnet, Mengenrabatte inklusive.',
-  'Brief validé : choisissez la suite':
-    'Briefing bestätigt: Wählen Sie den nächsten Schritt',
-  "{project} Échantillon ou échange avec un expert : il ne reste qu'un clic.":
-    '{project} Muster oder Gespräch mit einem Experten: Es ist nur noch einen Klick entfernt.',
   'Échantillon V{version} expédié': 'Muster V{version} versandt',
   '{project} Dès réception, testez-le dans votre produit puis donnez votre avis.':
     '{project} Sobald es angekommen ist, testen Sie es in Ihrem Produkt und geben Sie dann Ihre Rückmeldung.',
@@ -553,4 +523,85 @@ export const DE: Record<string, string> = {
   '{notice}. Le classement des références n’en dépend pas.':
     '{notice}. Die Rangfolge der Referenzen hängt nicht davon ab.',
   'Erreur {status}': 'Fehler {status}',
+  Retour: 'Zurück',
+  'Bonjour, {name}': 'Hallo, {name}',
+  'Comment puis-je vous aider ?': 'Wie kann ich Ihnen helfen?',
+  'Déplacez les curseurs pour façonner la scène.':
+    'Bewegen Sie die Regler, um die Szene zu gestalten.',
+  'Vos réglages': 'Ihre Einstellungen',
+  'Règles des réglages': 'Regeln der Einstellungen',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages':
+    'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Aromatiker, keine Dosierungen',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
+    'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Parfümeur, keine Dosierungen',
+  'Suivi des commandes': 'Bestellverfolgung',
+  'Aucune commande en cours': 'Keine laufenden Bestellungen',
+  'Filtrer les projets': 'Projekte filtern',
+  Statut: 'Status',
+  Date: 'Datum',
+  Univers: 'Bereich',
+  'Tous les statuts': 'Alle Status',
+  'Plus récents d’abord': 'Neueste zuerst',
+  'Plus anciens d’abord': 'Älteste zuerst',
+  'Tous les univers': 'Alle Bereiche',
+  'Aucun projet ne correspond à ces filtres':
+    'Kein Projekt entspricht diesen Filtern',
+  'Réinitialiser les filtres': 'Filter zurücksetzen',
+  'Voir plus': 'Mehr anzeigen',
+  'Voir moins': 'Weniger anzeigen',
+  'Commande en cours': 'Laufende Bestellung',
+  'Planifier un réassort': 'Nachbestellung planen',
+  'Échantillon en cours de validation': 'Muster in Prüfung',
+  'Prête à commander': 'Bestellbereit',
+  'En attente d’un expert': 'Wartet auf einen Experten',
+  'Demande envoyée à un expert': 'Anfrage an einen Experten gesendet',
+  '{project} Un expert Givaudan reprend votre demande : suivez-la ici.':
+    '{project} Ein Givaudan-Experte übernimmt Ihre Anfrage: Verfolgen Sie sie hier.',
+  'Commande {id} en cours': 'Bestellung {id} läuft',
+  '{order}. Statut : {status}.': '{order}. Status: {status}.',
+  Réessayer: 'Erneut versuchen',
+  'En attente d’examen': 'Prüfung ausstehend',
+  'Votre demande est dans la file des experts.':
+    'Ihre Anfrage ist in der Warteschlange der Experten.',
+  'En cours d’examen': 'In Prüfung',
+  'Un expert étudie votre demande.': 'Ein Experte prüft Ihre Anfrage.',
+  'L’expert confirme la référence et vos réglages.':
+    'Der Experte bestätigt die Referenz und Ihre Einstellungen.',
+  'Commande lancée': 'Bestellung ausgelöst',
+  'La production est en cours de planification.':
+    'Die Produktion wird geplant.',
+  'Votre commande est arrivée.': 'Ihre Bestellung ist angekommen.',
+  Produit: 'Produkt',
+  'Envoyée le': 'Gesendet am',
+  'Résumé de la demande': 'Zusammenfassung der Anfrage',
+  'Modifier les réglages': 'Einstellungen ändern',
+  'Retour au tableau de bord': 'Zurück zum Dashboard',
+  'Votre demande est envoyée': 'Ihre Anfrage ist gesendet',
+  'Avancement de la demande': 'Fortschritt der Anfrage',
+  'Un expert Givaudan va reprendre votre demande sous peu. Vous pouvez encore ajuster vos réglages jusqu’au début de l’examen.':
+    'Ein Givaudan-Experte übernimmt Ihre Anfrage in Kürze. Bis zum Beginn der Prüfung können Sie Ihre Einstellungen noch anpassen.',
+  'Modifier ma demande': 'Meine Anfrage bearbeiten',
+  'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.':
+    'Der direkte Chat mit einem Experten und die Terminbuchung kommen bald, unter „Experten fragen“ in der Seitenleiste.',
+  'Vos demandes à un expert': 'Ihre Anfragen an einen Experten',
+  'Parfait, j’ai tout ce qu’il me faut. Je cherche les références les plus proches de votre idée. Vous pourrez corriger vos réponses sur le marché, le volume et le lancement à l’étape Affinage.':
+    'Perfekt, ich habe alles, was ich brauche. Ich suche die Referenzen, die Ihrer Idee am nächsten kommen. Ihre Antworten zu Markt, Volumen und Markteinführung können Sie im Schritt Verfeinern korrigieren.',
+  'Pourquoi cette question ?': 'Warum diese Frage?',
+  'Aucune référence : un expert prend le relais':
+    'Keine Referenz: Ein Experte übernimmt',
+  '1 référence': '1 Referenz',
+  '{count} références': '{count} Referenzen',
+  'En complément : {name}. {text}': 'Ergänzend: {name}. {text}',
+  'Une référence proche de votre idée': 'Eine Referenz nahe an Ihrer Idee',
+  'Ce que la fiche prouve': 'Was das Datenblatt belegt',
+  'À savoir avant de commander un échantillon':
+    'Vor der Musterbestellung zu wissen',
+  'Catalogue Givaudan': 'Givaudan-Katalog',
+  'Chargement du catalogue…': 'Katalog wird geladen…',
+  'Fermer le catalogue': 'Katalog schließen',
+  'Je cherche quelque chose de proche de {name}.':
+    'Ich suche etwas Ähnliches wie {name}.',
+  'Le catalogue ne répond pas.': 'Der Katalog antwortet nicht.',
+  'Ouvrir le catalogue': 'Katalog öffnen',
+  'Vous n’avez pas encore de référence': 'Sie haben noch keine Referenz',
 };

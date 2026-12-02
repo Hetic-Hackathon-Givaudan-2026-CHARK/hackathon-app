@@ -67,6 +67,12 @@ export type Proposition = {
   glossary?: { term: string; plain: string }[];
   reason: string;
   compatibility?: Compatibility;
+  // ADR 0031 : preuves et alertes du résultat du pack Data
+  proofs?: {
+    checks: ConversationCheck[];
+    warnings: string[];
+    orderable: boolean;
+  };
 };
 
 export type Adjustments = {
@@ -75,12 +81,68 @@ export type Adjustments = {
   naturalness?: 'none' | 'moderate' | 'high';
 };
 
-// Les 4 questions de l'écran 3 (ADR 0016)
+// Les réponses du client : premier marché, volume et lancement (ADR 0016),
+// et celles des questions du pack Data, sous la clé de leur question
+// (ADR 0030). La contrainte d'un projet plus ancien reste lue.
 export type Qualification = {
   market?: string;
   volume?: string;
   launch?: string;
   constraint?: string;
+  [packKey: string]: string | undefined;
+};
+
+// Une référence de la fenêtre « Catalogue Givaudan » (#94)
+export type CatalogueItem = {
+  id: string;
+  reference: string;
+  name: string;
+  description: string;
+  profile: string;
+};
+
+// Les questions du pack Data (ADR 0030) : une question, ou l'issue de la
+// conversation (résultat ou orientation expert)
+export type ConversationQuestion = {
+  type: 'question';
+  key: string;
+  question: string;
+  why: string;
+  options: { value: string; label: string; count: number; expert: boolean }[];
+};
+
+export type ConversationCheck = {
+  criterion: string;
+  label: string;
+  detail: string;
+};
+
+export type ConversationResult = {
+  type: 'result';
+  summary: string;
+  recommendations: {
+    productId: string;
+    checks: ConversationCheck[];
+    warnings: string[];
+    orderable: boolean;
+  }[];
+  complement?: { productId: string; name: string; explanation: string };
+};
+
+export type ConversationExpert = {
+  type: 'expert';
+  summary: string;
+  message: string;
+  unmetReason: UnmetReason;
+  alternatives: { productId: string; text: string }[];
+};
+
+export type ConversationNode =
+  ConversationQuestion | ConversationResult | ConversationExpert;
+
+export type ProjectConversation = {
+  steps: { key: string; question: string; why: string; answer: string }[];
+  outcome?: ConversationResult | ConversationExpert;
 };
 
 export type SampleOffer = {
@@ -179,6 +241,10 @@ export type Project = ProjectSummary & {
   application?: string;
   compatibility?: ProjectCompatibility;
   recommendationConfirmedAt?: string;
+  // #78 : date de la demande à un expert
+  expertRequestedAt?: string;
+  // ADR 0030 : les questions du pack déjà posées, et leur issue
+  conversation?: ProjectConversation;
 };
 
 export class ApiError extends Error {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.9.0
+  version: 0.13.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
@@ -139,7 +139,11 @@ paths:
       description: >
         La réponse porte le radar et le score sensoriels recalculés (`sensory`,
         ADR 0019) dès qu'une référence est choisie. Changer de référence fait
-        tomber la confirmation de la recommandation.
+        tomber la confirmation de la recommandation. Les réglages
+        (`adjustments`) et les réponses (`qualification`) restent modifiables
+        en brouillon, brief validé et expert demandé : tant qu'aucun expert n'a
+        repris la demande, le client peut l'ajuster (#78). Ensuite, ou une fois
+        l'échantillon commandé, ils sont figés (400).
       requestBody:
         required: true
         content:
@@ -351,6 +355,64 @@ paths:
         '403': { $ref: '#/components/responses/ClientOnly' }
         '404':
           description: Référence ou projet inconnu pour ce client
+  /api/catalogue:
+    parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+    get:
+      summary: Liste les références d'un univers, pour partir d'un produit existant (#94)
+      description: >
+        La fenêtre « Catalogue Givaudan » de l'accueil de l'assistant : nom,
+        référence et une description courte dans la langue de la requête
+        (famille et première note, traduites par le pack Data quand il les
+        traduit). Le profil reste en français : il choisit le visuel de la
+        référence (ADR 0029). Toujours un seul univers (ADR 0010).
+      parameters:
+        - name: universe
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Universe' }
+      responses:
+        '200':
+          description: Les références de l'univers, par nom
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CatalogueItem' }
+        '400':
+          description: Univers inconnu
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
+  /api/conversation:
+    post:
+      summary: Renvoie l'étape suivante des questions du pack Data (ADR 0030)
+      description: >
+        La conversation précompilée par l'équipe Data (pack de données, ADR
+        0027) part du produit fini et suit les réponses du client jusqu'à un
+        résultat ou une orientation expert. L'API rejoue le chemin à partir de
+        `application` et `answers` (clé de question → valeur), puis renvoie
+        la question à poser, ou l'issue. Exception à la règle des langues de
+        l'ADR 0025 : l'étape est renvoyée dans les trois langues, pour qu'un
+        message du chat se retraduise quand le client change de langue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConversationRequest' }
+      responses:
+        '200':
+          description: >
+            L'étape suivante, ou `node: null` si le pack n'a pas de
+            conversation pour ce produit (« Autre », produit libre)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationNext' }
+        '400':
+          description: Univers inconnu, ou réponse que la question ne connaît pas
+        '401':
+          description: Pas de session
+        '403': { $ref: '#/components/responses/ClientOnly' }
   /api/internal/session:
     post:
       summary: Ouvre une session interne Givaudan (CHARK Intelligence, ADR 0020)
@@ -586,6 +648,29 @@ components:
           type: string
           description: Bloc « Pourquoi cette référence ? »
         compatibility: { $ref: '#/components/schemas/Compatibility' }
+        proofs:
+          description: >
+            ADR 0031 : quand la conversation du pack Data aboutit à un
+            résultat, ce qui prouve que la référence tient chaque contrainte
+            du client (critère et donnée de la fiche), ses alertes (allergène
+            à déclarer, diffusion restreinte, produit en développement) et si
+            elle est commandable aujourd'hui, dans la langue de la requête
+          type: object
+          required: [checks, warnings, orderable]
+          properties:
+            checks:
+              type: array
+              items:
+                type: object
+                required: [criterion, label, detail]
+                properties:
+                  criterion: { type: string }
+                  label: { type: string }
+                  detail: { type: string }
+            warnings:
+              type: array
+              items: { type: string }
+            orderable: { type: boolean }
     CompatibilityCriterion:
       type: object
       description: Un critère de compatibilité, évalué à part du radar (ADR 0020)
@@ -736,10 +821,15 @@ components:
     Qualification:
       type: object
       description: >
-        Les 4 questions de l'écran 3 (ADR 0016). Toutes sont exigées pour
-        valider le brief. `constraint` dépend de l'univers : no_sugar,
-        stability, low_acidity pour les arômes ; allergens, longevity pour les
-        parfums ; none pour les deux.
+        Les réponses du client. `market`, `volume` et `launch` (ADR 0016) sont
+        exigées pour valider le brief. Les questions du pack Data (ADR 0030)
+        s'enregistrent sous la clé de leur question (`procede`, `allergenes`,
+        `certification`, `naturalite`, `profil`, `masquant`…), avec une
+        valeur que le pack connaît pour cette clé. `constraint` n'est plus
+        posée : celle d'un projet plus ancien reste lue (no_sugar, stability,
+        low_acidity pour les arômes ; allergens, longevity pour les parfums ;
+        none pour les deux).
+      additionalProperties: { type: string }
       properties:
         market:
           type: string
@@ -749,6 +839,131 @@ components:
         constraint:
           type: string
           enum: [no_sugar, stability, low_acidity, allergens, longevity, none]
+    CatalogueItem:
+      type: object
+      required: [id, reference, name, description, profile]
+      properties:
+        id: { type: string, example: PR-007 }
+        reference: { type: string, example: FLV-207 }
+        name: { type: string, example: Vanille Amande }
+        description:
+          type: string
+          example: Arôme gourmand · vanille crémeuse
+        profile:
+          type: string
+          example: vanille crémeuse, amande, biscuit
+    ConversationRequest:
+      type: object
+      required: [universe, answers]
+      properties:
+        universe: { $ref: '#/components/schemas/Universe' }
+        application:
+          type: string
+          description: Le produit fini, tel que la conversation le propose (« Boisson protéinée »…)
+          example: Boisson protéinée
+        answers:
+          type: object
+          description: Les réponses déjà données, par clé de question
+          additionalProperties: { type: string }
+          example: { masquant: oui, procede: chaleur }
+    ConversationNext:
+      type: object
+      required: [node]
+      properties:
+        node:
+          type: [object, 'null']
+          description: La même étape en français, anglais et allemand
+          required: [fr, en, de]
+          properties:
+            fr: { $ref: '#/components/schemas/ConversationNode' }
+            en: { $ref: '#/components/schemas/ConversationNode' }
+            de: { $ref: '#/components/schemas/ConversationNode' }
+    ConversationNode:
+      description: >
+        Une question (avec son « pourquoi » et le nombre de références de
+        chaque réponse ; `expert` : aucune référence, l'expert prend le
+        relais), un résultat (au plus 3 références qui respectent toutes les
+        contraintes, avec leurs preuves et leurs alertes) ou une orientation
+        expert (raison, mêmes codes que les KPI de l'ADR 0020, et
+        alternatives).
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [question, result, expert] }
+        key: { type: string, example: procede }
+        question: { type: string }
+        why: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, label, count, expert]
+            properties:
+              value: { type: string }
+              label: { type: string }
+              count: { type: integer }
+              expert: { type: boolean }
+        summary: { type: string }
+        message: { type: string }
+        unmetReason:
+          type: string
+          enum: [no_match, allergen, certification, application, status]
+        recommendations:
+          type: array
+          items:
+            type: object
+            required: [productId, checks, warnings, orderable]
+            properties:
+              productId: { type: string, example: PR-001 }
+              checks:
+                type: array
+                items:
+                  type: object
+                  required: [criterion, label, detail]
+                  properties:
+                    criterion: { type: string, example: procede }
+                    label:
+                      type: string
+                      example: 'Traitement thermique (pasteurisation, UHT)'
+                    detail:
+                      type: string
+                      example: 'stable de pH 3 à 7, résiste à la pasteurisation'
+              warnings:
+                type: array
+                items: { type: string }
+              orderable: { type: boolean }
+        complement:
+          type: object
+          properties:
+            productId: { type: string }
+            name: { type: string }
+            explanation: { type: string }
+        alternatives:
+          type: array
+          items:
+            type: object
+            required: [productId, text]
+            properties:
+              productId: { type: string }
+              text: { type: string }
+    ProjectConversation:
+      type: object
+      description: >
+        Les questions du pack déjà posées et leur issue, rejouées à partir du
+        produit et des réponses (ADR 0030), dans la langue de la requête
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          items:
+            type: object
+            required: [key, question, why, answer]
+            properties:
+              key: { type: string }
+              question: { type: string }
+              why: { type: string }
+              answer: { type: string }
+        outcome: { $ref: '#/components/schemas/ConversationNode' }
     SampleOffer:
       type: object
       description: >
@@ -930,6 +1145,15 @@ components:
               type: string
               format: date-time
               description: Le client a confirmé que la recommandation correspond à son besoin (ADR 0020)
+            conversation:
+              $ref: '#/components/schemas/ProjectConversation'
+            expertRequestedAt:
+              type: string
+              format: date-time
+              description: >
+                Date de la demande à un expert (#78), affichée sur sa page de
+                suivi. Absente sans demande, ou pour un projet antérieur au
+                journal des événements (ADR 0020).
             sensory:
               description: Présent dès qu'une référence est choisie (ADR 0019)
               $ref: '#/components/schemas/Sensory'

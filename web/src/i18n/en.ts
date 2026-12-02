@@ -56,8 +56,6 @@ export const EN: Record<string, string> = {
   'Bonne idée !': 'Good idea!',
   'Très bien.': 'Very well.',
   'J’ai bien noté : {list}.': 'Noted: {list}.',
-  'Parfait, j’ai tout ce qu’il me faut. Je cherche les 3 références les plus proches de votre idée. Vous pourrez corriger chaque réponse à l’étape Affinage.':
-    'Perfect, I have everything I need. I’m looking for the 3 references closest to your idea. You can correct every answer in the Refine step.',
   'Encore {count} questions courtes pour préparer le bon échantillon.':
     '{count} more short questions to prepare the right sample.',
   'Une dernière question pour préparer le bon échantillon.':
@@ -75,23 +73,10 @@ export const EN: Record<string, string> = {
   'Choisissez une réponse ci-dessus, ou tapez-la':
     'Choose an answer above, or type it',
   'Partir d’un produit existant': 'Start from an existing product',
-  'Je cherche quelque chose de proche de ':
-    'I’m looking for something close to ',
   'Laisser l’assistant trouver les notes': 'Let the assistant find the notes',
-  'Je veux un arôme pour ': 'I want a flavour for ',
-  'Je veux un parfum pour ': 'I want a fragrance for ',
-  'Découvrir de nouveaux ingrédients': 'Discover new ingredients',
-  'Je veux découvrir de nouveaux ingrédients pour ':
-    'I want to discover new ingredients for ',
   '← Retour': '← Back',
-  'Parcours {universe}': '{universe} journey',
   'Nouvelle conversation': 'New conversation',
-  'Je suis l’assistant Givaudan,': 'I’m the Givaudan assistant,',
-  'je suis là pour vous guider !': 'I’m here to guide you!',
   'Repartir d’une de vos références': 'Start again from one of your references',
-  'Je cherche quelque chose de proche de {name}, pour ':
-    'I’m looking for something close to {name}, for ',
-  'Partir de {name}': 'Start from {name}',
   'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.':
     'Your draft is open. Find its proposals, or start a new conversation to run them again.',
   'Ce projet est déjà lancé : retrouvez-le dans le suivi.':
@@ -144,10 +129,6 @@ export const EN: Record<string, string> = {
     'Criteria kept apart from the radar: they don’t change the sensory score.',
   'Affinez votre arôme': 'Fine-tune your flavour',
   'Affinez votre parfum': 'Fine-tune your fragrance',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour l’aromaticien, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Three independent settings, three levels each: they are directions for the flavourist, not dosages. There is nothing to split and no total to reach.',
-  'Trois réglages indépendants, trois niveaux chacun : ce sont des orientations pour le parfumeur, pas des dosages. Il n’y a rien à répartir ni de total à atteindre.':
-    'Three independent settings, three levels each: they are directions for the perfumer, not dosages. There is nothing to split and no total to reach.',
   'La suite du projet est lancée : ces réglages sont figés.':
     'The next stage of the project has started: these settings are locked.',
   'Il nous manque {count} réponses': '{count} answers missing',
@@ -299,8 +280,6 @@ export const EN: Record<string, string> = {
     'Your orders and reorders, with their delivery.',
   '+ Nouveau projet': '+ New project',
   'Mes projets': 'My projects',
-  'Mes commandes': 'My orders',
-  'À suivre': 'To follow up',
   'Aucun projet pour le moment.': 'No projects yet.',
   'Aucune commande pour le moment.': 'No orders yet.',
   'Préparer le réassort →': 'Prepare the reorder →',
@@ -374,9 +353,6 @@ export const EN: Record<string, string> = {
   'Un yaourt à la fraise': 'A strawberry yoghurt',
   'Un yaourt à la fraise au goût naturel, frais et fruité':
     'A strawberry yoghurt with a natural, fresh and fruity taste',
-  'Une eau pétillante zéro sucre': 'A zero-sugar sparkling water',
-  'Une eau pétillante aux agrumes, sans sucre, acidulée et légère':
-    'A citrus sparkling water, sugar-free, tangy and light',
   'Une senteur premium pour un savon': 'A premium scent for a soap',
   'Une senteur premium, douce et légèrement musquée, pour des savons artisanaux':
     'A premium scent, soft and slightly musky, for artisan soaps',
@@ -386,9 +362,6 @@ export const EN: Record<string, string> = {
   'Une lessive écologique': 'An eco-friendly laundry detergent',
   'Une lessive écologique au parfum de linge propre qui dure longtemps':
     'An eco-friendly laundry detergent with a long-lasting clean-laundry scent',
-  'Un soin pour peaux sensibles': 'A care product for sensitive skin',
-  'Une crème visage pour peaux sensibles, parfum très léger':
-    'A face cream for sensitive skin, very light fragrance',
   'Boisson protéinée': 'Protein drink',
   'Boisson sans sucre': 'Sugar-free drink',
   'Produit laitier': 'Dairy product',
@@ -504,10 +477,6 @@ export const EN: Record<string, string> = {
   'Version validée : vous pouvez commander': 'Version validated: you can order',
   '{project} · {about}. Le devis se calcule en direct, remises de volume comprises.':
     '{project} · {about}. The quote is calculated live, volume discounts included.',
-  'Brief validé : choisissez la suite':
-    'Brief validated: choose what comes next',
-  "{project} Échantillon ou échange avec un expert : il ne reste qu'un clic.":
-    '{project} Sample or a talk with an expert: it’s just one click away.',
   'Échantillon V{version} expédié': 'Sample V{version} shipped',
   '{project} Dès réception, testez-le dans votre produit puis donnez votre avis.':
     '{project} As soon as it arrives, test it in your product, then give your feedback.',
@@ -549,4 +518,85 @@ export const EN: Record<string, string> = {
   '{notice}. Le classement des références n’en dépend pas.':
     '{notice}. The ranking of the references doesn’t depend on it.',
   'Erreur {status}': 'Error {status}',
+  Retour: 'Back',
+  'Bonjour, {name}': 'Hello, {name}',
+  'Comment puis-je vous aider ?': 'How can I help you?',
+  'Déplacez les curseurs pour façonner la scène.':
+    'Move the sliders to shape the scene.',
+  'Vos réglages': 'Your settings',
+  'Règles des réglages': 'Settings rules',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages':
+    'Independent settings · three levels each · nothing to split, no total to reach · directions for the flavourist, not dosages',
+  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
+    'Independent settings · three levels each · nothing to split, no total to reach · directions for the perfumer, not dosages',
+  'Suivi des commandes': 'Order tracking',
+  'Aucune commande en cours': 'No orders in progress',
+  'Filtrer les projets': 'Filter the projects',
+  Statut: 'Status',
+  Date: 'Date',
+  Univers: 'Universe',
+  'Tous les statuts': 'All statuses',
+  'Plus récents d’abord': 'Newest first',
+  'Plus anciens d’abord': 'Oldest first',
+  'Tous les univers': 'All universes',
+  'Aucun projet ne correspond à ces filtres':
+    'No project matches these filters',
+  'Réinitialiser les filtres': 'Reset the filters',
+  'Voir plus': 'See more',
+  'Voir moins': 'See less',
+  'Commande en cours': 'Order in progress',
+  'Planifier un réassort': 'Plan a reorder',
+  'Échantillon en cours de validation': 'Sample being validated',
+  'Prête à commander': 'Ready to order',
+  'En attente d’un expert': 'Waiting for an expert',
+  'Demande envoyée à un expert': 'Request sent to an expert',
+  '{project} Un expert Givaudan reprend votre demande : suivez-la ici.':
+    '{project} A Givaudan expert will pick up your request: follow it here.',
+  'Commande {id} en cours': 'Order {id} in progress',
+  '{order}. Statut : {status}.': '{order}. Status: {status}.',
+  Réessayer: 'Try again',
+  'En attente d’examen': 'Pending review',
+  'Votre demande est dans la file des experts.':
+    'Your request is in the expert queue.',
+  'En cours d’examen': 'In review',
+  'Un expert étudie votre demande.': 'An expert is reviewing your request.',
+  'L’expert confirme la référence et vos réglages.':
+    'The expert confirms the reference and your settings.',
+  'Commande lancée': 'Order launched',
+  'La production est en cours de planification.':
+    'Production is being planned.',
+  'Votre commande est arrivée.': 'Your order has arrived.',
+  Produit: 'Product',
+  'Envoyée le': 'Submitted on',
+  'Résumé de la demande': 'Request summary',
+  'Modifier les réglages': 'Edit the settings',
+  'Retour au tableau de bord': 'Back to dashboard',
+  'Votre demande est envoyée': 'Your request is submitted',
+  'Avancement de la demande': 'Request progress',
+  'Un expert Givaudan va reprendre votre demande sous peu. Vous pouvez encore ajuster vos réglages jusqu’au début de l’examen.':
+    'A Givaudan expert will pick up your request shortly. You can still adjust your settings until the review starts.',
+  'Modifier ma demande': 'Edit my request',
+  'Le chat direct avec un expert et la prise de rendez-vous arrivent bientôt, sous « Parler à un expert » dans la barre latérale.':
+    'Direct chat with an expert and meeting booking are coming soon, under “Talk to an expert” in the sidebar.',
+  'Vos demandes à un expert': 'Your requests to an expert',
+  'Parfait, j’ai tout ce qu’il me faut. Je cherche les références les plus proches de votre idée. Vous pourrez corriger vos réponses sur le marché, le volume et le lancement à l’étape Affinage.':
+    'Perfect, I have everything I need. I’m looking for the references closest to your idea. You can correct your answers on the market, volume and launch at the Refine step.',
+  'Pourquoi cette question ?': 'Why this question?',
+  'Aucune référence : un expert prend le relais':
+    'No reference: an expert takes over',
+  '1 référence': '1 reference',
+  '{count} références': '{count} references',
+  'En complément : {name}. {text}': 'In addition: {name}. {text}',
+  'Une référence proche de votre idée': 'One reference close to your idea',
+  'Ce que la fiche prouve': 'What the sheet proves',
+  'À savoir avant de commander un échantillon':
+    'Good to know before ordering a sample',
+  'Catalogue Givaudan': 'Givaudan catalogue',
+  'Chargement du catalogue…': 'Loading the catalogue…',
+  'Fermer le catalogue': 'Close the catalogue',
+  'Je cherche quelque chose de proche de {name}.':
+    'I’m looking for something close to {name}.',
+  'Le catalogue ne répond pas.': 'The catalogue is not responding.',
+  'Ouvrir le catalogue': 'Open the catalogue',
+  'Vous n’avez pas encore de référence': 'You don’t have any reference yet',
 };
