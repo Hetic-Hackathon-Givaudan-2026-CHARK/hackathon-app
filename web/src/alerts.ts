@@ -4,9 +4,14 @@
 // l'API (ADR 0011) : pas de nouvel appel, pas de donnée d'un autre client.
 import type { Order, ProjectSummary } from './api';
 import { t } from './i18n';
-import { formatDate, formatKg } from './labels';
+import { formatDate, formatKg, orderStatusLabel } from './labels';
+
+// Le type d'une carte de « Suivi des commandes » (#89), affiché en tag
+// au-dessus de son titre
+export type AlertKind = 'order' | 'reorder' | 'sample' | 'ready' | 'expert';
 
 export type Alert = {
+  kind: AlertKind;
   // action : le client a quelque chose à faire ; warning : un écart à
   // signaler ; info : simple rappel
   tone: 'action' | 'warning' | 'info';
@@ -35,10 +40,13 @@ function projectAlert(project: ProjectSummary): Alert | null {
     .filter(Boolean)
     .join(' · ');
   const base = { projectId: project.id };
+  // Un brief validé n'a pas de carte : il est déjà dans « Mes projets », avec
+  // son bouton « Choisir la suite » (#89)
   switch (project.status) {
     case 'testing':
       return {
         ...base,
+        kind: 'sample',
         tone: 'action',
         rank: 1,
         title: t('Votre avis sur la V{version} est attendu', {
@@ -52,6 +60,7 @@ function projectAlert(project: ProjectSummary): Alert | null {
     case 'validated':
       return {
         ...base,
+        kind: 'ready',
         tone: 'action',
         rank: 1,
         title: t('Version validée : vous pouvez commander'),
@@ -60,20 +69,23 @@ function projectAlert(project: ProjectSummary): Alert | null {
           { project: project.name, about },
         ),
       };
-    case 'brief_validated':
+    // #78 : la demande attend un expert ; la carte ouvre son suivi
+    case 'expert_requested':
       return {
         ...base,
-        tone: 'action',
-        rank: 2,
-        title: t('Brief validé : choisissez la suite'),
+        kind: 'expert',
+        tone: 'info',
+        rank: 3,
+        title: t('Demande envoyée à un expert'),
         text: t(
-          "{project} Échantillon ou échange avec un expert : il ne reste qu'un clic.",
+          '{project} Un expert Givaudan reprend votre demande : suivez-la ici.',
           { project: name },
         ),
       };
     case 'shipped':
       return {
         ...base,
+        kind: 'sample',
         tone: 'info',
         rank: 4,
         title: t('Échantillon V{version} expédié', {
@@ -96,13 +108,26 @@ export const isLate = (order: Order, today = Date.now()): boolean =>
   Boolean(order.estimatedDelivery) &&
   day(order.estimatedDelivery) < today;
 
+// Toute commande ni livrée ni annulée a sa carte (#89) : en retard, elle
+// passe en tête, en rouge
 function orderAlert(order: Order, today: number): Alert | null {
   if (order.status === 'delivered' || order.status === 'cancelled') return null;
-  if (!order.estimatedDelivery) return null;
-  const due = day(order.estimatedDelivery);
   const label = `${order.product.name} ${order.product.reference} · ${formatKg(order.quantityKg)}`;
+  if (!order.estimatedDelivery) {
+    return {
+      kind: 'order',
+      tone: 'info',
+      rank: 3,
+      title: t('Commande {id} en cours', { id: order.id }),
+      text: t('{order}. Statut : {status}.', {
+        order: label,
+        status: orderStatusLabel(order.status),
+      }),
+    };
+  }
   if (isLate(order, today)) {
     return {
+      kind: 'order',
       tone: 'warning',
       rank: 0,
       title: t('Commande {id} : livraison prévue le {date} dépassée', {
@@ -115,18 +140,16 @@ function orderAlert(order: Order, today: number): Alert | null {
       ),
     };
   }
-  if (due - today <= 14 * DAY) {
-    return {
-      tone: 'info',
-      rank: 3,
-      title: t('Commande {id} : livraison prévue le {date}', {
-        id: order.id,
-        date: formatDate(order.estimatedDelivery),
-      }),
-      text: label,
-    };
-  }
-  return null;
+  return {
+    kind: 'order',
+    tone: 'info',
+    rank: 3,
+    title: t('Commande {id} : livraison prévue le {date}', {
+      id: order.id,
+      date: formatDate(order.estimatedDelivery),
+    }),
+    text: label,
+  };
 }
 
 // Réassort prévu : une référence commandée au moins deux fois l'est à peu
@@ -158,6 +181,7 @@ function reorderAlerts(orders: Order[], today: number): Alert[] {
     const soon = next - today <= REORDER_HORIZON_DAYS * DAY;
     const product = `${last.product.name} ${last.product.reference}`;
     alerts.push({
+      kind: 'reorder',
       tone: soon ? 'action' : 'info',
       rank: soon ? 2 : 5,
       title:
@@ -196,6 +220,16 @@ export function alertsFor(
     .filter((alert): alert is Alert => alert !== null)
     .sort((a, b) => a.rank - b.rank);
 }
+
+// Le tag d'une carte de suivi (#89), au style des statuts de « Mes projets »
+export const alertTag = (kind: AlertKind): string =>
+  ({
+    order: t('Commande en cours'),
+    reorder: t('Planifier un réassort'),
+    sample: t('Échantillon en cours de validation'),
+    ready: t('Prête à commander'),
+    expert: t('En attente d’un expert'),
+  })[kind];
 
 // Le nombre affiché sur « Tableau de bord » : ce qui demande une action ou
 // signale un écart
