@@ -73,20 +73,11 @@ export const DE: Record<string, string> = {
   'Choisissez une réponse ci-dessus, ou tapez-la':
     'Wählen Sie oben eine Antwort oder tippen Sie sie ein',
   'Partir d’un produit existant': 'Von einem bestehenden Produkt ausgehen',
-  'Je cherche quelque chose de proche de ': 'Ich suche etwas Ähnliches wie ',
   'Laisser l’assistant trouver les notes':
     'Den Assistenten die Noten finden lassen',
-  'Je veux un arôme pour ': 'Ich möchte ein Aroma für ',
-  'Je veux un parfum pour ': 'Ich möchte einen Duft für ',
-  'Découvrir de nouveaux ingrédients': 'Neue Zutaten entdecken',
-  'Je veux découvrir de nouveaux ingrédients pour ':
-    'Ich möchte neue Zutaten entdecken für ',
   '← Retour': '← Zurück',
   'Nouvelle conversation': 'Neue Unterhaltung',
   'Repartir d’une de vos références': 'Von einer Ihrer Referenzen ausgehen',
-  'Je cherche quelque chose de proche de {name}, pour ':
-    'Ich suche etwas Ähnliches wie {name}, für ',
-  'Partir de {name}': 'Von {name} ausgehen',
   'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.':
     'Ihr Entwurf ist geöffnet. Sehen Sie sich seine Vorschläge an oder beginnen Sie eine neue Unterhaltung, um sie neu zu erstellen.',
   'Ce projet est déjà lancé : retrouvez-le dans le suivi.':
@@ -605,4 +596,12 @@ export const DE: Record<string, string> = {
   'Ce que la fiche prouve': 'Was das Datenblatt belegt',
   'À savoir avant de commander un échantillon':
     'Vor der Musterbestellung zu wissen',
+  'Catalogue Givaudan': 'Givaudan-Katalog',
+  'Chargement du catalogue…': 'Katalog wird geladen…',
+  'Fermer le catalogue': 'Katalog schließen',
+  'Je cherche quelque chose de proche de {name}.':
+    'Ich suche etwas Ähnliches wie {name}.',
+  'Le catalogue ne répond pas.': 'Der Katalog antwortet nicht.',
+  'Ouvrir le catalogue': 'Katalog öffnen',
+  'Vous n’avez pas encore de référence': 'Sie haben noch keine Referenz',
 };

@@ -1131,6 +1131,137 @@ button:disabled {
   background: var(--pill-hover);
 }
 
+/* L'entrée choisie (#94) : bordure orange, fond gris clair */
+.starter.is-selected {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.starter-suggestions {
+  min-height: 40px;
+}
+
+.starter-suggestions .center {
+  text-align: center;
+}
+
+/* La fenêtre « Catalogue Givaudan » (#94) : 60 % de la largeur et 70 % de la
+   hauteur sur ordinateur, presque tout l'écran sur téléphone. On ne fait
+   défiler que sa liste. */
+html.has-modal {
+  overflow: hidden;
+}
+
+.modal {
+  width: min(60vw, 960px);
+  height: 70vh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 767px) {
+  .modal {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+  }
+}
+
+.modal-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  display: inline-grid;
+  place-items: center;
+}
+
+.modal-close:hover {
+  background: var(--hover);
+}
+
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 20px 20px;
+}
+
+.catalogue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.catalogue-item {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--paper);
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.catalogue-item:hover {
+  border-color: var(--accent-link);
+  background: var(--soft);
+}
+
+.catalogue-visual,
+.catalogue-dot {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.catalogue-dot {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 8px;
+  border-radius: 50%;
+}
+
+.catalogue-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 /* Le badge de l'univers choisi et la salutation (#76) */
 .universe-badge-row {
   display: flex;

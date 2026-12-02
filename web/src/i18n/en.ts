@@ -73,20 +73,10 @@ export const EN: Record<string, string> = {
   'Choisissez une réponse ci-dessus, ou tapez-la':
     'Choose an answer above, or type it',
   'Partir d’un produit existant': 'Start from an existing product',
-  'Je cherche quelque chose de proche de ':
-    'I’m looking for something close to ',
   'Laisser l’assistant trouver les notes': 'Let the assistant find the notes',
-  'Je veux un arôme pour ': 'I want a flavour for ',
-  'Je veux un parfum pour ': 'I want a fragrance for ',
-  'Découvrir de nouveaux ingrédients': 'Discover new ingredients',
-  'Je veux découvrir de nouveaux ingrédients pour ':
-    'I want to discover new ingredients for ',
   '← Retour': '← Back',
   'Nouvelle conversation': 'New conversation',
   'Repartir d’une de vos références': 'Start again from one of your references',
-  'Je cherche quelque chose de proche de {name}, pour ':
-    'I’m looking for something close to {name}, for ',
-  'Partir de {name}': 'Start from {name}',
   'Votre brouillon est ouvert. Retrouvez ses propositions, ou démarrez une nouvelle conversation pour les relancer.':
     'Your draft is open. Find its proposals, or start a new conversation to run them again.',
   'Ce projet est déjà lancé : retrouvez-le dans le suivi.':
@@ -601,4 +591,12 @@ export const EN: Record<string, string> = {
   'Ce que la fiche prouve': 'What the sheet proves',
   'À savoir avant de commander un échantillon':
     'Good to know before ordering a sample',
+  'Catalogue Givaudan': 'Givaudan catalogue',
+  'Chargement du catalogue…': 'Loading the catalogue…',
+  'Fermer le catalogue': 'Close the catalogue',
+  'Je cherche quelque chose de proche de {name}.':
+    'I’m looking for something close to {name}.',
+  'Le catalogue ne répond pas.': 'The catalogue is not responding.',
+  'Ouvrir le catalogue': 'Open the catalogue',
+  'Vous n’avez pas encore de référence': 'You don’t have any reference yet',
 };

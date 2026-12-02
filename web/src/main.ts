@@ -16,6 +16,7 @@ import {
   api,
   ApiError,
   type Adjustments,
+  type CatalogueItem,
   type Client,
   type Compatibility,
   type ConversationNode,
@@ -1495,22 +1496,99 @@ function renderIdee() {
     field.setSelectionRange(start.length, start.length);
   };
 
-  const starters: [string, string][] = [
-    [
-      t('Partir d’un produit existant'),
-      t('Je cherche quelque chose de proche de '),
-    ],
-    [
-      t('Laisser l’assistant trouver les notes'),
-      u === 'flavor'
-        ? t('Je veux un arôme pour ')
-        : t('Je veux un parfum pour '),
-    ],
-    [
-      t('Découvrir de nouveaux ingrédients'),
-      t('Je veux découvrir de nouveaux ingrédients pour '),
-    ],
+  // #94 : trois points de départ, un seul choisi à la fois ; chacun montre
+  // ses suggestions entre les entrées et le champ
+  const starters: [Starter, string][] = [
+    ['product', t('Partir d’un produit existant')],
+    ['notes', t('Laisser l’assistant trouver les notes')],
+    ['references', t('Repartir d’une de vos références')],
   ];
+  const suggestions = h('div', { class: 'starter-suggestions' });
+  const drawSuggestions = () => {
+    if (starterChoice === 'notes') {
+      // Une suggestion remplit le champ, sans l'envoyer
+      suggestions.replaceChildren(
+        h(
+          'div',
+          { class: 'inspiration' },
+          h('p', {}, t('Besoin d’inspiration ?')),
+          h(
+            'div',
+            { class: 'chips' },
+            ...examples(u).map((example) =>
+              button(example.label, () => startWith(example.brief), 'chip', {
+                title: example.brief,
+              }),
+            ),
+          ),
+        ),
+      );
+    } else if (starterChoice === 'references') {
+      // Une référence du client lance la conversation
+      suggestions.replaceChildren(
+        known.length > 0
+          ? h(
+              'div',
+              { class: 'inspiration' },
+              h(
+                'div',
+                { class: 'chips' },
+                ...known.map((name) =>
+                  button(name, () => startFrom(name), 'chip'),
+                ),
+              ),
+            )
+          : h(
+              'p',
+              { class: 'muted small center' },
+              t('Vous n’avez pas encore de référence'),
+            ),
+      );
+    } else {
+      suggestions.replaceChildren(
+        h(
+          'div',
+          { class: 'inspiration' },
+          button(
+            t('Ouvrir le catalogue'),
+            (event) => openCatalogue(clicked(event)),
+            'link-accent',
+          ),
+        ),
+      );
+    }
+  };
+  const startersBox = h(
+    'div',
+    { class: 'starters' },
+    ...starters.map(([key, label]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: starterChoice === key ? 'starter is-selected' : 'starter',
+          'aria-pressed': String(starterChoice === key),
+          'data-starter': key,
+          // Sans tout redessiner : l'entrée garde le focus, qui y revient à
+          // la fermeture du catalogue
+          click: (event: Event) => {
+            starterChoice = key;
+            for (const item of startersBox.querySelectorAll<HTMLElement>(
+              '.starter',
+            )) {
+              const on = item.dataset.starter === key;
+              item.classList.toggle('is-selected', on);
+              item.setAttribute('aria-pressed', String(on));
+            }
+            drawSuggestions();
+            if (key === 'product') openCatalogue(clicked(event));
+          },
+        },
+        label,
+      ),
+    ),
+  );
+  drawSuggestions();
 
   view('idee').replaceChildren(
     h(
@@ -1555,38 +1633,8 @@ function renderIdee() {
               ),
               h('p', { class: 'lead' }, t('Comment puis-je vous aider ?')),
             ),
-            h(
-              'div',
-              { class: 'starters' },
-              ...starters.map(([label, start]) =>
-                button(label, () => startWith(start), 'starter'),
-              ),
-            ),
-            known.length > 0
-              ? h(
-                  'div',
-                  { class: 'inspiration history' },
-                  h('p', {}, t('Repartir d’une de vos références')),
-                  h(
-                    'div',
-                    { class: 'chips' },
-                    ...known.map((name) =>
-                      button(
-                        name,
-                        () =>
-                          startWith(
-                            t(
-                              'Je cherche quelque chose de proche de {name}, pour ',
-                              { name },
-                            ),
-                          ),
-                        'chip',
-                        { 'aria-label': t('Partir de {name}', { name }) },
-                      ),
-                    ),
-                  ),
-                )
-              : null,
+            startersBox,
+            suggestions,
           )
         : null,
       resumed
@@ -1690,22 +1738,120 @@ function renderIdee() {
           disabled: done || resumed,
         }),
       ),
-      empty
-        ? h(
+    ),
+  );
+}
+
+// --- #94 : les points de départ de l'accueil et le catalogue ---
+
+type Starter = 'product' | 'notes' | 'references';
+// L'entrée choisie ; « Laisser l'assistant trouver les notes » par défaut
+let starterChoice: Starter = 'notes';
+
+// Partir d'une référence (catalogue ou historique du client) : la
+// conversation commence aussitôt
+function startFrom(name: string) {
+  chatSend(t('Je cherche quelque chose de proche de {name}.', { name }));
+}
+
+// La fenêtre « Catalogue Givaudan » : les références de l'univers choisi.
+// Fenêtre native (dialog) : le focus y reste, Échap la ferme, et le focus
+// revient sur l'entrée qui l'a ouverte.
+function openCatalogue(trigger: HTMLElement) {
+  const u = universe();
+  const body = h('div', { class: 'modal-body' });
+  const dialog = h(
+    'dialog',
+    { class: 'modal', 'aria-labelledby': 'catalogue-title' },
+    h(
+      'div',
+      { class: 'modal-head' },
+      h('h2', { id: 'catalogue-title' }, t('Catalogue Givaudan')),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'modal-close',
+          'aria-label': t('Fermer le catalogue'),
+          click: () => dialog.close(),
+        },
+        icon('close', 20),
+      ),
+    ),
+    body,
+  ) as HTMLDialogElement;
+  // Un clic sur le fond assombri ferme la fenêtre
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    document.documentElement.classList.remove('has-modal');
+    dialog.remove();
+    if (trigger.isConnected) trigger.focus();
+  });
+  const load = () => {
+    body.replaceChildren(
+      h('p', { class: 'muted', role: 'status' }, t('Chargement du catalogue…')),
+    );
+    api<CatalogueItem[]>('GET', `/catalogue?universe=${u}`)
+      .then((items) =>
+        body.replaceChildren(
+          h(
+            'ul',
+            { class: 'catalogue-list' },
+            ...items.map((item) => h('li', {}, catalogueItem(item, dialog))),
+          ),
+        ),
+      )
+      .catch(() =>
+        body.replaceChildren(
+          h(
             'div',
-            { class: 'inspiration' },
-            h('p', {}, t('Besoin d’inspiration ?')),
-            h(
-              'div',
-              { class: 'chips' },
-              ...examples(u).map((example) =>
-                button(example.label, () => chatSend(example.brief), 'chip', {
-                  title: example.brief,
-                }),
-              ),
-            ),
-          )
-        : null,
+            { class: 'error-box', role: 'alert' },
+            h('p', {}, t('Le catalogue ne répond pas.')),
+            button(t('Réessayer'), load, 'secondary'),
+          ),
+        ),
+      );
+  };
+  document.body.append(dialog);
+  document.documentElement.classList.add('has-modal');
+  dialog.showModal();
+  load();
+}
+
+function catalogueItem(item: CatalogueItem, dialog: HTMLDialogElement) {
+  // Le visuel de sa première note (ADR 0029), sinon une pastille de sa
+  // couleur
+  const [note] = sceneNotes(item.profile);
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'catalogue-item',
+      click: () => {
+        dialog.close();
+        startFrom(`${item.name} ${item.reference}`);
+      },
+    },
+    note?.image
+      ? h('img', {
+          class: 'catalogue-visual',
+          src: note.image,
+          alt: '',
+          width: 56,
+          height: 56,
+        })
+      : h('span', {
+          class: 'catalogue-dot',
+          style: `background: ${note?.background ?? 'var(--soft)'}`,
+          'aria-hidden': 'true',
+        }),
+    h(
+      'span',
+      { class: 'catalogue-text' },
+      h('strong', {}, item.name),
+      h('span', { class: 'muted small' }, item.description),
     ),
   );
 }

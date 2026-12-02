@@ -228,7 +228,13 @@ const NOTE_VISUALS: [RegExp, string][] = [
   [/banane/, 'banane'],
 ];
 
-export type SceneNote = { name: string; style: string; image?: string };
+export type SceneNote = {
+  name: string;
+  style: string;
+  // La couleur seule, pour une petite pastille (catalogue, #94)
+  background: string;
+  image?: string;
+};
 
 export function sceneNotes(profile: string): SceneNote[] {
   // Un même visuel ne revient pas deux fois dans une scène (« noisette » et
@@ -247,9 +253,11 @@ export function sceneNotes(profile: string): SceneNote[] {
       const visual = NOTE_VISUALS.find(([pattern]) => pattern.test(lower))?.[1];
       const image = visual && !used.has(visual) ? visual : undefined;
       if (image) used.add(image);
+      const background = `radial-gradient(circle at 35% 30%, ${light} 0%, ${dark} 100%)`;
       return {
         name: name.charAt(0).toUpperCase() + name.slice(1),
-        style: `${SHAPES[index % SHAPES.length]}; background: radial-gradient(circle at 35% 30%, ${light} 0%, ${dark} 100%)`,
+        style: `${SHAPES[index % SHAPES.length]}; background: ${background}`,
+        background,
         ...(image && { image: `/img/ingredients/${image}.png` }),
       };
     });
