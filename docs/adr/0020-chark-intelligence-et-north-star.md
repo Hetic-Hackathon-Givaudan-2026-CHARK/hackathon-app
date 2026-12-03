@@ -1,6 +1,6 @@
 # 0020. La North Star compte les recommandations confirmées avant l'échantillon, sans expert ; un tableau de bord interne la suit
 
-- Statut : acceptée
+- Statut : acceptée ; en repli, une contrainte du client peut changer la première proposition, [0037](0037-en-repli-les-contraintes-du-client-tiennent-la-tete.md)
 - Date : 2026-11-30
 - Décideurs : équipes Tech et Data (décisions transmises par Bryan le 2026-11-30)
 

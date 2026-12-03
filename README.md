@@ -180,7 +180,7 @@ Avant une démo, vérifiez avec l'équipe Data que son poste reste allumé : `/a
 
 La démo continue ([ADR 0012](./docs/adr/0012-repli-propositions-figees.md)) :
 
-- sans service Data, l'API reprend la réponse de `/search` précalculée par l'équipe Data pour le brief le plus proche. Le pack de données [`docs/contrats/chark_data_pack.json`](./docs/contrats/chark_data_pack.json) (version 1.3, [ADR 0027](./docs/adr/0027-pack-de-donnees-data-embarque.md)) en contient 362, en français, anglais et allemand, dont les deux parcours et les projets de démo. La réponse est filtrée pour le client comme une vraie réponse, et le journal affiche `Recherche Data reprise du cache` ;
+- sans service Data, l'API reprend la réponse de `/search` précalculée par l'équipe Data pour le brief le plus proche. Le pack de données [`docs/contrats/chark_data_pack.json`](./docs/contrats/chark_data_pack.json) (version 1.3, [ADR 0027](./docs/adr/0027-pack-de-donnees-data-embarque.md)) en contient 362, en français, anglais et allemand, dont les deux parcours et les projets de démo. La réponse est filtrée pour le client comme une vraie réponse, et le journal affiche `Recherche Data reprise du cache`. Comme la recherche en direct, le repli ne met pas en tête une référence qui contredit une contrainte du client (allergène, certification) quand une référence conforme existe ([ADR 0037](./docs/adr/0037-en-repli-les-contraintes-du-client-tiennent-la-tete.md)) ;
 - sans brief proche dans le pack (brief sans rapport), le classement repose sur les mots du brief, et la phrase « Pourquoi » ne cite que les mots repris par la fiche ;
 - avec un LLM branché mais arrêté, chaque carte garde la phrase du classement.
 

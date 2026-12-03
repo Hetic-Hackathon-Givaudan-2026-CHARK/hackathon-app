@@ -9,6 +9,7 @@ import {
   type Universe,
 } from './catalogue.js';
 import { config } from './config.js';
+import { constraintsFirst, statedConstraints } from './constraints.js';
 import { type DataOrigin, type DataSource, searchData } from './data.js';
 import { db } from './db.js';
 import type { Lang } from './i18n.js';
@@ -84,6 +85,12 @@ export async function buildPropositions(
   // ADR 0030 : les références du résultat de la conversation du pack, qui
   // respectent déjà les contraintes du client. Le classement les ordonne.
   only?: string[],
+  // ADR 0037 : le produit fini et les réponses du client, pour la règle des
+  // contraintes en repli
+  need?: {
+    application?: string | null;
+    qualification?: Record<string, unknown> | null;
+  },
 ): Promise<{
   universe: Universe;
   propositions: StoredProposition[];
@@ -102,7 +109,23 @@ export async function buildPropositions(
   // le produit cité passe en tête s'il en fait partie, puis les plus proches
   // au goût.
   const cited = only && only.length > 0 ? citedProduct(brief, all) : undefined;
-  const ranked = (cited ? closestFirst(sorted, cited) : sorted).slice(0, 3);
+  const near = cited ? closestFirst(sorted, cited) : sorted;
+  // ADR 0037 : en repli, une référence qui ne tient pas une contrainte du
+  // client ne passe pas en tête s'il existe une référence conforme
+  const ranked = (
+    origin === 'live'
+      ? near
+      : constraintsFirst(
+          near,
+          statedConstraints(brief, universe, need?.qualification),
+          {
+            universe,
+            brief,
+            application: need?.application,
+            qualification: need?.qualification,
+          },
+        )
+  ).slice(0, 3);
   const products = ranked.map(({ product }) => product);
 
   let reasons = new Map<string, string>();
