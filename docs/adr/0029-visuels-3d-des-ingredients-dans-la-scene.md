@@ -1,6 +1,6 @@
 # 0029. Les notes de la scène ont un visuel 3D quand l'équipe produit en fournit un
 
-- Statut : acceptée
+- Statut : acceptée ; « taille avec la sucrosité » remplacé par le poids relatif de chaque note, [0036](0036-curseurs-a-cinq-crans-notes-et-dosage.md)
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), équipe produit (#81)
 

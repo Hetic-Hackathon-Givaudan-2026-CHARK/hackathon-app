@@ -1,6 +1,6 @@
 # 0025. L'interface suit la V2 du prototype : barre latérale, thème sombre, trois langues
 
-- Statut : acceptée
+- Statut : acceptée ; dosage de la fiche affiché à l'affinage, sans composition, précisé par [0036](0036-curseurs-a-cinq-crans-notes-et-dosage.md)
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), sur la demande de l'équipe produit (tickets #64 à #70)
 

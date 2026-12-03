@@ -107,12 +107,16 @@ describe('sensoryProfile', () => {
     const before = sensoryProfile(LEA);
     const warmth = before.axes.find((item) => item.key === 'warmth')!;
     assert.equal(warmth.slider, 'temperature');
-    const [, balanced, warm] = warmth.levels!;
+    // ADR 0036 : cinq crans ; « balanced », un ancien niveau, est le cran 3
+    assert.equal(warmth.levels!.length, 5);
+    const balanced = warmth.levels![2];
+    const warm = warmth.levels![4];
+    assert.equal(balanced.value, 3);
     assert.equal(balanced.contribution, warmth.contribution);
 
     const after = sensoryProfile({
       ...LEA,
-      adjustments: { ...LEA.adjustments, temperature: 'warm' },
+      adjustments: { ...LEA.adjustments, temperature: 5 },
     });
     assert.ok(after.score > before.score);
     const gained = warm.contribution - balanced.contribution;
@@ -237,9 +241,9 @@ describe('curseurs au départ de la référence', () => {
 
   test('Chocolat Noisette : les curseurs partent de ses positions mesurées', () => {
     const by = axes({ universe: 'flavor', brief, product: CHOCOLATE });
-    assert.equal(by.warmth.start, 'warm');
-    assert.equal(by.sweetness.start, 'pronounced');
-    assert.equal(by.naturalness.start, 'moderate');
+    assert.equal(by.warmth.start, 5);
+    assert.equal(by.sweetness.start, 5);
+    assert.equal(by.naturalness.start, 3);
     // En arômes, aucun curseur ne règle l'intensité
     assert.equal(by.intensity.start, undefined);
     // Au départ, le profil personnalisé se confond avec la référence
@@ -255,9 +259,18 @@ describe('curseurs au départ de la référence', () => {
       product: CHOCOLATE,
       adjustments: { temperature: 'fresh' },
     });
+    // Un ancien niveau enregistré se lit sur le cran 1
     assert.equal(by.warmth.custom, 0);
-    assert.equal(by.warmth.start, 'warm');
+    assert.equal(by.warmth.start, 5);
     assert.equal(by.sweetness.custom, 100);
+    // Un cran intermédiaire
+    const second = axes({
+      universe: 'flavor',
+      brief,
+      product: CHOCOLATE,
+      adjustments: { temperature: 2 },
+    });
+    assert.equal(second.warmth.custom, 25);
   });
 
   test('en parfums, le curseur « Intensité » part de l’intensité mesurée', () => {
@@ -272,10 +285,10 @@ describe('curseurs au départ de la référence', () => {
         naturalness: '60 % d’origine naturelle',
       },
     });
-    assert.equal(by.warmth.start, 'fresh');
-    assert.equal(by.intensity.start, 'pronounced');
-    // 60 % d'origine naturelle : le niveau le plus proche est le milieu
-    assert.equal(by.naturalness.start, 'moderate');
+    assert.equal(by.warmth.start, 1);
+    assert.equal(by.intensity.start, 5);
+    // 60 % d'origine naturelle : le cran le plus proche est le milieu
+    assert.equal(by.naturalness.start, 3);
     assert.equal(by.naturalness.custom, 50);
   });
 
@@ -295,13 +308,16 @@ describe('curseurs au départ de la référence', () => {
     }
   });
 
-  test('le niveau le plus proche ; à égalité, le milieu', () => {
+  test('le cran le plus proche ; à égalité, le plus proche du milieu', () => {
     assert.equal(startLevel(0), 0);
     assert.equal(startLevel(10), 0);
+    assert.equal(startLevel(12.5), 1);
     assert.equal(startLevel(25), 1);
-    assert.equal(startLevel(50), 1);
-    assert.equal(startLevel(75), 1);
-    assert.equal(startLevel(80), 2);
-    assert.equal(startLevel(100), 2);
+    assert.equal(startLevel(37.5), 2);
+    assert.equal(startLevel(50), 2);
+    assert.equal(startLevel(62.5), 2);
+    assert.equal(startLevel(75), 3);
+    assert.equal(startLevel(87.5), 3);
+    assert.equal(startLevel(100), 4);
   });
 });

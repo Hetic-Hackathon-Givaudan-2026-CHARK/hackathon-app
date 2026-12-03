@@ -21,7 +21,7 @@ export async function loadCatalogue(universe: Universe): Promise<Product[]> {
   const { rows } = await db.query(
     `SELECT id, reference, name, universe, family, profile, application, badges,
        status, status_note AS "statusNote", naturalness, intensity, allergens,
-       certifications,
+       certifications, dosage,
        price_eur_kg::float AS "priceEurKg", moq_kg::float AS "moqKg",
        lead_time_days AS "leadTimeDays", markets
      FROM products WHERE universe = $1 ORDER BY id`,

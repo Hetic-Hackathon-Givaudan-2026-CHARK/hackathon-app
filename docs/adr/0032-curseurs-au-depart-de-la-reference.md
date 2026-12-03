@@ -1,6 +1,6 @@
 # 0032. Les curseurs de l'affinage partent de la position de la référence choisie
 
-- Statut : acceptée
+- Statut : acceptée ; départ sur cinq crans précisé par [0036](0036-curseurs-a-cinq-crans-notes-et-dosage.md)
 - Date : 2026-12-03
 - Décideurs : Bryan (tech), d'après le critère du ticket #87
 
