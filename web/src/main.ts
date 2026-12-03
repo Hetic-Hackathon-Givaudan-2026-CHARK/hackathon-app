@@ -10,6 +10,7 @@ import {
   isLate,
   pendingCount,
 } from './alerts';
+import { emblem, fillBrandSlots, logotype } from './brand';
 import { icon, type IconName } from './icons';
 import { type SensoryPanel, sensoryPanel } from './radar';
 import {
@@ -564,7 +565,7 @@ function renderLogin() {
     ['marc', t('Continuer en tant que Marc'), t('Maison Éclat · cosmétiques')],
   ];
   $('#login').replaceChildren(
-    h('span', { class: 'brand-dot big', 'aria-hidden': 'true' }),
+    emblem('big'),
     h('h1', {}, t("Bienvenue sur l'assistant Givaudan")),
     h(
       'p',
@@ -804,8 +805,9 @@ function renderSidebar() {
           click: () =>
             rail && !tablet.matches ? toggleRail() : goSection('dashboard'),
         },
-        h('span', { class: 'brand-dot', 'aria-hidden': 'true' }),
-        h('strong', { class: 'sb-label' }, 'Givaudan'),
+        // #99 : l'emblème « G », puis le logotype ; en rail, l'emblème seul
+        emblem(),
+        logotype('sb-label'),
       ),
       h(
         'button',
@@ -978,6 +980,7 @@ function renderSidebar() {
   }
 }
 
+fillBrandSlots();
 $('#menu-open').append(icon('menu'));
 $('#menu-open').addEventListener('click', openDrawer);
 $('#sidebar-backdrop').addEventListener('click', closeDrawer);
