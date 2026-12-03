@@ -177,6 +177,13 @@ describe('parcours 1 : succès autonome', () => {
       },
     });
     created.push(project.id);
+    // Le faux service Data n'a pas de /search : la recherche vient du cache,
+    // et le chat le précise. La relecture du projet ne la porte plus.
+    assert.equal(project.dataSearch, 'cache');
+    assert.equal(
+      (await send('GET', `/projects/${project.id}`, lea)).dataSearch,
+      undefined,
+    );
     const chosen = project.propositions.find(
       (item: {
         compatibility: { compatible: boolean };

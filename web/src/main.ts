@@ -10,6 +10,7 @@ import {
   isLate,
   pendingCount,
 } from './alerts';
+import { emblem, fillBrandSlots, logotype } from './brand';
 import { icon, type IconName } from './icons';
 import { type SensoryPanel, sensoryPanel } from './radar';
 import {
@@ -21,6 +22,7 @@ import {
   type Compatibility,
   type ConversationNode,
   type ConversationQuestion,
+  type DataOrigin,
   type Order,
   type Project,
   type ProjectSummary,
@@ -32,6 +34,7 @@ import {
 } from './api';
 import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
+  adjustmentsOf,
   DEFAULT_ADJUSTMENTS,
   divisionOf,
   examples,
@@ -88,6 +91,20 @@ type Message = {
   from: 'ai' | 'user';
   text: string | (() => string);
   why?: () => string;
+  // D'où vient la recherche que ce message présente, et s'il reste à
+  // l'afficher en fondu
+  source?: DataOrigin;
+  fresh?: boolean;
+};
+
+// Le petit assistant de l'écran des propositions. `source` : la recherche qui
+// a classé les références qu'il présente d'abord
+type Side = {
+  open: boolean;
+  log: Message[];
+  text: string;
+  source?: DataOrigin;
+  fresh?: boolean;
 };
 
 const say = (message: Message) =>
@@ -183,7 +200,7 @@ const state = {
   chat: newChat(),
   draft: '',
   // Le petit assistant de l'écran des propositions
-  side: { open: true, log: [] as Message[], text: '' },
+  side: { open: true, log: [], text: '' } as Side,
   // La carte « Enregistrer mon projet » de l'écran échantillon
   saveMode: 'idle' as 'idle' | 'editing' | 'saved',
 };
@@ -303,7 +320,9 @@ const backIcon = (step: Step) =>
   );
 
 // Une icône ⓘ qui explique une règle (#77) : au survol, au focus clavier, et
-// au toucher ; un deuxième toucher, ou un toucher ailleurs, la referme
+// au toucher ; un deuxième toucher, ou un toucher ailleurs, la referme. Échap
+// la masque aussi quand le survol ou le focus l'affiche (WCAG 1.4.13), jusqu'au
+// survol ou au focus suivant.
 let infoTips = 0;
 function infoTip(label: string, text: string) {
   const id = `info-tip-${++infoTips}`;
@@ -315,10 +334,12 @@ function infoTip(label: string, text: string) {
       'aria-label': label,
       'aria-describedby': id,
       'aria-expanded': 'false',
-      click: () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'),
-      keydown: (event: KeyboardEvent) => {
-        if (event.key === 'Escape') setOpen(false);
+      click: () => {
+        wrap.classList.remove('is-dismissed');
+        setOpen(toggle.getAttribute('aria-expanded') !== 'true');
       },
+      focus: () => wrap.classList.remove('is-dismissed'),
+      keydown: onEscape,
     },
     icon('info', 16),
   );
@@ -330,12 +351,27 @@ function infoTip(label: string, text: string) {
     if (open) document.addEventListener('pointerdown', outside, true);
     else document.removeEventListener('pointerdown', outside, true);
   }
-  return h(
+  // Le focus peut être ailleurs pendant le survol : Échap s'écoute alors sur
+  // toute la page, le temps du survol
+  function onEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    setOpen(false);
+    wrap.classList.add('is-dismissed');
+  }
+  const wrap = h(
     'span',
-    { class: 'info-wrap' },
+    {
+      class: 'info-wrap',
+      mouseenter: () => {
+        wrap.classList.remove('is-dismissed');
+        document.addEventListener('keydown', onEscape);
+      },
+      mouseleave: () => document.removeEventListener('keydown', onEscape),
+    },
     toggle,
     h('span', { id, role: 'tooltip', class: 'info-bubble' }, text),
   );
+  return wrap;
 }
 
 // Bouton d'envoi d'une conversation : une flèche vers le haut, sans texte,
@@ -545,7 +581,7 @@ function renderLogin() {
     ['marc', t('Continuer en tant que Marc'), t('Maison Éclat · cosmétiques')],
   ];
   $('#login').replaceChildren(
-    h('span', { class: 'brand-dot big', 'aria-hidden': 'true' }),
+    emblem('big'),
     h('h1', {}, t("Bienvenue sur l'assistant Givaudan")),
     h(
       'p',
@@ -785,8 +821,9 @@ function renderSidebar() {
           click: () =>
             rail && !tablet.matches ? toggleRail() : goSection('dashboard'),
         },
-        h('span', { class: 'brand-dot', 'aria-hidden': 'true' }),
-        h('strong', { class: 'sb-label' }, 'Givaudan'),
+        // #99 : l'emblème « G », puis le logotype ; en rail, l'emblème seul
+        emblem(),
+        logotype('sb-label'),
       ),
       h(
         'button',
@@ -959,6 +996,7 @@ function renderSidebar() {
   }
 }
 
+fillBrandSlots();
 $('#menu-open').append(icon('menu'));
 $('#menu-open').addEventListener('click', openDrawer);
 $('#sidebar-backdrop').addEventListener('click', closeDrawer);
@@ -1410,9 +1448,16 @@ function finishChat(event: Event) {
       : await api<Project>('POST', '/projects', body);
     state.project = project;
     state.viewedId = null;
-    state.side = { open: true, log: [], text: '' };
+    state.side = {
+      open: true,
+      log: [],
+      text: '',
+      source: project.dataSearch,
+      fresh: true,
+    };
     state.saveMode = 'idle';
     show('propositions');
+    if (project.dataSearch) announce(SOURCE_LABELS[project.dataSearch]());
   });
 }
 
@@ -2231,6 +2276,40 @@ function propositionDetail(proposition: Proposition) {
   );
 }
 
+// Le chat précise d'où vient la recherche qui a classé les références : le
+// service Data en direct, son cache quand il ne répond pas (ADR 0027), ou,
+// sans l'un ni l'autre, les mots du brief
+const SOURCE_LABELS: Record<DataOrigin, () => string> = {
+  live: () => t('Service Data en direct'),
+  cache: () => t('Cache Data · service hors ligne'),
+  none: () => t('Mots du brief · service Data hors ligne'),
+};
+
+function sourceTag(origin: DataOrigin, fresh: boolean) {
+  return h(
+    'span',
+    { class: `source-tag is-${origin}${fresh ? ' is-new' : ''}` },
+    h('span', { class: 'source-dot', 'aria-hidden': 'true' }),
+    SOURCE_LABELS[origin](),
+  );
+}
+
+// Vrai la première fois seulement : l'étiquette apparaît en fondu une fois,
+// pas à chaque nouveau rendu de l'écran
+function firstShow(holder: { fresh?: boolean }): boolean {
+  const fresh = holder.fresh === true;
+  holder.fresh = false;
+  return fresh;
+}
+
+// Un message d'état lu par les lecteurs d'écran, sans déplacer le focus
+// (WCAG 4.1.3)
+function announce(text: string) {
+  const region = $('#announce');
+  region.textContent = '';
+  window.setTimeout(() => (region.textContent = text), 100);
+}
+
 // Le petit assistant de l'écran des propositions : un détail ajouté relance
 // les propositions du brouillon
 function sideAssistant() {
@@ -2251,6 +2330,7 @@ function sideAssistant() {
       text: t(
         'Voici les références proches de votre idée. Dites-moi si vous voulez ajuster quelque chose.',
       ),
+      source: side.source,
     },
     ...side.log,
   ];
@@ -2279,17 +2359,21 @@ function sideAssistant() {
         `/projects/${project.id}/propositions`,
         { brief: `${project.brief} ${detail}`, universe: project.universe },
       );
+      const source = state.project.dataSearch;
       side.log.push(
         { from: 'user', text: detail },
         {
           from: 'ai',
           text: () =>
             t('C’est noté : voici les références revues avec ce détail.'),
+          source,
+          fresh: true,
         },
       );
       side.text = '';
       state.viewedId = null;
       renderPropositions();
+      if (source) announce(SOURCE_LABELS[source]());
     });
   };
   const input = h('input', {
@@ -2302,6 +2386,25 @@ function sideAssistant() {
     keydown: (event: KeyboardEvent) => {
       if (event.key === 'Enter') send(null);
     },
+  });
+  const messages = h(
+    'div',
+    { class: 'side-log' },
+    ...log.map((message, index) =>
+      h(
+        'p',
+        { class: `side-msg ${message.from}` },
+        say(message),
+        message.source
+          ? sourceTag(message.source, firstShow(index === 0 ? side : message))
+          : null,
+      ),
+    ),
+  );
+  // Comme dans un chat, le dernier message reste en vue : une réponse et
+  // l'étiquette de sa recherche ne restent pas cachées sous le bord
+  requestAnimationFrame(() => {
+    messages.scrollTop = messages.scrollHeight;
   });
   return h(
     'div',
@@ -2329,13 +2432,7 @@ function sideAssistant() {
         '–',
       ),
     ),
-    h(
-      'div',
-      { class: 'side-log' },
-      ...log.map((message) =>
-        h('p', { class: `side-msg ${message.from}` }, say(message)),
-      ),
-    ),
+    messages,
     h(
       'div',
       { class: 'side-form' },
@@ -2353,6 +2450,9 @@ function sideAssistant() {
 // --- 4. Affinage ---
 
 let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
+// ADR 0032 : les réglages ne s'enregistrent qu'une fois un curseur touché ;
+// d'ici là, les curseurs suivent la référence choisie
+let touched = false;
 let answers: Qualification = {};
 let saveTimer: number | undefined;
 // Radar et score de l'affinage (ADR 0019) : ils suivent le même état que les
@@ -2363,7 +2463,8 @@ function renderAffinage() {
   const project = state.project!;
   const proposition = selected()!;
   const editable = adjustable();
-  adjustments = { ...DEFAULT_ADJUSTMENTS, ...project.adjustments };
+  adjustments = adjustmentsOf(project);
+  touched = Boolean(project.adjustments);
   answers = { ...project.qualification };
   const flavor = project.universe === 'flavor';
   const missing = questionsFor(project.universe).filter(
@@ -2581,6 +2682,7 @@ function slider(setting: Setting, editable: boolean) {
     input: () => {
       const level = setting.levels[Number(input.value)];
       adjustments = { ...adjustments, [setting.key]: level.value };
+      touched = true;
       input.setAttribute('aria-valuetext', level.label);
       input.style.setProperty('--fill', `${Number(input.value) * 50}%`);
       output.textContent = level.label;
@@ -2658,7 +2760,7 @@ async function saveAdjustments() {
   state.project = await api<Project>(
     'PATCH',
     `/projects/${state.project!.id}`,
-    { adjustments, qualification: answers },
+    { ...(touched && { adjustments }), qualification: answers },
   );
   // La réponse porte le calcul de l'API : une réponse aux questions peut
   // avoir déplacé le besoin initial
@@ -2754,7 +2856,7 @@ function summaryCard(project: Project) {
   const proposition = selected();
   const orientations = synthesisLines(
     project.universe,
-    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    adjustmentsOf(project),
     {},
   ).join(' · ');
   const facts: [string, string | null][] = [
@@ -3255,7 +3357,7 @@ function requestSummary(project: Project, editable: boolean) {
   const proposition = selected();
   const orientations = synthesisLines(
     project.universe,
-    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    adjustmentsOf(project),
     {},
   );
   const facts: [string, string | null][] = [

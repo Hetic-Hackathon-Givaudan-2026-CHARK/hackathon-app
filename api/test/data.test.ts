@@ -128,10 +128,15 @@ describe('réveil au démarrage', () => {
     delay = 400;
     const warming = data.warmUpData();
     const started = Date.now();
-    const sources = await data.searchData('vanille', 'CL-002', 'flavor');
+    const { origin, sources } = await data.searchData(
+      'vanille',
+      'CL-002',
+      'flavor',
+    );
     const waited = Date.now() - started;
     assert.ok(waited < 400, `le client a attendu ${waited} ms`);
     // Pendant le réveil, le brief prend la réponse précalculée (ADR 0027)
+    assert.equal(origin, 'cache');
     assert.ok(sources.some(({ type }) => type === 'product'));
     await warming;
     assert.ok(
@@ -158,7 +163,13 @@ describe('réveil au démarrage', () => {
 
 describe('recherche et /api/health inchangés', () => {
   test('le brief garde son domaine et son client, et le client ne voit que ses historiques', async () => {
-    const sources = await data.searchData('vanille', 'CL-002', 'flavor');
+    const { origin, sources } = await data.searchData(
+      'vanille',
+      'CL-002',
+      'flavor',
+    );
+    // Le chat précise que la recherche vient du service, en direct
+    assert.equal(origin, 'live');
     // client_id : contrat 2.1.0 du service Data (#31)
     assert.deepEqual(JSON.parse(calls[0].body), {
       question: 'vanille',
@@ -214,7 +225,12 @@ describe('repli sur le pack de données Data (ADR 0027)', () => {
       const log = t.mock.method(console, 'log', () => undefined);
       status = 503;
       for (const brief of briefs) {
-        const sources = await data.searchData(brief, client, universe);
+        const { origin, sources } = await data.searchData(
+          brief,
+          client,
+          universe,
+        );
+        assert.equal(origin, 'cache', brief);
         const products = sources.filter(({ type }) => type === 'product');
         assert.equal(products[0]?.productId, first, brief);
         // Le pack contient des projets d'autres clients : seuls ceux du
@@ -244,7 +260,11 @@ describe('repli sur le pack de données Data (ADR 0027)', () => {
       'Réserver une salle de réunion lundi',
       'Book a meeting room for Monday',
     ]) {
-      assert.deepEqual(await data.searchData(brief, 'CL-001', 'flavor'), []);
+      // Ni service ni cache : le classement suivra les mots du brief
+      assert.deepEqual(await data.searchData(brief, 'CL-001', 'flavor'), {
+        origin: 'none',
+        sources: [],
+      });
     }
     assert.match(firstMessage(log), /^Aucun brief proche dans le cache Data/);
   });
@@ -253,7 +273,7 @@ describe('repli sur le pack de données Data (ADR 0027)', () => {
     t.mock.method(console, 'warn', () => undefined);
     t.mock.method(console, 'log', () => undefined);
     status = 503;
-    const sources = await data.searchData(
+    const { sources } = await data.searchData(
       JOURNEYS[0].briefs[0],
       'CL-001',
       'fragrance',

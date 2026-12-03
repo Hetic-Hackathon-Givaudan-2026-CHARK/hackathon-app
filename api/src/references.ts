@@ -10,18 +10,42 @@ import { loadCatalogue } from './propositions.js';
 
 export const references = Router();
 
-// « Arôme gourmand · vanille crémeuse », dans chaque langue
-const DESCRIPTION: Record<
-  Lang,
-  (universe: Universe, family: string, note: string) => string
-> = {
-  fr: (universe, family, note) =>
-    `${universe === 'flavor' ? 'Arôme' : 'Parfum'} ${family.toLowerCase()} · ${note}`,
-  en: (universe, family, note) =>
-    `${family} ${universe === 'flavor' ? 'flavour' : 'fragrance'} · ${note}`,
-  de: (universe, family, note) =>
-    `${universe === 'flavor' ? 'Aroma' : 'Duft'} ${family} · ${note}`,
+// Le type de produit dans chaque langue : « Arôme gourmand », « Indulgent
+// flavour », « Genussvolles Aroma ». En allemand, l'adjectif précède le nom
+// et s'accorde (Aroma est neutre, Duft masculin) ; un nom comme Zitrus forme
+// un mot composé (« Zitrusaroma »).
+const GERMAN_ADJECTIVE = /(?:ig|isch|lich|voll|haft|ell|er)$/;
+
+const TYPE: Record<Lang, (universe: Universe, family: string) => string> = {
+  fr: (universe, family) =>
+    `${universe === 'flavor' ? 'Arôme' : 'Parfum'} ${family.toLowerCase()}`,
+  en: (universe, family) =>
+    `${family} ${universe === 'flavor' ? 'flavour' : 'fragrance'}`,
+  de: (universe, family) => {
+    const noun = universe === 'flavor' ? 'Aroma' : 'Duft';
+    return GERMAN_ADJECTIVE.test(family)
+      ? `${family}${universe === 'flavor' ? 'es' : 'er'} ${noun}`
+      : `${family}${noun.toLowerCase()}`;
+  },
 };
+
+// La note mise en avant : la première du profil, si elle tient en trois mots
+// (« zeste de citron »). Un profil rédigé en phrase, comme celui du masquant,
+// laisse le type seul : la description reste courte (#94).
+const MAX_NOTE_WORDS = 3;
+
+export function describeReference(
+  universe: Universe,
+  lang: Lang,
+  family: string,
+  profile: string,
+): string {
+  const type = TYPE[lang](universe, family);
+  const note = profile.split(',')[0].trim();
+  return note && note.split(/\s+/).length <= MAX_NOTE_WORDS
+    ? `${type} · ${note}`
+    : type;
+}
 
 references.get('/', async (req, res) => {
   const universe = req.query.universe;
@@ -34,18 +58,29 @@ references.get('/', async (req, res) => {
   res.json(
     products
       .map((product) => {
-        // Famille et notes traduites par le pack Data, sinon en français
+        // Famille et notes traduites par le pack Data ; sans traduction, la
+        // description reste entière en français
         const shown =
           lang === 'fr'
             ? undefined
             : packProduct(product.id)?.translations?.[lang];
-        const family = shown?.family || product.family;
-        const note = (shown?.profile || product.profile).split(',')[0].trim();
         return {
           id: product.id,
           reference: product.reference,
           name: product.name,
-          description: DESCRIPTION[lang](universe as Universe, family, note),
+          description: shown?.family
+            ? describeReference(
+                universe as Universe,
+                lang,
+                shown.family,
+                shown.profile || product.profile,
+              )
+            : describeReference(
+                universe as Universe,
+                'fr',
+                product.family,
+                product.profile,
+              ),
           profile: product.profile,
         };
       })

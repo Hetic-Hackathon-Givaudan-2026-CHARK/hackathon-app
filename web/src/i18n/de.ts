@@ -604,4 +604,8 @@ export const DE: Record<string, string> = {
   'Le catalogue ne répond pas.': 'Der Katalog antwortet nicht.',
   'Ouvrir le catalogue': 'Katalog öffnen',
   'Vous n’avez pas encore de référence': 'Sie haben noch keine Referenz',
+  'Service Data en direct': 'Data-Service, live',
+  'Cache Data · service hors ligne': 'Data-Cache · Service offline',
+  'Mots du brief · service Data hors ligne':
+    'Briefing-Stichwörter · Data-Service offline',
 };

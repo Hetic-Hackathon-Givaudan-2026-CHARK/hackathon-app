@@ -69,8 +69,15 @@ export const SLIDER_LEVELS: Record<SliderKey, readonly string[]> = {
   naturalness: ['none', 'moderate', 'high'],
 };
 const LEVEL_POSITIONS = [LOW, MID, HIGH];
-// Sans réglage, un curseur est au milieu (DEFAULT_ADJUSTMENTS du front)
-const DEFAULT_LEVEL = 1;
+const MIDDLE_LEVEL = 1;
+
+// ADR 0032 : sans réglage enregistré, un curseur part du niveau le plus
+// proche de la position de la référence sur son axe ; à égalité, du milieu
+export function startLevel(position: number): number {
+  const gaps = LEVEL_POSITIONS.map((level) => Math.abs(level - position));
+  const nearest = Math.min(...gaps);
+  return gaps[MIDDLE_LEVEL] === nearest ? MIDDLE_LEVEL : gaps.indexOf(nearest);
+}
 
 // Le curseur qui règle chaque axe. En parfums, la clé `sweetness` s'affiche
 // « Intensité » (ADR 0018) : elle règle l'axe intensité, et la douceur vient
@@ -230,6 +237,8 @@ export type SensoryAxis = {
   referenceCues: string[];
   custom: number;
   slider?: SliderKey;
+  // ADR 0032 : le niveau d'où part le curseur sans réglage enregistré
+  start?: string;
   levels?: SensoryLevel[];
   weight: number;
   contribution: number;
@@ -335,9 +344,13 @@ function deducedReference(
   };
 }
 
-function levelIndex(slider: SliderKey, value: string | undefined): number {
+// Le niveau enregistré d'un curseur, ou undefined sans réglage
+function savedLevel(
+  slider: SliderKey,
+  value: string | undefined,
+): number | undefined {
   const index = SLIDER_LEVELS[slider].indexOf(value ?? '');
-  return index === -1 ? DEFAULT_LEVEL : index;
+  return index === -1 ? undefined : index;
 }
 
 export function sensoryProfile(input: SensoryInput): Sensory {
@@ -346,15 +359,18 @@ export function sensoryProfile(input: SensoryInput): Sensory {
     const reference = referenceOf(key, input);
     const need = needOf(key, input);
     const slider = sliders[key];
+    const start = startLevel(reference.position);
+    const level = slider
+      ? (savedLevel(slider, input.adjustments?.[slider]) ?? start)
+      : undefined;
     return {
       key,
       reference,
       need: need ?? { position: reference.position, cues: [] },
       expressed: need !== undefined,
       slider,
-      custom: slider
-        ? LEVEL_POSITIONS[levelIndex(slider, input.adjustments?.[slider])]
-        : reference.position,
+      start,
+      custom: level === undefined ? reference.position : LEVEL_POSITIONS[level],
     };
   });
 
@@ -384,6 +400,7 @@ export function sensoryProfile(input: SensoryInput): Sensory {
     custom: round1(axis.custom),
     ...(axis.slider && {
       slider: axis.slider,
+      start: SLIDER_LEVELS[axis.slider][axis.start],
       levels: SLIDER_LEVELS[axis.slider].map((value, level) => ({
         value,
         position: LEVEL_POSITIONS[level],

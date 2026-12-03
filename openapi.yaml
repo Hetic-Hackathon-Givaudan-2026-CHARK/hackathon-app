@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.13.0
+  version: 0.15.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
@@ -776,11 +776,22 @@ components:
           type: number
           minimum: 0
           maximum: 100
-          description: Position du profil personnalisé (curseur, sinon la référence)
+          description: >
+            Position du profil personnalisé : le niveau enregistré du curseur,
+            sinon son niveau de départ (start) ; un axe sans curseur prend la
+            position de la référence
         slider:
           type: string
           description: Curseur qui règle cet axe ; absent si aucun ne le règle
           enum: [temperature, sweetness, naturalness]
+        start:
+          type: string
+          description: >
+            Niveau de départ du curseur (ADR 0032) : le plus proche de la
+            position de la référence sur l'axe, le milieu à égalité. Le
+            curseur en part tant qu'aucun réglage n'est enregistré. Absent si
+            aucun curseur ne règle l'axe.
+          example: warm
         levels:
           type: array
           description: Les 3 niveaux du curseur, pour mettre le score à jour sans attendre l'API
@@ -1140,6 +1151,17 @@ components:
               type: string
               description: Produit du client (conversation, sinon déduit du brief)
               example: Boisson protéinée
+            dataSearch:
+              type: string
+              enum: [live, cache, none]
+              description: >
+                D'où vient la recherche qui a classé les propositions : le
+                service Data en direct (live), son cache, le pack de données
+                quand le service ne répond pas (cache, ADR 0027), ou aucun des
+                deux (none : le classement suit les mots du brief). Présent
+                seulement dans la réponse de la requête qui a lancé la
+                recherche : création du projet ou relance des propositions.
+              example: live
             compatibility: { $ref: '#/components/schemas/ProjectCompatibility' }
             recommendationConfirmedAt:
               type: string

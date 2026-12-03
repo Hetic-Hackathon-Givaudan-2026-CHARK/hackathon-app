@@ -9,7 +9,7 @@ import {
   type Universe,
 } from './catalogue.js';
 import { config } from './config.js';
-import { type DataSource, searchData } from './data.js';
+import { type DataOrigin, type DataSource, searchData } from './data.js';
 import { db } from './db.js';
 import type { Lang } from './i18n.js';
 import { explainRanking, rankCatalogue } from './ranking.js';
@@ -83,14 +83,19 @@ export async function buildPropositions(
   // ADR 0030 : les références du résultat de la conversation du pack, qui
   // respectent déjà les contraintes du client. Le classement les ordonne.
   only?: string[],
-): Promise<{ universe: Universe; propositions: StoredProposition[] }> {
+): Promise<{
+  universe: Universe;
+  propositions: StoredProposition[];
+  // D'où vient la recherche qui les a classées (affiché dans le chat)
+  search: DataOrigin;
+}> {
   const universe = forcedUniverse ?? guessUniverse(brief);
   const all = await loadCatalogue(universe);
   const catalogue =
     only && only.length > 0
       ? all.filter((product) => only.includes(product.id))
       : all;
-  const sources = await searchData(brief, client.id, universe);
+  const { origin, sources } = await searchData(brief, client.id, universe);
   const ranked = rankCatalogue(brief, catalogue, sources).slice(0, 3);
   const products = ranked.map(({ product }) => product);
 
@@ -136,6 +141,7 @@ export async function buildPropositions(
   // premier ; sinon celle du classement ; sinon le texte de la fiche
   return {
     universe,
+    search: origin,
     propositions: ranked.map((entry) =>
       defaultProposition(
         entry.product,
