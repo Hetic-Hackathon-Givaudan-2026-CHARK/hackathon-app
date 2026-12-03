@@ -211,7 +211,7 @@ const SHAPES = [
   'border-radius: 24%; width: 78px; height: 78px; transform: rotate(12deg)',
 ];
 
-// Les visuels 3D de l'équipe produit (ADR 0029, #81), dans
+// Les visuels 3D de l'équipe produit (ADR 0029, #81 puis #107), dans
 // web/public/img/ingredients : la première ligne qui reconnaît la note
 // l'emporte. Une note sans visuel garde sa forme.
 const NOTE_VISUALS: [RegExp, string][] = [
@@ -227,6 +227,31 @@ const NOTE_VISUALS: [RegExp, string][] = [
   [/cannelle/, 'cannelle'],
   [/coco|monoï|monoi/, 'coco'],
   [/banane/, 'banane'],
+  // #107 : un visuel par ingrédient principal des références qui n'en
+  // avaient pas. « Citron vert » passe avant « citron », et « thé matcha »
+  // avant « thé vert ».
+  [/mangue|passion/, 'mangue-passion'],
+  [/pêche|abricot/, 'peche-abricot'],
+  [/fraise/, 'fraise'],
+  [/cerise/, 'cerise'],
+  [/amande/, 'amande'],
+  [/beurre/, 'beurre'],
+  [/fleur de sel|^sel$/, 'fleur-de-sel'],
+  [/citron vert/, 'citron-vert'],
+  [/yuzu|citron/, 'citron-yuzu'],
+  [/bergamote|mandarine|pamplemousse|agrume/, 'agrumes'],
+  [/matcha/, 'matcha'],
+  [/thé vert/, 'the-vert'],
+  [/protéine/, 'proteine'],
+  [/fumé|grillé|barbecue/, 'fumee'],
+  [/rose|pivoine/, 'rose'],
+  [/fleur d.oranger|néroli/, 'fleur-oranger'],
+  [/lavande/, 'lavande'],
+  [/coton|linge/, 'linge'],
+  [/marin|algue/, 'marin'],
+  [/ambre/, 'ambre'],
+  [/vétiver/, 'vetiver'],
+  [/santal|cèdre|bois/, 'santal'],
 ];
 
 export type SceneNote = {

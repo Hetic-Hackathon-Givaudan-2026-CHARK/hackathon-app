@@ -1866,9 +1866,10 @@ function openCatalogue(trigger: HTMLElement) {
 }
 
 function catalogueItem(item: CatalogueItem, dialog: HTMLDialogElement) {
-  // Le visuel de sa première note (ADR 0029), sinon une pastille de sa
-  // couleur
-  const [note] = sceneNotes(item.profile);
+  // Le premier visuel de ses notes (ADR 0029, #107), sinon une pastille de
+  // la couleur de sa première note
+  const notes = sceneNotes(item.profile);
+  const note = notes.find((candidate) => candidate.image) ?? notes[0];
   return h(
     'button',
     {
