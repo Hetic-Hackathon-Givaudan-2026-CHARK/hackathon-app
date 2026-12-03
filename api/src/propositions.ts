@@ -12,6 +12,7 @@ import { config } from './config.js';
 import { type DataOrigin, type DataSource, searchData } from './data.js';
 import { db } from './db.js';
 import type { Lang } from './i18n.js';
+import { citedProduct, closestFirst, proximityNote } from './proximity.js';
 import { explainRanking, rankCatalogue } from './ranking.js';
 import type { Client } from './session.js';
 
@@ -96,7 +97,12 @@ export async function buildPropositions(
       ? all.filter((product) => only.includes(product.id))
       : all;
   const { origin, sources } = await searchData(brief, client.id, universe);
-  const ranked = rankCatalogue(brief, catalogue, sources).slice(0, 3);
+  const sorted = rankCatalogue(brief, catalogue, sources);
+  // ADR 0035 : « proche de Pêche Abricot FLV-208 ». Avec un résultat du pack,
+  // le produit cité passe en tête s'il en fait partie, puis les plus proches
+  // au goût.
+  const cited = only && only.length > 0 ? citedProduct(brief, all) : undefined;
+  const ranked = (cited ? closestFirst(sorted, cited) : sorted).slice(0, 3);
   const products = ranked.map(({ product }) => product);
 
   let reasons = new Map<string, string>();
@@ -142,13 +148,20 @@ export async function buildPropositions(
   return {
     universe,
     search: origin,
-    propositions: ranked.map((entry) =>
-      defaultProposition(
+    propositions: ranked.map((entry) => {
+      const proposition = defaultProposition(
         entry.product,
         entry.matchScore,
         reasons.get(entry.product.id) ?? explainRanking(brief, entry, lang),
         lang,
-      ),
-    ),
+      );
+      // La proximité avec le produit cité ouvre « Pourquoi cette référence ? »
+      return cited
+        ? {
+            ...proposition,
+            reason: `${proximityNote(entry.product, cited, lang)} ${proposition.reason}`,
+          }
+        : proposition;
+    }),
   };
 }

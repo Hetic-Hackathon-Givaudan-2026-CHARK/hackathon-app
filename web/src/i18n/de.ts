@@ -608,4 +608,10 @@ export const DE: Record<string, string> = {
   'Cache Data · service hors ligne': 'Data-Cache · Service offline',
   'Mots du brief · service Data hors ligne':
     'Briefing-Stichwörter · Data-Service offline',
+  'Votre brief répond déjà à une question : {answer}.':
+    'Ihr Briefing beantwortet bereits eine Frage: {answer}.',
+  'Votre brief répond déjà à {count} questions : {list}.':
+    'Ihr Briefing beantwortet bereits {count} Fragen: {list}.',
+  'Brief qualifié': 'Qualifiziertes Briefing',
+  'Brief à préciser': 'Briefing noch zu präzisieren',
 };

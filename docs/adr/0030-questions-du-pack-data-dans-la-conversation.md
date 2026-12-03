@@ -1,6 +1,6 @@
 # 0030. Les questions de la conversation viennent du pack Data, et seules les références de son résultat sont proposées
 
-- Statut : acceptée
+- Statut : acceptée ; précisée par [0033](0033-le-brief-pre-remplit-les-questions-du-pack.md) (le brief pré-remplit les questions) et [0034](0034-autre-demande-le-produit-precis.md) (« Autre ») ; ordre d'un résultat quand le brief cite une référence remplacé par [0035](0035-un-produit-cite-passe-en-tete.md)
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), équipe Data
 
