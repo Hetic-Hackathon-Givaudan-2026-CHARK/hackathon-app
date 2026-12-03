@@ -43,14 +43,17 @@ const points = (value: number) =>
   new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(value);
 
 // Le profil personnalisé pour des réglages donnés : la position et la
-// contribution du niveau choisi, renvoyées par l'API pour chaque curseur
+// contribution du cran choisi, renvoyées par l'API pour chaque curseur ; sans
+// réglage, le cran de départ (ADR 0032)
 export function tuned(sensory: Sensory, adjustments: Adjustments) {
   const axes = sensory.axes.map((axis) => {
     const level =
       axis.slider && axis.levels
         ? (axis.levels.find(
             (item) => item.value === adjustments[axis.slider!],
-          ) ?? axis.levels[1])
+          ) ??
+          axis.levels.find((item) => item.value === axis.start) ??
+          axis.levels[Math.floor(axis.levels.length / 2)])
         : undefined;
     return {
       axis,
@@ -64,6 +67,49 @@ export function tuned(sensory: Sensory, adjustments: Adjustments) {
   );
   return { axes, score };
 }
+
+// ADR 0036 : le point de départ du dosage pour les réglages en cours. L'API
+// donne le point de chaque cran d'intensité ; entre deux crans (moyenne des
+// notes), on prend le point entre les deux.
+export function dosageStart(
+  sensory: Sensory,
+  adjustments: Adjustments,
+): number | undefined {
+  const dosage = sensory.dosage;
+  if (!dosage) return undefined;
+  let intensity = 3;
+  if (dosage.driver === 'intensity') {
+    const axis = sensory.axes.find((item) => item.key === 'intensity');
+    intensity =
+      (axis?.slider ? adjustments[axis.slider] : undefined) ?? axis?.start ?? 3;
+  } else if (sensory.notes.length > 0) {
+    const levels = sensory.notes.map(
+      (note) => adjustments.notes?.[note.name] ?? note.level,
+    );
+    intensity = levels.reduce((sum, level) => sum + level, 0) / levels.length;
+  }
+  const at = Math.min(4, Math.max(0, intensity - 1));
+  const low = Math.floor(at);
+  const high = Math.min(4, low + 1);
+  const value =
+    dosage.points[low] +
+    (dosage.points[high] - dosage.points[low]) * (at - low);
+  return Math.round(value * 1000) / 1000;
+}
+
+// Un taux en %, dans la langue choisie : « 0,25 % », « 0.25% »
+export const percent = (value: number) =>
+  new Intl.NumberFormat(locale(), {
+    style: 'percent',
+    minimumFractionDigits: value < 1 ? 2 : 0,
+    maximumFractionDigits: 3,
+  }).format(value / 100);
+
+// La même dose par kilo ou par litre : % × 10
+export const perUnit = (value: number) =>
+  new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(
+    value * 10,
+  );
 
 function corner(index: number, count: number, position: number) {
   const angle = -Math.PI / 2 + (2 * Math.PI * index) / count;
@@ -151,6 +197,9 @@ export function sensoryPanel(
 
   const scoreValue = el('strong', 'score-value');
   const delta = el('span', 'score-delta');
+  // ADR 0036 : le dosage conseillé, à côté du score
+  const dosage = el('div', 'dosage');
+  dosage.setAttribute('aria-live', 'polite');
   const head = el(
     'div',
     'sensory-head',
@@ -166,6 +215,7 @@ export function sensoryPanel(
         ),
       ),
     ),
+    dosage,
     el(
       'p',
       'sensory-score',
@@ -333,6 +383,52 @@ export function sensoryPanel(
       '{notice}. Le classement des références n’en dépend pas.',
       { notice: next.notice },
     );
+
+    // Le dosage : le point de départ, la fourchette de la fiche, la mention
+    const start = dosageStart(next, settings);
+    dosage.hidden = start === undefined;
+    if (next.dosage && start !== undefined) {
+      const { min, max, unit, context, driver } = next.dosage;
+      // Sans mention (parfums), rien n'est ajouté
+      const parts: (HTMLElement | null)[] = [
+        el('span', 'dosage-title', t('Dosage conseillé')),
+        el(
+          'p',
+          'dosage-value',
+          el('strong', '', percent(start)),
+          ` (${perUnit(start)} ${unit})`,
+        ),
+        el(
+          'p',
+          'muted small',
+          `${t('Fiche : {min} à {max}', {
+            min: percent(min),
+            max: percent(max),
+          })}${context ? ` ${context}` : ''}`,
+        ),
+        el(
+          'p',
+          'muted small',
+          driver === 'notes'
+            ? t(
+                'Il suit l’intensité de vos notes. À confirmer avec l’aromaticien.',
+              )
+            : t('Il suit le curseur Intensité. À confirmer avec le parfumeur.'),
+        ),
+        next.mention
+          ? el(
+              'p',
+              'dosage-mention',
+              t('Mention : {mention}', {
+                mention: next.mention,
+              }),
+            )
+          : null,
+      ];
+      dosage.replaceChildren(
+        ...parts.filter((part): part is HTMLElement => part !== null),
+      );
+    }
   }
 
   update(sensory, adjustments);

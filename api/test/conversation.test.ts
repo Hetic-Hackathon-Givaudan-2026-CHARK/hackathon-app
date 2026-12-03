@@ -99,10 +99,10 @@ describe('conversation du pack', () => {
     );
   });
 
-  test('un produit hors du pack n’a pas de conversation', () => {
-    assert.equal(replay('flavor', 'Autre', {}), null);
+  test('un produit que le pack ne connaît pas n’a pas de conversation', () => {
+    assert.equal(replay('flavor', 'pâte à modeler', {}), null);
     assert.equal(replay('flavor', undefined, {}), null);
-    assert.equal(nextStep('flavor', 'Autre', {}).node, null);
+    assert.equal(nextStep('flavor', 'pâte à modeler', {}).node, null);
   });
 
   test('une réponse que la question ne connaît pas est signalée', () => {
@@ -144,5 +144,65 @@ describe('réponses enregistrées', () => {
   test('un brief se valide avec le marché, le volume et le lancement', () => {
     assert.ok(isComplete({ market: 'France', volume: 'lt20', launch: 'none' }));
     assert.equal(isComplete({ market: 'France', volume: 'lt20' }), false);
+  });
+});
+
+describe('ADR 0034 : « Autre » demande le produit', () => {
+  test('« Autre » ouvre « Quel est votre produit ? », avec les produits hors des familles', () => {
+    const { node } = nextStep('flavor', 'Autre', {});
+    assert.ok(node);
+    assert.equal(node.fr.type, 'question');
+    if (node.fr.type !== 'question' || node.en.type !== 'question') return;
+    assert.equal(node.fr.key, 'application');
+    assert.equal(node.fr.question, 'Quel est votre produit ?');
+    const chips = node.fr.options.find(({ value }) => value === 'autre:chips');
+    assert.equal(chips?.label, 'chips');
+    assert.equal(
+      node.en.options.find(({ value }) => value === 'autre:chips')?.label,
+      'crisps',
+    );
+    // Aussi pour les parfums
+    const fragrance = nextStep('fragrance', 'Autre', {}).node?.fr;
+    assert.ok(
+      fragrance?.type === 'question' &&
+        fragrance.options.some(({ value }) => value === 'autre:crème solaire'),
+    );
+  });
+
+  test('le produit choisi, avec ou sans préfixe, ou tapé librement, ouvre sa conversation', () => {
+    const answers = { certification: 'peu_importe', naturalite: 'peu_importe' };
+    for (const application of ['autre:chips', 'chips', 'des chips']) {
+      const outcome = outcomeOf('flavor', application, answers);
+      assert.equal(outcome?.type, 'result', application);
+      if (outcome?.type !== 'result') return;
+      assert.deepEqual(
+        outcome.recommendations.map(({ productId }) => productId),
+        ['PR-016'],
+      );
+    }
+  });
+
+  test('« boisson végétale » l’emporte sur « boisson »', () => {
+    const vegetal = replay('flavor', 'une boisson végétale', {});
+    const plain = replay('flavor', 'autre:boisson végétale', {});
+    assert.ok(vegetal && plain);
+    assert.deepEqual(vegetal.node, plain.node);
+  });
+});
+
+describe('#108 (C2) : l’état « Brief qualifié » du résultat', () => {
+  test('le résultat dit si le brief est qualifié, avec le conseil d’échantillon', () => {
+    const outcome = outcomeOf('flavor', PROTEIN, LEA);
+    assert.equal(outcome?.type, 'result');
+    if (outcome?.type !== 'result') return;
+    assert.equal(typeof outcome.qualification?.qualified, 'boolean');
+    assert.ok(outcome.qualification?.message);
+    assert.ok(Array.isArray(outcome.qualification?.openRisks));
+    assert.ok(outcome.sampleAdvice);
+    const english = outcomeOf('flavor', PROTEIN, LEA, 'en');
+    assert.ok(
+      english?.type === 'result' &&
+        english.sampleAdvice !== outcome.sampleAdvice,
+    );
   });
 });

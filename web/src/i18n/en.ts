@@ -123,12 +123,9 @@ export const EN: Record<string, string> = {
   'Écrire à l’assistant': 'Write to the assistant',
   '← Revoir les propositions': '← Back to the proposals',
   'Base : {product} · {project}': 'Based on: {product} · {project}',
-  Compatibilité: 'Compatibility',
   'Compatibilité de la référence': 'Compatibility of the reference',
   'Critères à part du radar : ils ne changent pas le score sensoriel.':
     'Criteria kept apart from the radar: they don’t change the sensory score.',
-  'Affinez votre arôme': 'Fine-tune your flavour',
-  'Affinez votre parfum': 'Fine-tune your fragrance',
   'La suite du projet est lancée : ces réglages sont figés.':
     'The next stage of the project has started: these settings are locked.',
   'Il nous manque {count} réponses': '{count} answers missing',
@@ -378,7 +375,6 @@ export const EN: Record<string, string> = {
   Modérée: 'Moderate',
   'Une préférence modérée pour la naturalité':
     'A moderate preference for naturalness',
-  Élevée: 'High',
   'Une forte préférence pour la naturalité':
     'A strong preference for naturalness',
   'Frais / Gourmand': 'Fresh / Indulgent',
@@ -525,10 +521,6 @@ export const EN: Record<string, string> = {
     'Move the sliders to shape the scene.',
   'Vos réglages': 'Your settings',
   'Règles des réglages': 'Settings rules',
-  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages':
-    'Independent settings · three levels each · nothing to split, no total to reach · directions for the flavourist, not dosages',
-  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
-    'Independent settings · three levels each · nothing to split, no total to reach · directions for the perfumer, not dosages',
   'Suivi des commandes': 'Order tracking',
   'Aucune commande en cours': 'No orders in progress',
   'Filtrer les projets': 'Filter the projects',
@@ -603,4 +595,58 @@ export const EN: Record<string, string> = {
   'Cache Data · service hors ligne': 'Data cache · service offline',
   'Mots du brief · service Data hors ligne':
     'Brief keywords · Data service offline',
+  'Votre brief répond déjà à une question : {answer}.':
+    'Your brief already answers one question: {answer}.',
+  'Votre brief répond déjà à {count} questions : {list}.':
+    'Your brief already answers {count} questions: {list}.',
+  'Brief qualifié': 'Qualified brief',
+  'Brief à préciser': 'Brief to be clarified',
+  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour l’aromaticien, pas des dosages':
+    'Independent settings · five steps each · nothing to share out between them · guidance for the flavourist, not dosages',
+  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour le parfumeur, pas des dosages':
+    'Independent settings · five steps each · nothing to share out between them · guidance for the perfumer, not dosages',
+  'Vos notes': 'Your notes',
+  'Équilibre des notes': 'Balance of the notes',
+  'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour l’aromaticien, pas une composition':
+    'The notes balance each other: raising one makes the others seem more subtle · a perception for the flavourist, not a composition',
+  'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour le parfumeur, pas une composition':
+    'The notes balance each other: raising one makes the others seem more subtle · a perception for the perfumer, not a composition',
+  'Très discrète': 'Very subtle',
+  Intense: 'Intense',
+  Légère: 'Slight',
+  Forte: 'Strong',
+  'Une légère préférence pour la naturalité':
+    'A slight preference for naturalness',
+  'La naturalité en priorité': 'Naturalness first',
+  'Très frais': 'Very fresh',
+  'Très gourmand': 'Very indulgent',
+  'Un goût très frais et désaltérant': 'A very fresh, thirst-quenching taste',
+  'Un goût très gourmand (vanille, caramel, biscuit)':
+    'A very indulgent taste (vanilla, caramel, biscuit)',
+  'Une sucrosité perçue très discrète': 'A very subtle perceived sweetness',
+  'Une sucrosité perçue intense': 'An intense perceived sweetness',
+  'Très chaud': 'Very warm',
+  'Une senteur très fraîche': 'A very fresh scent',
+  'Une senteur très chaude (bois, ambre, vanille)':
+    'A very warm scent (wood, amber, vanilla)',
+  'Un parfum très discret, à peine perceptible':
+    'A very subtle fragrance, barely noticeable',
+  'Un parfum intense, qui porte loin': 'An intense fragrance that carries far',
+  'Équilibre des notes : {list}': 'Balance of the notes: {list}',
+  'Dosage conseillé': 'Recommended dosage',
+  'Fiche : {min} à {max}': 'Product sheet: {min} to {max}',
+  'Il suit l’intensité de vos notes. À confirmer avec l’aromaticien.':
+    'It follows the intensity of your notes. To be confirmed with the flavourist.',
+  'Il suit le curseur Intensité. À confirmer avec le parfumeur.':
+    'It follows the Intensity slider. To be confirmed with the perfumer.',
+  'Mention : {mention}': 'Label claim: {mention}',
+  'Affinez votre arôme': 'Refine your flavour',
+  'Affinez votre parfum': 'Refine your fragrance',
+  '{ok} / {total} conformes': '{ok} / {total} compliant',
+  '{count} à vérifier': '{count} to check',
+  '1 à vérifier': '1 to check',
+  '{count} alertes': '{count} alerts',
+  '1 alerte': '1 alert',
+  'Largeur des colonnes : flèches gauche et droite, double-clic pour revenir':
+    'Column width: left and right arrows, double-click to reset',
 };

@@ -1,7 +1,7 @@
 // Types et appels du contrat openapi.yaml. Le navigateur ne parle qu'à /api
 // (ADR 0007) et n'envoie jamais d'identifiant de client : la session est dans
 // un cookie HttpOnly posé par l'API (ADR 0011).
-import { lang, t } from './i18n';
+import { type Lang, lang, t } from './i18n';
 
 export type Universe = 'fragrance' | 'flavor';
 
@@ -75,11 +75,16 @@ export type Proposition = {
   };
 };
 
+// ADR 0036 : trois curseurs de style et un cran par note du profil, de 1 à 5
 export type Adjustments = {
-  temperature?: 'fresh' | 'balanced' | 'warm';
-  sweetness?: 'discreet' | 'moderate' | 'pronounced';
-  naturalness?: 'none' | 'moderate' | 'high';
+  temperature?: number;
+  sweetness?: number;
+  naturalness?: number;
+  notes?: Record<string, number>;
 };
+
+// Un curseur de style
+export type StyleKey = 'temperature' | 'sweetness' | 'naturalness';
 
 // Les réponses du client : premier marché, volume et lancement (ADR 0016),
 // et celles des questions du pack Data, sous la clé de leur question
@@ -126,6 +131,9 @@ export type ConversationResult = {
     warnings: string[];
     orderable: boolean;
   }[];
+  // #108 : le brief couvre-t-il les causes de retouche des échantillons ?
+  qualification?: { qualified: boolean; message: string; openRisks: string[] };
+  sampleAdvice?: string;
   complement?: { productId: string; name: string; explanation: string };
 };
 
@@ -134,15 +142,32 @@ export type ConversationExpert = {
   summary: string;
   message: string;
   unmetReason: UnmetReason;
-  alternatives: { productId: string; text: string }[];
+  alternatives: { productId: string; text: string; without?: string }[];
 };
 
 export type ConversationNode =
   ConversationQuestion | ConversationResult | ConversationExpert;
 
+// ADR 0033 : une réponse lue dans le brief (`fromBrief`) n'a pas été posée
+export type ConversationStep = {
+  key: string;
+  question: string;
+  why: string;
+  value: string;
+  answer: string;
+  fromBrief?: boolean;
+};
+
 export type ProjectConversation = {
-  steps: { key: string; question: string; why: string; answer: string }[];
+  steps: ConversationStep[];
   outcome?: ConversationResult | ConversationExpert;
+};
+
+// La réponse de POST /api/conversation : l'étape suivante dans les trois
+// langues, et les réponses lues dans le brief qui ont servi (ADR 0033)
+export type ConversationNext = {
+  node: Record<Lang, ConversationNode> | null;
+  fromBrief: { key: string; value: string; answer: Record<Lang, string> }[];
 };
 
 export type SampleOffer = {
@@ -202,7 +227,7 @@ export type ProjectSummary = {
 
 // Radar et score sensoriels (ADR 0019), calculés par l'API
 export type SensoryLevel = {
-  value: string;
+  value: number;
   position: number;
   contribution: number;
 };
@@ -217,16 +242,39 @@ export type SensoryAxis = {
   reference: number;
   referenceCues: string[];
   custom: number;
-  slider?: keyof Adjustments;
-  // ADR 0032 : le niveau d'où part le curseur sans réglage enregistré
-  start?: string;
+  slider?: StyleKey;
+  // ADR 0032 : le cran d'où part le curseur sans réglage enregistré
+  start?: number;
   levels?: SensoryLevel[];
   weight: number;
   contribution: number;
   maxContribution: number;
 };
 
-export type Sensory = { score: number; axes: SensoryAxis[]; notice: string };
+// ADR 0036 : une note du profil, son cran et son poids relatif perçu (part
+// de son cran dans la somme des crans), qui règle la taille de sa sphère
+export type SensoryNote = { name: string; level: number; weight: number };
+
+// ADR 0036 : le dosage conseillé (fourchette de la fiche, en %, et point de
+// départ pour une intensité de 1 à 5)
+export type Dosage = {
+  min: number;
+  max: number;
+  unit: 'mL/L' | 'g/kg';
+  context?: string;
+  driver: 'intensity' | 'notes';
+  points: number[];
+  start: number;
+};
+
+export type Sensory = {
+  score: number;
+  axes: SensoryAxis[];
+  notice: string;
+  notes: SensoryNote[];
+  dosage?: Dosage;
+  mention?: string;
+};
 
 // D'où vient la recherche qui a classé les propositions : le service Data en
 // direct, son cache quand il ne répond pas (ADR 0027), ou aucun des deux (le

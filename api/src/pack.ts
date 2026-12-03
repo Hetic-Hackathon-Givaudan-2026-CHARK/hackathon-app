@@ -78,7 +78,12 @@ export type PackProduct = {
   translations?: Partial<
     Record<
       'en' | 'de',
-      { applications?: string; family?: string; profile?: string }
+      {
+        applications?: string;
+        family?: string;
+        profile?: string;
+        dosage?: string;
+      }
     >
   >;
 };

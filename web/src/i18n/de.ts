@@ -125,7 +125,6 @@ export const DE: Record<string, string> = {
   'Écrire à l’assistant': 'Dem Assistenten schreiben',
   '← Revoir les propositions': '← Zurück zu den Vorschlägen',
   'Base : {product} · {project}': 'Grundlage: {product} · {project}',
-  Compatibilité: 'Kompatibilität',
   'Compatibilité de la référence': 'Kompatibilität der Referenz',
   'Critères à part du radar : ils ne changent pas le score sensoriel.':
     'Kriterien getrennt vom Radar: Sie ändern den sensorischen Score nicht.',
@@ -382,7 +381,6 @@ export const DE: Record<string, string> = {
   Modérée: 'Mittel',
   'Une préférence modérée pour la naturalité':
     'Eine mittlere Präferenz für Natürlichkeit',
-  Élevée: 'Hoch',
   'Une forte préférence pour la naturalité':
     'Eine starke Präferenz für Natürlichkeit',
   'Frais / Gourmand': 'Frisch / Genussvoll',
@@ -530,10 +528,6 @@ export const DE: Record<string, string> = {
     'Bewegen Sie die Regler, um die Szene zu gestalten.',
   'Vos réglages': 'Ihre Einstellungen',
   'Règles des réglages': 'Regeln der Einstellungen',
-  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages':
-    'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Aromatiker, keine Dosierungen',
-  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages':
-    'Unabhängige Einstellungen · je drei Stufen · nichts aufzuteilen, keine Summe zu erreichen · Richtungen für den Parfümeur, keine Dosierungen',
   'Suivi des commandes': 'Bestellverfolgung',
   'Aucune commande en cours': 'Keine laufenden Bestellungen',
   'Filtrer les projets': 'Projekte filtern',
@@ -608,4 +602,58 @@ export const DE: Record<string, string> = {
   'Cache Data · service hors ligne': 'Data-Cache · Service offline',
   'Mots du brief · service Data hors ligne':
     'Briefing-Stichwörter · Data-Service offline',
+  'Votre brief répond déjà à une question : {answer}.':
+    'Ihr Briefing beantwortet bereits eine Frage: {answer}.',
+  'Votre brief répond déjà à {count} questions : {list}.':
+    'Ihr Briefing beantwortet bereits {count} Fragen: {list}.',
+  'Brief qualifié': 'Qualifiziertes Briefing',
+  'Brief à préciser': 'Briefing noch zu präzisieren',
+  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour l’aromaticien, pas des dosages':
+    'Unabhängige Einstellungen · je fünf Stufen · nichts untereinander aufzuteilen · Orientierung für den Aromatiker, keine Dosierungen',
+  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour le parfumeur, pas des dosages':
+    'Unabhängige Einstellungen · je fünf Stufen · nichts untereinander aufzuteilen · Orientierung für den Parfümeur, keine Dosierungen',
+  'Vos notes': 'Ihre Noten',
+  'Équilibre des notes': 'Balance der Noten',
+  'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour l’aromaticien, pas une composition':
+    'Die Noten gleichen sich aus: Wird eine verstärkt, wirken die anderen dezenter · ein Eindruck für den Aromatiker, keine Zusammensetzung',
+  'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour le parfumeur, pas une composition':
+    'Die Noten gleichen sich aus: Wird eine verstärkt, wirken die anderen dezenter · ein Eindruck für den Parfümeur, keine Zusammensetzung',
+  'Très discrète': 'Sehr dezent',
+  Intense: 'Intensiv',
+  Légère: 'Leicht',
+  Forte: 'Stark',
+  'Une légère préférence pour la naturalité':
+    'Eine leichte Präferenz für Natürlichkeit',
+  'La naturalité en priorité': 'Natürlichkeit hat Vorrang',
+  'Très frais': 'Sehr frisch',
+  'Très gourmand': 'Sehr genussvoll',
+  'Un goût très frais et désaltérant':
+    'Ein sehr frischer, durststillender Geschmack',
+  'Un goût très gourmand (vanille, caramel, biscuit)':
+    'Ein sehr genussvoller Geschmack (Vanille, Karamell, Keks)',
+  'Une sucrosité perçue très discrète': 'Eine sehr dezente wahrgenommene Süße',
+  'Une sucrosité perçue intense': 'Eine intensive wahrgenommene Süße',
+  'Très chaud': 'Sehr warm',
+  'Une senteur très fraîche': 'Ein sehr frischer Duft',
+  'Une senteur très chaude (bois, ambre, vanille)':
+    'Ein sehr warmer Duft (Holz, Amber, Vanille)',
+  'Un parfum très discret, à peine perceptible':
+    'Ein sehr dezenter Duft, kaum wahrnehmbar',
+  'Un parfum intense, qui porte loin':
+    'Ein intensiver Duft mit großer Ausstrahlung',
+  'Équilibre des notes : {list}': 'Balance der Noten: {list}',
+  'Dosage conseillé': 'Empfohlene Dosierung',
+  'Fiche : {min} à {max}': 'Datenblatt: {min} bis {max}',
+  'Il suit l’intensité de vos notes. À confirmer avec l’aromaticien.':
+    'Sie folgt der Intensität Ihrer Noten. Mit dem Aromatiker zu bestätigen.',
+  'Il suit le curseur Intensité. À confirmer avec le parfumeur.':
+    'Sie folgt dem Regler Intensität. Mit dem Parfümeur zu bestätigen.',
+  'Mention : {mention}': 'Kennzeichnung: {mention}',
+  '{ok} / {total} conformes': '{ok} / {total} konform',
+  '{count} à vérifier': '{count} zu prüfen',
+  '1 à vérifier': '1 zu prüfen',
+  '{count} alertes': '{count} Hinweise',
+  '1 alerte': '1 Hinweis',
+  'Largeur des colonnes : flèches gauche et droite, double-clic pour revenir':
+    'Spaltenbreite: Pfeiltasten links und rechts, Doppelklick zum Zurücksetzen',
 };

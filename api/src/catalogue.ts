@@ -34,6 +34,8 @@ export type Product = {
   // compatibilité, jamais sur le radar (ADR 0020)
   allergens?: string;
   certifications?: string[];
+  // ADR 0036 : la fourchette de dosage de la fiche (« 0,10 à 0,20 % »)
+  dosage?: string;
   priceEurKg?: number;
   moqKg?: number;
   leadTimeDays?: number;

@@ -252,6 +252,34 @@ describe('repli sur le pack de données Data (ADR 0027)', () => {
     });
   }
 
+  // #108 (A2) : les exemples de docs/PACK_TECH.md de l'équipe Data, écrits
+  // autrement que les briefs du cache (pack 1.3)
+  for (const [brief, client, universe, first] of [
+    ['arôme fraise pour yaourt', 'CL-002', 'flavor', 'PR-004'],
+    ['un arôme pour des chips au barbecue', 'CL-002', 'flavor', 'PR-016'],
+    ['parfum coco pour crème solaire', 'CL-001', 'fragrance', 'PR-028'],
+  ] as const) {
+    test(`service en panne : « ${brief} » trouve sa fiche dans le pack`, async (t) => {
+      t.mock.method(console, 'warn', () => undefined);
+      t.mock.method(console, 'log', () => undefined);
+      status = 503;
+      const { origin, sources } = await data.searchData(
+        brief,
+        client,
+        universe,
+      );
+      assert.equal(origin, 'cache');
+      const products = sources.filter(({ type }) => type === 'product');
+      assert.equal(products[0]?.productId, first);
+      // Toujours filtré pour le client, comme une vraie réponse
+      assert.ok(
+        sources
+          .filter(({ type }) => type !== 'product' && type !== 'raw_material')
+          .every(({ clientId }) => clientId === client),
+      );
+    });
+  }
+
   test('un brief sans rapport ne prend rien au pack, dans aucune langue', async (t) => {
     t.mock.method(console, 'warn', () => undefined);
     const log = t.mock.method(console, 'log', () => undefined);

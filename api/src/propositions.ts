@@ -9,9 +9,11 @@ import {
   type Universe,
 } from './catalogue.js';
 import { config } from './config.js';
+import { constraintsFirst, statedConstraints } from './constraints.js';
 import { type DataOrigin, type DataSource, searchData } from './data.js';
 import { db } from './db.js';
 import type { Lang } from './i18n.js';
+import { citedProduct, closestFirst, proximityNote } from './proximity.js';
 import { explainRanking, rankCatalogue } from './ranking.js';
 import type { Client } from './session.js';
 
@@ -20,7 +22,7 @@ export async function loadCatalogue(universe: Universe): Promise<Product[]> {
   const { rows } = await db.query(
     `SELECT id, reference, name, universe, family, profile, application, badges,
        status, status_note AS "statusNote", naturalness, intensity, allergens,
-       certifications,
+       certifications, dosage,
        price_eur_kg::float AS "priceEurKg", moq_kg::float AS "moqKg",
        lead_time_days AS "leadTimeDays", markets
      FROM products WHERE universe = $1 ORDER BY id`,
@@ -83,6 +85,12 @@ export async function buildPropositions(
   // ADR 0030 : les références du résultat de la conversation du pack, qui
   // respectent déjà les contraintes du client. Le classement les ordonne.
   only?: string[],
+  // ADR 0037 : le produit fini et les réponses du client, pour la règle des
+  // contraintes en repli
+  need?: {
+    application?: string | null;
+    qualification?: Record<string, unknown> | null;
+  },
 ): Promise<{
   universe: Universe;
   propositions: StoredProposition[];
@@ -96,7 +104,28 @@ export async function buildPropositions(
       ? all.filter((product) => only.includes(product.id))
       : all;
   const { origin, sources } = await searchData(brief, client.id, universe);
-  const ranked = rankCatalogue(brief, catalogue, sources).slice(0, 3);
+  const sorted = rankCatalogue(brief, catalogue, sources);
+  // ADR 0035 : « proche de Pêche Abricot FLV-208 ». Avec un résultat du pack,
+  // le produit cité passe en tête s'il en fait partie, puis les plus proches
+  // au goût.
+  const cited = only && only.length > 0 ? citedProduct(brief, all) : undefined;
+  const near = cited ? closestFirst(sorted, cited) : sorted;
+  // ADR 0037 : en repli, une référence qui ne tient pas une contrainte du
+  // client ne passe pas en tête s'il existe une référence conforme
+  const ranked = (
+    origin === 'live'
+      ? near
+      : constraintsFirst(
+          near,
+          statedConstraints(brief, universe, need?.qualification),
+          {
+            universe,
+            brief,
+            application: need?.application,
+            qualification: need?.qualification,
+          },
+        )
+  ).slice(0, 3);
   const products = ranked.map(({ product }) => product);
 
   let reasons = new Map<string, string>();
@@ -142,13 +171,20 @@ export async function buildPropositions(
   return {
     universe,
     search: origin,
-    propositions: ranked.map((entry) =>
-      defaultProposition(
+    propositions: ranked.map((entry) => {
+      const proposition = defaultProposition(
         entry.product,
         entry.matchScore,
         reasons.get(entry.product.id) ?? explainRanking(brief, entry, lang),
         lang,
-      ),
-    ),
+      );
+      // La proximité avec le produit cité ouvre « Pourquoi cette référence ? »
+      return cited
+        ? {
+            ...proposition,
+            reason: `${proximityNote(entry.product, cited, lang)} ${proposition.reason}`,
+          }
+        : proposition;
+    }),
   };
 }

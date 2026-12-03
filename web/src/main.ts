@@ -12,16 +12,23 @@ import {
 } from './alerts';
 import { emblem, fillBrandSlots, logotype } from './brand';
 import { icon, type IconName } from './icons';
-import { type SensoryPanel, sensoryPanel } from './radar';
+import {
+  dosageStart,
+  percent,
+  perUnit,
+  type SensoryPanel,
+  sensoryPanel,
+} from './radar';
 import {
   api,
   ApiError,
-  type Adjustments,
   type CatalogueItem,
   type Client,
   type Compatibility,
+  type ConversationNext,
   type ConversationNode,
   type ConversationQuestion,
+  type ConversationStep,
   type DataOrigin,
   type Order,
   type Project,
@@ -29,12 +36,14 @@ import {
   type Proposition,
   type Qualification,
   type Quote,
+  type SensoryNote,
   type Status,
   type Universe,
 } from './api';
 import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
   adjustmentsOf,
+  type AllAdjustments,
   DEFAULT_ADJUSTMENTS,
   divisionOf,
   examples,
@@ -43,7 +52,9 @@ import {
   formatEuros,
   formatKg,
   FREE_VERSIONS,
+  intensityLabels,
   levelIndex,
+  noteScales,
   orderStatusLabel,
   productStatusTag,
   productTypes,
@@ -130,7 +141,11 @@ type Chat = {
   messages: Message[];
   stage: number;
   brief: string;
+  // Le produit fini : une famille (« Boisson protéinée »), « Autre », ou un
+  // produit précis du pack (`autre:chips`, ADR 0034) avec son libellé dans
+  // chaque langue
   productType: string;
+  productLabel: Record<Lang, string> | null;
   answers: Qualification;
   // ADR 0030 : l'étape du pack en cours (question ou issue), dans les trois
   // langues, et les réponses déjà données, par clé de question
@@ -148,6 +163,7 @@ const newChat = (projectId: string | null = null): Chat => ({
   stage: 0,
   brief: '',
   productType: '',
+  productLabel: null,
   answers: {},
   pack: null,
   packAnswers: {},
@@ -566,6 +582,12 @@ function renderLogin() {
   const login = (account: string) =>
     run(null, '', async () => {
       await api('POST', '/session', { account });
+      // #102 : le client arrive sur son compte avec la barre repliée en rail
+      // d'icônes, pour choisir son univers sur tout l'écran. S'il la déplie,
+      // son choix tient jusqu'à la prochaine connexion, rechargement compris
+      // (ADR 0025).
+      state.menu.rail = true;
+      store(SIDEBAR_KEY, 'rail');
       await enter();
       state.project = null;
       state.universe = null;
@@ -1000,6 +1022,10 @@ fillBrandSlots();
 $('#menu-open').append(icon('menu'));
 $('#menu-open').addEventListener('click', openDrawer);
 $('#sidebar-backdrop').addEventListener('click', closeDrawer);
+// #113 : les valeurs du séparateur suivent la largeur de la fenêtre
+window.addEventListener('resize', () => {
+  if (state.step === 'affinage') syncSplitter();
+});
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (state.menu.settings) {
@@ -1130,12 +1156,27 @@ function transcript(project: Project): Message[] {
     }
   };
   exchange(1, project.application);
+  // ADR 0033 : les réponses que le brief donnait déjà sont redites en une
+  // phrase, juste avant la question suivante
+  let read: ConversationStep[] = [];
+  const noted = () => {
+    if (read.length === 0) return;
+    const answers = read.map(({ answer }) => answer);
+    messages.push({ from: 'ai', text: () => briefNoted(answers) });
+    read = [];
+  };
   for (const step of project.conversation?.steps ?? []) {
+    if (step.fromBrief) {
+      read.push(step);
+      continue;
+    }
+    noted();
     messages.push(
       { from: 'ai', text: step.question, why: () => step.why },
       { from: 'user', text: step.answer },
     );
   }
+  noted();
   const outcome = project.conversation?.outcome;
   if (outcome) messages.push({ from: 'ai', text: outcomeText(outcome) });
   QUALIFICATION_ORDER.forEach((key, index) => {
@@ -1185,24 +1226,36 @@ function outcomeText(node: ConversationNode): string {
 // ADR 0030 : l'étape suivante des questions du pack, demandée à l'API. Sans
 // conversation pour ce produit, ou sans réponse de l'API, la conversation
 // passe au marché, au volume et au lancement.
-async function askPack(prefix: () => string = () => '') {
+async function askPack(greeting: () => string = () => '') {
   const chat = state.chat;
-  let node: Record<Lang, ConversationNode> | null;
+  let next: ConversationNext;
   try {
-    ({ node } = await api<{ node: Record<Lang, ConversationNode> | null }>(
-      'POST',
-      '/conversation',
-      {
-        universe: universe(),
-        application: chat.productType,
-        answers: chat.packAnswers,
-      },
-    ));
+    // ADR 0033 : le brief part avec la demande ; ce qu'il dit déjà n'est
+    // pas redemandé
+    next = await api<ConversationNext>('POST', '/conversation', {
+      universe: universe(),
+      application: chat.productType,
+      answers: chat.packAnswers,
+      brief: chat.brief,
+    });
   } catch {
-    node = null;
+    next = { node: null, fromBrief: [] };
   }
   // Le client a recommencé une conversation entre-temps
   if (state.chat !== chat) return;
+  const { node } = next;
+  // Les réponses lues dans le brief s'ajoutent à celles du client, sans les
+  // écraser, et lui sont redites
+  const read = next.fromBrief.filter(
+    ({ key }) => chat.packAnswers[key] === undefined,
+  );
+  for (const { key, value } of read) {
+    chat.packAnswers = { ...chat.packAnswers, [key]: value };
+  }
+  const prefix = () => {
+    const noted = briefNoted(read.map(({ answer }) => answer[lang()]));
+    return `${greeting()}${noted ? `${noted} ` : ''}`;
+  };
   chat.pack = node;
   if (node?.fr.type === 'question') {
     const asked = node;
@@ -1227,6 +1280,23 @@ async function askPack(prefix: () => string = () => '') {
     }
   }
   renderIdee();
+}
+
+// ADR 0033 : les réponses aux questions du pack que le brief donnait déjà,
+// redites en une phrase
+function briefNoted(answers: string[]): string {
+  if (answers.length === 0) return '';
+  const shown = answers.map((answer) =>
+    lang() === 'de' ? answer : answer.charAt(0).toLowerCase() + answer.slice(1),
+  );
+  return answers.length === 1
+    ? t('Votre brief répond déjà à une question : {answer}.', {
+        answer: shown[0],
+      })
+    : t('Votre brief répond déjà à {count} questions : {list}.', {
+        count: answers.length,
+        list: shown.join(lang() === 'fr' ? ' ; ' : '; '),
+      });
 }
 
 // Le nombre de références qu'une réponse du pack laisse (ADR 0030)
@@ -1333,7 +1403,23 @@ function chatAnswer(value: string, label: string) {
         : undefined;
     };
     chat.messages.push({ from: 'user', text: () => shown() ?? label });
-    chat.packAnswers = { ...chat.packAnswers, [question.key]: value };
+    if (question.key === 'application') {
+      // ADR 0034 : le produit précis (« chips ») remplace « Autre », et sa
+      // conversation commence
+      chat.productType = value;
+      chat.productLabel = Object.fromEntries(
+        LANGUAGES.map(({ code }) => {
+          const node = asked[code];
+          const option =
+            node.type === 'question'
+              ? node.options.find((item) => item.value === value)
+              : undefined;
+          return [code, option?.label ?? label];
+        }),
+      ) as Record<Lang, string>;
+    } else {
+      chat.packAnswers = { ...chat.packAnswers, [question.key]: value };
+    }
     chat.pack = null;
     renderIdee();
     void askPack();
@@ -1406,12 +1492,19 @@ function chatSend(text: string) {
   }
 }
 
+// Le produit fini dans la langue du client : un produit précis du pack
+// garde le libellé de sa question (ADR 0034)
+function productName(chat: Chat): string {
+  if (!chat.productType.startsWith('autre:')) return t(chat.productType);
+  return chat.productLabel?.[lang()] ?? chat.productType.slice('autre:'.length);
+}
+
 // Le brief envoyé au classement : la phrase du client et son produit, dans
 // la langue du client (ADR 0025)
 function composedBrief(chat: Chat): string {
   // Le produit n'est ajouté que si la phrase ne le dit pas déjà
   const type = chat.productType;
-  const shown = lower(t(type));
+  const shown = lower(productName(chat));
   const said = chat.brief.toLowerCase();
   const product =
     type &&
@@ -1427,9 +1520,11 @@ function finishChat(event: Event) {
   const chat = state.chat;
   run(clicked(event), t('Analyse de votre besoin…'), async () => {
     // Le produit de la conversation sert au critère « application » (ADR 0020)
+    // ADR 0034 : un produit précis du pack s'enregistre sans son préfixe
+    // (« chips ») : c'est le mot des applications du catalogue
     const application =
       chat.productType && chat.productType !== 'Autre'
-        ? chat.productType
+        ? chat.productType.replace(/^autre:/, '')
         : undefined;
     // Les réponses partent avec le brief : la compatibilité, le radar et le
     // résultat du pack (ADR 0030) les connaissent dès la création
@@ -1866,9 +1961,10 @@ function openCatalogue(trigger: HTMLElement) {
 }
 
 function catalogueItem(item: CatalogueItem, dialog: HTMLDialogElement) {
-  // Le visuel de sa première note (ADR 0029), sinon une pastille de sa
-  // couleur
-  const [note] = sceneNotes(item.profile);
+  // Le premier visuel de ses notes (ADR 0029, #107), sinon une pastille de
+  // la couleur de sa première note
+  const notes = sceneNotes(item.profile);
+  const note = notes.find((candidate) => candidate.image) ?? notes[0];
   return h(
     'button',
     {
@@ -1974,6 +2070,29 @@ function proofsBlock(proposition: Proposition) {
         )
       : null,
     warningsBox(proposition),
+  );
+}
+
+// #108 (C2) : le brief couvre-t-il les causes de retouche observées sur les
+// échantillons ? L'état vient du résultat de la conversation du pack, et se
+// voit avant la commande d'échantillon, comme les alertes.
+function qualifiedBox(project: Project | null) {
+  const outcome = project?.conversation?.outcome;
+  if (outcome?.type !== 'result' || !outcome.qualification) return null;
+  const { qualified, message } = outcome.qualification;
+  // « Brief qualifié : un échantillon de 1 à 2 kg… » : le titre le dit déjà
+  const advice = outcome.sampleAdvice ?? '';
+  const colon = advice.indexOf(':');
+  const rest =
+    qualified && colon > 0 && colon < 40
+      ? advice.slice(colon + 1).trim()
+      : advice;
+  return h(
+    'div',
+    { class: qualified ? 'qualified-box is-qualified' : 'qualified-box' },
+    h('strong', {}, qualified ? t('Brief qualifié') : t('Brief à préciser')),
+    rest ? h('p', {}, rest.charAt(0).toUpperCase() + rest.slice(1)) : null,
+    message ? h('p', { class: 'muted small' }, message) : null,
   );
 }
 
@@ -2449,7 +2568,7 @@ function sideAssistant() {
 
 // --- 4. Affinage ---
 
-let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
+let adjustments: AllAdjustments = { ...DEFAULT_ADJUSTMENTS };
 // ADR 0032 : les réglages ne s'enregistrent qu'une fois un curseur touché ;
 // d'ici là, les curseurs suivent la référence choisie
 let touched = false;
@@ -2488,12 +2607,14 @@ function renderAffinage() {
         }),
       ),
     ),
+    // #113 : sur grand écran, deux colonnes qui défilent chacune de leur
+    // côté, et un séparateur qui règle leur largeur
     h(
       'div',
-      { class: 'stage-layout' },
+      { class: 'stage-layout tune-layout', style: splitStyle() },
       h(
         'section',
-        { class: 'stage is-tuned' },
+        { class: 'stage is-tuned', id: 'tune-stage' },
         scene(
           flavor
             ? t('Votre arôme prend forme · {name}', {
@@ -2505,41 +2626,22 @@ function renderAffinage() {
           proposition,
         ),
         sensory?.element,
-        proposition.compatibility
-          ? h(
-              'section',
-              { class: 'card compat-card', 'aria-label': t('Compatibilité') },
-              h('h2', {}, t('Compatibilité de la référence')),
-              h(
-                'p',
-                { class: 'muted small' },
-                t(
-                  'Critères à part du radar : ils ne changent pas le score sensoriel.',
-                ),
-              ),
-              compatibilityList(proposition.compatibility),
-              proofsBlock(proposition),
-            )
-          : null,
       ),
+      splitter(),
       h(
         'aside',
         { class: 'stage-panel' },
+        // #113 : l'intitulé sur une ligne, le nom de la référence en
+        // terracotta juste en dessous
         h(
-          'div',
-          {},
-          // #77 : le titre et le nom de la référence choisie, en italique
+          'header',
+          { class: 'tune-head' },
           h(
             'h1',
             { class: 'tune-title' },
             flavor ? t('Affinez votre arôme') : t('Affinez votre parfum'),
-            h(
-              'span',
-              { class: 'tune-ref' },
-              ' · ',
-              h('em', {}, proposition.product.name),
-            ),
           ),
+          h('p', { class: 'tune-name' }, proposition.product.name),
           h(
             'p',
             { class: 'muted small' },
@@ -2587,10 +2689,10 @@ function renderAffinage() {
             t('Règles des réglages'),
             flavor
               ? t(
-                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages',
+                  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour l’aromaticien, pas des dosages',
                 )
               : t(
-                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages',
+                  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour le parfumeur, pas des dosages',
                 ),
           ),
         ),
@@ -2601,6 +2703,37 @@ function renderAffinage() {
             slider(setting, editable),
           ),
         ),
+        // ADR 0036 (#106) : un curseur par note du profil, dès deux notes.
+        // Les notes s'équilibrent entre elles : leurs poids sont relatifs.
+        (project.sensory?.notes.length ?? 0) > 1
+          ? h(
+              'div',
+              { class: 'section-head' },
+              h('h2', {}, t('Vos notes')),
+              infoTip(
+                t('Équilibre des notes'),
+                flavor
+                  ? t(
+                      'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour l’aromaticien, pas une composition',
+                    )
+                  : t(
+                      'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour le parfumeur, pas une composition',
+                    ),
+              ),
+            )
+          : null,
+        (project.sensory?.notes.length ?? 0) > 1
+          ? h(
+              'div',
+              { class: 'sliders notes-sliders' },
+              ...project.sensory!.notes.map((note) =>
+                noteSlider(note, editable),
+              ),
+            )
+          : null,
+        proposition.compatibility
+          ? compatibilityAccordion(proposition, project)
+          : null,
         h(
           'div',
           { class: 'card soft profile', 'aria-live': 'polite' },
@@ -2641,6 +2774,193 @@ function renderAffinage() {
     ),
   );
   syncTuning();
+  syncSplitter();
+}
+
+// --- #113 : la compatibilité dépliable, et le séparateur des colonnes ---
+
+// Le résumé dit l'essentiel quand la section est repliée : critères
+// conformes, à vérifier, et alertes de la fiche
+function compatibilityAccordion(proposition: Proposition, project: Project) {
+  const { criteria } = proposition.compatibility!;
+  const ok = criteria.filter((criterion) => criterion.ok).length;
+  const ko = criteria.length - ok;
+  const alerts = proposition.proofs?.warnings.length ?? 0;
+  return h(
+    'details',
+    { class: 'card compat-card accordion' },
+    h(
+      'summary',
+      {},
+      h(
+        'span',
+        { class: 'accordion-text' },
+        h('strong', {}, t('Compatibilité de la référence')),
+        h(
+          'span',
+          { class: 'muted small' },
+          t(
+            'Critères à part du radar : ils ne changent pas le score sensoriel.',
+          ),
+        ),
+      ),
+      h(
+        'span',
+        { class: 'accordion-tags' },
+        h(
+          'span',
+          { class: ko === 0 ? 'tag-ok' : 'tag-neutral' },
+          t('{ok} / {total} conformes', { ok, total: criteria.length }),
+        ),
+        ko > 0
+          ? h(
+              'span',
+              { class: 'tag-ko' },
+              ko > 1
+                ? t('{count} à vérifier', { count: ko })
+                : t('1 à vérifier'),
+            )
+          : null,
+        alerts > 0
+          ? h(
+              'span',
+              { class: 'tag-ko' },
+              alerts > 1
+                ? t('{count} alertes', { count: alerts })
+                : t('1 alerte'),
+            )
+          : null,
+      ),
+      h('span', { class: 'accordion-chevron' }, icon('chevron')),
+    ),
+    h(
+      'div',
+      { class: 'accordion-body' },
+      compatibilityList(proposition.compatibility!),
+      proofsBlock(proposition),
+      qualifiedBox(project),
+    ),
+  );
+}
+
+// La largeur de la colonne de gauche, gardée dans le navigateur (un simple
+// confort, comme le thème). Sans choix, la colonne de droite garde 460 px.
+const SPLIT_KEY = 'gv-split';
+// La scène et le radar à gauche, les réglages à droite : leurs largeurs
+// minimales
+const STAGE_MIN = 360;
+const PANEL_MIN = 340;
+
+function splitStyle(): string | false {
+  const width = Number(stored(SPLIT_KEY));
+  return width > 0 ? `--split: ${width}px` : false;
+}
+
+function splitParts() {
+  const layout = view('affinage').querySelector<HTMLElement>('.tune-layout');
+  const stage = layout?.querySelector<HTMLElement>('.stage');
+  const handle = layout?.querySelector<HTMLElement>('.splitter');
+  if (!layout || !stage || !handle) return null;
+  const total = layout.getBoundingClientRect().width;
+  return {
+    layout,
+    stage,
+    handle,
+    total,
+    min: STAGE_MIN,
+    max: Math.max(STAGE_MIN, total - PANEL_MIN),
+  };
+}
+
+// Les valeurs du séparateur pour les lecteurs d'écran : la part de la
+// colonne de gauche, en %
+function syncSplitter() {
+  const parts = splitParts();
+  if (!parts || parts.total === 0) return;
+  const percent = (width: number) =>
+    String(Math.round((100 * width) / parts.total));
+  parts.handle.setAttribute('aria-valuemin', percent(parts.min));
+  parts.handle.setAttribute('aria-valuemax', percent(parts.max));
+  parts.handle.setAttribute(
+    'aria-valuenow',
+    percent(parts.stage.getBoundingClientRect().width),
+  );
+}
+
+// Une nouvelle largeur, bornée ; null revient à la largeur par défaut
+function setSplit(width: number | null) {
+  const parts = splitParts();
+  if (!parts) return;
+  if (width === null) {
+    parts.layout.style.removeProperty('--split');
+    store(SPLIT_KEY, '');
+  } else {
+    const bounded = Math.round(Math.min(parts.max, Math.max(parts.min, width)));
+    parts.layout.style.setProperty('--split', `${bounded}px`);
+    store(SPLIT_KEY, String(bounded));
+  }
+  syncSplitter();
+}
+
+// Comme le prototype : glisser, flèches (16 px, × 4 avec Maj), Début et Fin,
+// double-clic pour revenir à la largeur par défaut
+function splitter() {
+  const current = () => splitParts()?.stage.getBoundingClientRect().width ?? 0;
+  return h(
+    'div',
+    {
+      class: 'splitter',
+      role: 'separator',
+      tabindex: '0',
+      'aria-orientation': 'vertical',
+      'aria-controls': 'tune-stage',
+      'aria-label': t(
+        'Largeur des colonnes : flèches gauche et droite, double-clic pour revenir',
+      ),
+      keydown: (event: KeyboardEvent) => {
+        const parts = splitParts();
+        if (!parts) return;
+        const step = event.shiftKey ? 64 : 16;
+        const next =
+          event.key === 'ArrowLeft'
+            ? current() - step
+            : event.key === 'ArrowRight'
+              ? current() + step
+              : event.key === 'Home'
+                ? parts.min
+                : event.key === 'End'
+                  ? parts.max
+                  : undefined;
+        if (next === undefined) return;
+        event.preventDefault();
+        setSplit(next);
+      },
+      pointerdown: (event: PointerEvent) => {
+        if (event.button !== 0) return;
+        const handle = event.currentTarget as HTMLElement;
+        const parts = splitParts();
+        if (!parts) return;
+        event.preventDefault();
+        handle.setPointerCapture(event.pointerId);
+        parts.layout.classList.add('is-dragging');
+        const startX = event.clientX;
+        const startWidth = current();
+        const move = (next: PointerEvent) =>
+          setSplit(startWidth + next.clientX - startX);
+        const stop = () => {
+          parts.layout.classList.remove('is-dragging');
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', stop);
+          handle.removeEventListener('pointercancel', stop);
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', stop);
+        handle.addEventListener('pointercancel', stop);
+      },
+      dblclick: () => setSplit(null),
+    },
+    h('span', { class: 'grip', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+  );
 }
 
 // Un seul état, les réglages, pilote les curseurs, la scène, le radar et le
@@ -2648,9 +2968,20 @@ function renderAffinage() {
 function syncTuning() {
   const stage = view('affinage').querySelector<HTMLElement>('.stage');
   for (const setting of settingsFor(universe())) {
-    const level = levelIndex(setting, adjustments[setting.key]) / 2;
+    const level = levelIndex(setting, adjustments[setting.key]) / 4;
     stage?.style.setProperty(`--tune-${setting.key}`, String(level));
   }
+  // ADR 0036 : la taille de chaque sphère suit le poids relatif perçu de sa
+  // note. La scène montre les mêmes notes, dans le même ordre.
+  const notes = state.project?.sensory?.notes ?? [];
+  const scales = noteScales(
+    notes.map((note) => adjustments.notes[note.name] ?? note.level),
+  );
+  stage
+    ?.querySelectorAll<HTMLElement>('.scene-item')
+    .forEach((item, index) =>
+      item.style.setProperty('--note-scale', String(scales[index] ?? 1)),
+    );
   if (sensory && state.project?.sensory) {
     sensory.update(state.project.sensory, adjustments);
   }
@@ -2665,49 +2996,95 @@ function renderSynthesis() {
   $('#synthesis').replaceChildren(...synthesisItems());
 }
 
-function slider(setting: Setting, editable: boolean) {
-  const index = levelIndex(setting, adjustments[setting.key]);
-  const id = `slider-${setting.key}`;
-  const output = h('output', { for: id }, setting.levels[index].label);
+// Un curseur à cinq crans (ADR 0036) : son titre, le libellé du cran choisi,
+// les crans numérotés et les deux pôles
+function rangeControl(options: {
+  id: string;
+  title: string;
+  labels: string[];
+  ends: [string, string];
+  value: number;
+  editable: boolean;
+  change: (value: number) => void;
+}) {
+  const { id, title, labels, ends, editable, change } = options;
+  const shown = (value: number) => labels[Math.min(4, Math.max(0, value - 1))];
+  const output = h('output', { for: id }, shown(options.value));
   const input = h('input', {
     type: 'range',
     id,
-    min: '0',
-    max: '2',
+    min: '1',
+    max: '5',
     step: '1',
-    value: String(index),
+    value: String(options.value),
     disabled: !editable,
-    'aria-valuetext': setting.levels[index].label,
-    style: `--fill: ${index * 50}%`,
+    'aria-valuetext': shown(options.value),
+    style: `--fill: ${(options.value - 1) * 25}%`,
     input: () => {
-      const level = setting.levels[Number(input.value)];
-      adjustments = { ...adjustments, [setting.key]: level.value };
-      touched = true;
-      input.setAttribute('aria-valuetext', level.label);
-      input.style.setProperty('--fill', `${Number(input.value) * 50}%`);
-      output.textContent = level.label;
-      renderSynthesis();
-      syncTuning();
-      scheduleSave();
+      const value = Number(input.value);
+      input.setAttribute('aria-valuetext', shown(value));
+      input.style.setProperty('--fill', `${(value - 1) * 25}%`);
+      output.textContent = shown(value);
+      change(value);
     },
   });
   return h(
     'div',
     { class: 'slider' },
-    h(
-      'div',
-      { class: 'slider-head' },
-      h('label', { for: id }, setting.title),
-      output,
-    ),
+    h('div', { class: 'slider-head' }, h('label', { for: id }, title), output),
     input,
     h(
       'div',
+      { class: 'slider-ticks', 'aria-hidden': 'true' },
+      ...[1, 2, 3, 4, 5].map((step) => h('span', {}, String(step))),
+    ),
+    h(
+      'div',
       { class: 'slider-ends', 'aria-hidden': 'true' },
-      h('span', {}, setting.ends[0]),
-      h('span', {}, setting.ends[1]),
+      h('span', {}, ends[0]),
+      h('span', {}, ends[1]),
     ),
   );
+}
+
+// Un réglage modifié : la synthèse, la scène, le radar, le score et le dosage
+// suivent, puis l'enregistrement
+function tunedBy(next: AllAdjustments) {
+  adjustments = next;
+  touched = true;
+  renderSynthesis();
+  syncTuning();
+  scheduleSave();
+}
+
+function slider(setting: Setting, editable: boolean) {
+  return rangeControl({
+    id: `slider-${setting.key}`,
+    title: setting.title,
+    labels: setting.levels.map((level) => level.label),
+    ends: setting.ends,
+    value: setting.levels[levelIndex(setting, adjustments[setting.key])].value,
+    editable,
+    change: (value) => tunedBy({ ...adjustments, [setting.key]: value }),
+  });
+}
+
+// ADR 0036 : le cran d'une note du profil, de « Très discrète » à « Intense »
+function noteSlider(note: SensoryNote, editable: boolean) {
+  const labels = intensityLabels();
+  return rangeControl({
+    id: `note-${note.name.replace(/[^\p{L}\p{N}]+/gu, '-')}`,
+    title: note.name.charAt(0).toUpperCase() + note.name.slice(1),
+    labels,
+    ends: [labels[0], labels[4]],
+    value: adjustments.notes[note.name] ?? note.level,
+    editable,
+    change: (value) =>
+      tunedBy({
+        ...adjustments,
+        notes: { ...adjustments.notes, [note.name]: value },
+      }),
+  });
 }
 
 // Une question de qualification : des réponses en pastilles (boutons radio)
@@ -2863,6 +3240,8 @@ function summaryCard(project: Project) {
     [t('Projet'), project.name],
     [t('Référence choisie'), proposition ? productLabel(proposition) : null],
     [t('Vos orientations'), orientations],
+    // ADR 0036 : le dosage conseillé et la mention, sans composition
+    [t('Dosage conseillé'), dosageLine(project)],
     [t('Contrainte prioritaire'), answerLabel('constraint')],
     [t('Premier marché'), answerLabel('market')],
     [t('Volume annuel'), answerLabel('volume')],
@@ -2882,6 +3261,25 @@ function summaryCard(project: Project) {
     ),
     adjustable() ? back(t('Modifier'), 'affinage') : null,
   );
+}
+
+// ADR 0036 : « 0,25 % (2,5 g/kg) · fiche : 0,20 à 0,30 % · Arôme »
+function dosageLine(project: Project): string | null {
+  const dosage = project.sensory?.dosage;
+  const start = project.sensory
+    ? dosageStart(project.sensory, adjustmentsOf(project))
+    : undefined;
+  if (!dosage || start === undefined) return null;
+  return [
+    `${percent(start)} (${perUnit(start)} ${dosage.unit})`,
+    `${t('Fiche : {min} à {max}', {
+      min: percent(dosage.min),
+      max: percent(dosage.max),
+    })}${dosage.context ? ` ${dosage.context}` : ''}`,
+    project.sensory?.mention,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function offerCopy(project: Project) {
@@ -2946,7 +3344,8 @@ function renderEchantillon() {
         )
       : null,
     // ADR 0031 : les alertes de la référence, visibles avant la commande
-    // d'échantillon (condition de l'équipe Data)
+    // d'échantillon (condition de l'équipe Data), avec l'état du brief
+    qualifiedBox(project),
     warningsBox(proposition),
     h(
       'p',

@@ -1,6 +1,7 @@
 // Routes des projets (écrans 1 à 5). Chaque requête SQL filtre par client_id :
 // un projet d'un autre client est introuvable, donc 404 (ADR 0011).
 import { Router, type Response } from 'express';
+import { briefAnswers } from './brief-cues.js';
 import {
   glossaryOf,
   type Product,
@@ -16,7 +17,13 @@ import {
   projectCompatibility,
 } from './compatibility.js';
 import { config } from './config.js';
-import { type ConversationOutcome, outcomeOf, replay } from './conversation.js';
+import {
+  type ConversationOutcome,
+  markBriefSteps,
+  outcomeOf,
+  replay,
+  withoutBriefConflicts,
+} from './conversation.js';
 import { db } from './db.js';
 import { recordEvent, recordUnmet } from './events.js';
 import { type Lang, langOf } from './i18n.js';
@@ -31,7 +38,7 @@ import {
   parseQualification,
   type Qualification,
 } from './qualification.js';
-import { sensoryProfile } from './sensory.js';
+import { levelIndexOf, type SliderKey, sensoryProfile } from './sensory.js';
 import { clientOf } from './session.js';
 import {
   feeFor,
@@ -40,13 +47,36 @@ import {
   RECTIFICATION_DAYS,
 } from './versions.js';
 
-const ADJUSTMENTS = {
-  temperature: ['fresh', 'balanced', 'warm'],
-  sweetness: ['discreet', 'moderate', 'pronounced'],
-  naturalness: ['none', 'moderate', 'high'],
-} as const;
+// ADR 0036 : trois curseurs de style, de 1 à 5, et un cran de 1 à 5 par note
+// du profil. Un réglage enregistré avant, sur trois niveaux, se lit sur les
+// crans 1, 3 et 5.
+const SLIDERS: SliderKey[] = ['temperature', 'sweetness', 'naturalness'];
 
-type Adjustments = Partial<Record<keyof typeof ADJUSTMENTS, string>>;
+type Adjustments = Partial<Record<SliderKey, number>> & {
+  notes?: Record<string, number>;
+};
+
+const isLevel = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 5;
+
+// Les réglages enregistrés, en crans de 1 à 5
+function adjustmentsIn(
+  stored: Record<string, unknown> | null,
+): Adjustments | undefined {
+  if (!stored) return undefined;
+  const result: Adjustments = {};
+  for (const slider of SLIDERS) {
+    const index = levelIndexOf(slider, stored[slider]);
+    if (index !== undefined) result[slider] = index + 1;
+  }
+  const notes = stored.notes;
+  if (typeof notes === 'object' && notes !== null) {
+    result.notes = Object.fromEntries(
+      Object.entries(notes).filter(([, level]) => isLevel(level)),
+    );
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
 
 type ProjectRow = {
   id: string;
@@ -56,7 +86,7 @@ type ProjectRow = {
   brief: string;
   propositions: StoredProposition[];
   selected_product_id: string | null;
-  adjustments: Adjustments | null;
+  adjustments: Record<string, unknown> | null;
   qualification: Qualification | null;
   sample_terms: 'free' | 'paid' | null;
   status: string;
@@ -93,8 +123,13 @@ const needOf = (row: ProjectRow): Need => ({
 });
 
 // ADR 0030 : le produit fini de la conversation du pack est la famille de
-// l'application, donnée dans la conversation ou déduite du brief
-const familyOf = (need: Need) => applicationOf(need)?.family?.label;
+// l'application, donnée dans la conversation ou déduite du brief. ADR 0034 :
+// sans famille, le produit lui-même (« chips »), que le pack peut connaître
+// hors des familles.
+const familyOf = (need: Need) => {
+  const application = applicationOf(need);
+  return application?.family?.label ?? application?.label;
+};
 
 // L'issue de la conversation du pack pour ce besoin, si elle est atteinte
 const outcomeFor = (need: Need, lang: Lang = 'fr') =>
@@ -224,6 +259,7 @@ async function toProject(
     row.qualification,
     lang,
   );
+  const fromBrief = briefAnswers(row.brief, row.universe);
   return {
     id: row.id,
     name: row.name,
@@ -234,12 +270,20 @@ async function toProject(
     propositions,
     ...(application && { application: application.label }),
     compatibility: summary,
+    // Une issue atteinte sans question (un seul produit possible) compte
+    // aussi : ses preuves et son état « Brief qualifié » s'affichent
     ...(conversation &&
-      conversation.steps.length > 0 && {
+      (conversation.steps.length > 0 ||
+        conversation.node.type !== 'question') && {
         conversation: {
-          steps: conversation.steps,
+          // ADR 0033 : les réponses que le brief donnait déjà, signalées
+          steps: markBriefSteps(conversation.steps, fromBrief),
           ...(conversation.node.type !== 'question' && {
-            outcome: conversation.node,
+            outcome: withoutBriefConflicts(
+              conversation.node,
+              conversation.steps,
+              fromBrief,
+            ),
           }),
         },
       }),
@@ -252,7 +296,9 @@ async function toProject(
     ...(row.selected_product_id && {
       selectedProductId: row.selected_product_id,
     }),
-    ...(row.adjustments && { adjustments: row.adjustments }),
+    ...(adjustmentsIn(row.adjustments) && {
+      adjustments: adjustmentsIn(row.adjustments),
+    }),
     ...(row.qualification && { qualification: row.qualification }),
     ...(await offerOf(row, lang).then(
       (sampleOffer) => sampleOffer && { sampleOffer },
@@ -272,7 +318,9 @@ async function toProject(
         brief: row.brief,
         qualification: row.qualification,
         product: chosen,
-        adjustments: row.adjustments,
+        adjustments: adjustmentsIn(row.adjustments),
+        // ADR 0036 : l'unité du dosage suit le produit fini
+        application: application?.family?.label ?? application?.label,
         lang,
       }),
     }),
@@ -327,14 +375,32 @@ function parseBrief(body: unknown):
   };
 }
 
+// Un cran de 1 à 5 par curseur (un ancien niveau est encore accepté), et
+// au plus 8 notes nommées, de 1 à 5 chacune
 function parseAdjustments(value: unknown): Adjustments | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
+  const result: Adjustments = {};
   for (const [key, level] of Object.entries(value)) {
-    const levels: readonly string[] | undefined =
-      ADJUSTMENTS[key as keyof typeof ADJUSTMENTS];
-    if (!levels || !levels.includes(level)) return undefined;
+    if (key === 'notes') {
+      if (typeof level !== 'object' || level === null) return undefined;
+      const entries = Object.entries(level);
+      if (
+        entries.length > 8 ||
+        entries.some(
+          ([name, cran]) => !name.trim() || name.length > 80 || !isLevel(cran),
+        )
+      ) {
+        return undefined;
+      }
+      result.notes = Object.fromEntries(entries) as Record<string, number>;
+      continue;
+    }
+    if (!SLIDERS.includes(key as SliderKey)) return undefined;
+    const index = levelIndexOf(key as SliderKey, level);
+    if (index === undefined) return undefined;
+    result[key as SliderKey] = index + 1;
   }
-  return value;
+  return result;
 }
 
 // Nom par défaut d'un projet : le début du brief, coupé sur un mot
@@ -408,6 +474,7 @@ projects.post('/', async (req, res) => {
     universe,
     langOf(res),
     resultIds(outcome),
+    { application: parsed.application, qualification },
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
@@ -500,9 +567,11 @@ projects.patch('/:id', async (req, res) => {
         "Les réglages sont figés une fois l'étape suivante choisie",
       );
     }
+    // Les anciens niveaux enregistrés passent en crans ; les notes envoyées
+    // remplacent les précédentes
     set(
       'adjustments',
-      JSON.stringify({ ...project.adjustments, ...adjustments }),
+      JSON.stringify({ ...adjustmentsIn(project.adjustments), ...adjustments }),
       '::jsonb',
     );
   }
@@ -594,6 +663,7 @@ projects.post('/:id/propositions', async (req, res) => {
     universe,
     langOf(res),
     resultIds(outcome),
+    { application, qualification },
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
