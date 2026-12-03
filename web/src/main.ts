@@ -1022,6 +1022,10 @@ fillBrandSlots();
 $('#menu-open').append(icon('menu'));
 $('#menu-open').addEventListener('click', openDrawer);
 $('#sidebar-backdrop').addEventListener('click', closeDrawer);
+// #113 : les valeurs du séparateur suivent la largeur de la fenêtre
+window.addEventListener('resize', () => {
+  if (state.step === 'affinage') syncSplitter();
+});
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (state.menu.settings) {
@@ -2603,12 +2607,14 @@ function renderAffinage() {
         }),
       ),
     ),
+    // #113 : sur grand écran, deux colonnes qui défilent chacune de leur
+    // côté, et un séparateur qui règle leur largeur
     h(
       'div',
-      { class: 'stage-layout' },
+      { class: 'stage-layout tune-layout', style: splitStyle() },
       h(
         'section',
-        { class: 'stage is-tuned' },
+        { class: 'stage is-tuned', id: 'tune-stage' },
         scene(
           flavor
             ? t('Votre arôme prend forme · {name}', {
@@ -2620,42 +2626,22 @@ function renderAffinage() {
           proposition,
         ),
         sensory?.element,
-        proposition.compatibility
-          ? h(
-              'section',
-              { class: 'card compat-card', 'aria-label': t('Compatibilité') },
-              h('h2', {}, t('Compatibilité de la référence')),
-              h(
-                'p',
-                { class: 'muted small' },
-                t(
-                  'Critères à part du radar : ils ne changent pas le score sensoriel.',
-                ),
-              ),
-              compatibilityList(proposition.compatibility),
-              proofsBlock(proposition),
-              qualifiedBox(project),
-            )
-          : null,
       ),
+      splitter(),
       h(
         'aside',
         { class: 'stage-panel' },
+        // #113 : l'intitulé sur une ligne, le nom de la référence en
+        // terracotta juste en dessous
         h(
-          'div',
-          {},
-          // #77 : le titre et le nom de la référence choisie, en italique
+          'header',
+          { class: 'tune-head' },
           h(
             'h1',
             { class: 'tune-title' },
             flavor ? t('Affinez votre arôme') : t('Affinez votre parfum'),
-            h(
-              'span',
-              { class: 'tune-ref' },
-              ' · ',
-              h('em', {}, proposition.product.name),
-            ),
           ),
+          h('p', { class: 'tune-name' }, proposition.product.name),
           h(
             'p',
             { class: 'muted small' },
@@ -2745,6 +2731,9 @@ function renderAffinage() {
               ),
             )
           : null,
+        proposition.compatibility
+          ? compatibilityAccordion(proposition, project)
+          : null,
         h(
           'div',
           { class: 'card soft profile', 'aria-live': 'polite' },
@@ -2785,6 +2774,193 @@ function renderAffinage() {
     ),
   );
   syncTuning();
+  syncSplitter();
+}
+
+// --- #113 : la compatibilité dépliable, et le séparateur des colonnes ---
+
+// Le résumé dit l'essentiel quand la section est repliée : critères
+// conformes, à vérifier, et alertes de la fiche
+function compatibilityAccordion(proposition: Proposition, project: Project) {
+  const { criteria } = proposition.compatibility!;
+  const ok = criteria.filter((criterion) => criterion.ok).length;
+  const ko = criteria.length - ok;
+  const alerts = proposition.proofs?.warnings.length ?? 0;
+  return h(
+    'details',
+    { class: 'card compat-card accordion' },
+    h(
+      'summary',
+      {},
+      h(
+        'span',
+        { class: 'accordion-text' },
+        h('strong', {}, t('Compatibilité de la référence')),
+        h(
+          'span',
+          { class: 'muted small' },
+          t(
+            'Critères à part du radar : ils ne changent pas le score sensoriel.',
+          ),
+        ),
+      ),
+      h(
+        'span',
+        { class: 'accordion-tags' },
+        h(
+          'span',
+          { class: ko === 0 ? 'tag-ok' : 'tag-neutral' },
+          t('{ok} / {total} conformes', { ok, total: criteria.length }),
+        ),
+        ko > 0
+          ? h(
+              'span',
+              { class: 'tag-ko' },
+              ko > 1
+                ? t('{count} à vérifier', { count: ko })
+                : t('1 à vérifier'),
+            )
+          : null,
+        alerts > 0
+          ? h(
+              'span',
+              { class: 'tag-ko' },
+              alerts > 1
+                ? t('{count} alertes', { count: alerts })
+                : t('1 alerte'),
+            )
+          : null,
+      ),
+      h('span', { class: 'accordion-chevron' }, icon('chevron')),
+    ),
+    h(
+      'div',
+      { class: 'accordion-body' },
+      compatibilityList(proposition.compatibility!),
+      proofsBlock(proposition),
+      qualifiedBox(project),
+    ),
+  );
+}
+
+// La largeur de la colonne de gauche, gardée dans le navigateur (un simple
+// confort, comme le thème). Sans choix, la colonne de droite garde 460 px.
+const SPLIT_KEY = 'gv-split';
+// La scène et le radar à gauche, les réglages à droite : leurs largeurs
+// minimales
+const STAGE_MIN = 360;
+const PANEL_MIN = 340;
+
+function splitStyle(): string | false {
+  const width = Number(stored(SPLIT_KEY));
+  return width > 0 ? `--split: ${width}px` : false;
+}
+
+function splitParts() {
+  const layout = view('affinage').querySelector<HTMLElement>('.tune-layout');
+  const stage = layout?.querySelector<HTMLElement>('.stage');
+  const handle = layout?.querySelector<HTMLElement>('.splitter');
+  if (!layout || !stage || !handle) return null;
+  const total = layout.getBoundingClientRect().width;
+  return {
+    layout,
+    stage,
+    handle,
+    total,
+    min: STAGE_MIN,
+    max: Math.max(STAGE_MIN, total - PANEL_MIN),
+  };
+}
+
+// Les valeurs du séparateur pour les lecteurs d'écran : la part de la
+// colonne de gauche, en %
+function syncSplitter() {
+  const parts = splitParts();
+  if (!parts || parts.total === 0) return;
+  const percent = (width: number) =>
+    String(Math.round((100 * width) / parts.total));
+  parts.handle.setAttribute('aria-valuemin', percent(parts.min));
+  parts.handle.setAttribute('aria-valuemax', percent(parts.max));
+  parts.handle.setAttribute(
+    'aria-valuenow',
+    percent(parts.stage.getBoundingClientRect().width),
+  );
+}
+
+// Une nouvelle largeur, bornée ; null revient à la largeur par défaut
+function setSplit(width: number | null) {
+  const parts = splitParts();
+  if (!parts) return;
+  if (width === null) {
+    parts.layout.style.removeProperty('--split');
+    store(SPLIT_KEY, '');
+  } else {
+    const bounded = Math.round(Math.min(parts.max, Math.max(parts.min, width)));
+    parts.layout.style.setProperty('--split', `${bounded}px`);
+    store(SPLIT_KEY, String(bounded));
+  }
+  syncSplitter();
+}
+
+// Comme le prototype : glisser, flèches (16 px, × 4 avec Maj), Début et Fin,
+// double-clic pour revenir à la largeur par défaut
+function splitter() {
+  const current = () => splitParts()?.stage.getBoundingClientRect().width ?? 0;
+  return h(
+    'div',
+    {
+      class: 'splitter',
+      role: 'separator',
+      tabindex: '0',
+      'aria-orientation': 'vertical',
+      'aria-controls': 'tune-stage',
+      'aria-label': t(
+        'Largeur des colonnes : flèches gauche et droite, double-clic pour revenir',
+      ),
+      keydown: (event: KeyboardEvent) => {
+        const parts = splitParts();
+        if (!parts) return;
+        const step = event.shiftKey ? 64 : 16;
+        const next =
+          event.key === 'ArrowLeft'
+            ? current() - step
+            : event.key === 'ArrowRight'
+              ? current() + step
+              : event.key === 'Home'
+                ? parts.min
+                : event.key === 'End'
+                  ? parts.max
+                  : undefined;
+        if (next === undefined) return;
+        event.preventDefault();
+        setSplit(next);
+      },
+      pointerdown: (event: PointerEvent) => {
+        if (event.button !== 0) return;
+        const handle = event.currentTarget as HTMLElement;
+        const parts = splitParts();
+        if (!parts) return;
+        event.preventDefault();
+        handle.setPointerCapture(event.pointerId);
+        parts.layout.classList.add('is-dragging');
+        const startX = event.clientX;
+        const startWidth = current();
+        const move = (next: PointerEvent) =>
+          setSplit(startWidth + next.clientX - startX);
+        const stop = () => {
+          parts.layout.classList.remove('is-dragging');
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', stop);
+          handle.removeEventListener('pointercancel', stop);
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', stop);
+        handle.addEventListener('pointercancel', stop);
+      },
+      dblclick: () => setSplit(null),
+    },
+    h('span', { class: 'grip', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+  );
 }
 
 // Un seul état, les réglages, pilote les curseurs, la scène, le radar et le

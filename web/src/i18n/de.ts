@@ -125,7 +125,6 @@ export const DE: Record<string, string> = {
   'Écrire à l’assistant': 'Dem Assistenten schreiben',
   '← Revoir les propositions': '← Zurück zu den Vorschlägen',
   'Base : {product} · {project}': 'Grundlage: {product} · {project}',
-  Compatibilité: 'Kompatibilität',
   'Compatibilité de la référence': 'Kompatibilität der Referenz',
   'Critères à part du radar : ils ne changent pas le score sensoriel.':
     'Kriterien getrennt vom Radar: Sie ändern den sensorischen Score nicht.',
@@ -650,4 +649,11 @@ export const DE: Record<string, string> = {
   'Il suit le curseur Intensité. À confirmer avec le parfumeur.':
     'Sie folgt dem Regler Intensität. Mit dem Parfümeur zu bestätigen.',
   'Mention : {mention}': 'Kennzeichnung: {mention}',
+  '{ok} / {total} conformes': '{ok} / {total} konform',
+  '{count} à vérifier': '{count} zu prüfen',
+  '1 à vérifier': '1 zu prüfen',
+  '{count} alertes': '{count} Hinweise',
+  '1 alerte': '1 Hinweis',
+  'Largeur des colonnes : flèches gauche et droite, double-clic pour revenir':
+    'Spaltenbreite: Pfeiltasten links und rechts, Doppelklick zum Zurücksetzen',
 };

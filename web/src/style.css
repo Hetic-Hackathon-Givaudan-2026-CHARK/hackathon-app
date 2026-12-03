@@ -45,6 +45,8 @@
   --sidebar: #f4f4f4;
   --hover: #f3f2f0;
   --tag-bg: #fbf3ec;
+  /* #113 : le bord des encarts sur fond orange clair */
+  --warm-line: #f7e6d7;
   --pill: #f5f5f5;
   --pill-hover: #ebebeb;
   --dot-line: #cfc6b8;
@@ -91,6 +93,7 @@
     --sidebar: #1c1a19;
     --hover: #2e2a27;
     --tag-bg: #2b1d12;
+    --warm-line: #4a3626;
     --pill: #242220;
     --pill-hover: #2e2a27;
     --dot-line: #5a524b;
@@ -133,6 +136,7 @@
   --sidebar: #1c1a19;
   --hover: #2e2a27;
   --tag-bg: #2b1d12;
+  --warm-line: #4a3626;
   --pill: #242220;
   --pill-hover: #2e2a27;
   --dot-line: #5a524b;
@@ -1530,10 +1534,27 @@ html.has-modal {
   gap: 8px;
 }
 
-/* L'en-tête court de l'affinage (#77) : le nom de la référence en italique,
-   et les règles des réglages dans une info-bulle */
-.tune-ref {
-  font-weight: 400;
+/* L'en-tête de l'affinage (#77, #113) : l'intitulé sur une ligne, le nom de
+   la référence en terracotta juste en dessous */
+.tune-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tune-head .tune-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tune-name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--accent-link);
 }
 
 .section-head {
@@ -2554,6 +2575,238 @@ input[type='range']:disabled {
 
 .compat-card h2 {
   font-size: 18px;
+}
+
+/* #113 : la compatibilité, repliable ; le résumé dit l'essentiel */
+.accordion {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+
+.accordion summary {
+  min-height: 44px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'text chevron'
+    'tags tags';
+  align-items: start;
+  gap: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion summary:hover {
+  background: var(--hover);
+}
+
+.accordion[open] summary {
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 12px 12px 0 0;
+}
+
+.accordion-text {
+  grid-area: text;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.accordion-tags {
+  grid-area: tags;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.accordion-tags span {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.accordion-tags .tag-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.accordion-tags .tag-neutral {
+  background: var(--soft);
+  color: var(--muted);
+}
+
+.accordion-tags .tag-ko {
+  background: var(--tag-bg);
+  color: var(--accent-text);
+}
+
+.accordion-chevron {
+  grid-area: chevron;
+  display: grid;
+  place-items: center;
+  transition: transform 0.2s;
+}
+
+.accordion[open] .accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.accordion-body {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* #113 : le brief ajusté et l'encart de l'assistant, sur fond orange clair,
+   en bas de la colonne des réglages */
+.stage-panel .profile,
+.stage-panel .tip {
+  border: 1px solid var(--warm-line);
+  background: var(--tag-bg);
+}
+
+/* --- #113 : sur grand écran, l'affinage tient dans la fenêtre. La scène et
+   le radar à gauche, les réglages à droite : chaque colonne défile de son
+   côté, et un séparateur règle leurs largeurs. --- */
+.splitter {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .workspace:has(#view-affinage:not([hidden])) {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .workspace:has(#view-affinage:not([hidden])) > main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #view-affinage:not([hidden]) {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tune-layout {
+    flex: 1;
+    min-height: 0;
+    flex-wrap: nowrap;
+  }
+
+  .tune-layout > .stage {
+    flex: 0 0 var(--split, calc(100% - 460px));
+    min-width: 360px;
+    max-width: calc(100% - 340px);
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .tune-layout > .stage-panel {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    max-height: none;
+    border-left: none;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .splitter {
+    position: relative;
+    z-index: 3;
+    flex: 0 0 12px;
+    margin: 0 -6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .splitter::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: var(--line-soft);
+    transition:
+      background-color 0.2s,
+      width 0.2s;
+  }
+
+  .splitter .grip {
+    position: relative;
+    width: 8px;
+    height: 40px;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .splitter .grip i {
+    width: 2px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--muted);
+  }
+
+  .splitter:hover::before,
+  .tune-layout.is-dragging .splitter::before {
+    width: 2px;
+    background: var(--accent);
+  }
+
+  .splitter:hover .grip,
+  .tune-layout.is-dragging .splitter .grip {
+    border-color: var(--accent);
+  }
+
+  .splitter:focus-visible {
+    outline: none;
+  }
+
+  .splitter:focus-visible .grip {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .tune-layout.is-dragging {
+    cursor: col-resize;
+    user-select: none;
+  }
+
+  .tune-layout.is-dragging * {
+    transition: none !important;
+  }
 }
 
 .unmet {
