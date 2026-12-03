@@ -25,6 +25,7 @@ const PATHS = {
   ],
   menu: ['M4 6h16M4 12h16M4 18h16'],
   close: ['M18 6 6 18M6 6l12 12'],
+  chevron: ['m6 9 6 6 6-6'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof PATHS;

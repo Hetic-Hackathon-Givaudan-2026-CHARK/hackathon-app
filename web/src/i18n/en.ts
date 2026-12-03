@@ -123,12 +123,9 @@ export const EN: Record<string, string> = {
   'Écrire à l’assistant': 'Write to the assistant',
   '← Revoir les propositions': '← Back to the proposals',
   'Base : {product} · {project}': 'Based on: {product} · {project}',
-  Compatibilité: 'Compatibility',
   'Compatibilité de la référence': 'Compatibility of the reference',
   'Critères à part du radar : ils ne changent pas le score sensoriel.':
     'Criteria kept apart from the radar: they don’t change the sensory score.',
-  'Affinez votre arôme': 'Fine-tune your flavour',
-  'Affinez votre parfum': 'Fine-tune your fragrance',
   'La suite du projet est lancée : ces réglages sont figés.':
     'The next stage of the project has started: these settings are locked.',
   'Il nous manque {count} réponses': '{count} answers missing',
@@ -643,4 +640,13 @@ export const EN: Record<string, string> = {
   'Il suit le curseur Intensité. À confirmer avec le parfumeur.':
     'It follows the Intensity slider. To be confirmed with the perfumer.',
   'Mention : {mention}': 'Label claim: {mention}',
+  'Affinez votre arôme': 'Refine your flavour',
+  'Affinez votre parfum': 'Refine your fragrance',
+  '{ok} / {total} conformes': '{ok} / {total} compliant',
+  '{count} à vérifier': '{count} to check',
+  '1 à vérifier': '1 to check',
+  '{count} alertes': '{count} alerts',
+  '1 alerte': '1 alert',
+  'Largeur des colonnes : flèches gauche et droite, double-clic pour revenir':
+    'Column width: left and right arrows, double-click to reset',
 };
