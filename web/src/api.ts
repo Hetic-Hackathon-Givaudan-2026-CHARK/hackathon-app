@@ -1,7 +1,7 @@
 // Types et appels du contrat openapi.yaml. Le navigateur ne parle qu'à /api
 // (ADR 0007) et n'envoie jamais d'identifiant de client : la session est dans
 // un cookie HttpOnly posé par l'API (ADR 0011).
-import { lang, t } from './i18n';
+import { type Lang, lang, t } from './i18n';
 
 export type Universe = 'fragrance' | 'flavor';
 
@@ -126,6 +126,9 @@ export type ConversationResult = {
     warnings: string[];
     orderable: boolean;
   }[];
+  // #108 : le brief couvre-t-il les causes de retouche des échantillons ?
+  qualification?: { qualified: boolean; message: string; openRisks: string[] };
+  sampleAdvice?: string;
   complement?: { productId: string; name: string; explanation: string };
 };
 
@@ -134,15 +137,32 @@ export type ConversationExpert = {
   summary: string;
   message: string;
   unmetReason: UnmetReason;
-  alternatives: { productId: string; text: string }[];
+  alternatives: { productId: string; text: string; without?: string }[];
 };
 
 export type ConversationNode =
   ConversationQuestion | ConversationResult | ConversationExpert;
 
+// ADR 0033 : une réponse lue dans le brief (`fromBrief`) n'a pas été posée
+export type ConversationStep = {
+  key: string;
+  question: string;
+  why: string;
+  value: string;
+  answer: string;
+  fromBrief?: boolean;
+};
+
 export type ProjectConversation = {
-  steps: { key: string; question: string; why: string; answer: string }[];
+  steps: ConversationStep[];
   outcome?: ConversationResult | ConversationExpert;
+};
+
+// La réponse de POST /api/conversation : l'étape suivante dans les trois
+// langues, et les réponses lues dans le brief qui ont servi (ADR 0033)
+export type ConversationNext = {
+  node: Record<Lang, ConversationNode> | null;
+  fromBrief: { key: string; value: string; answer: Record<Lang, string> }[];
 };
 
 export type SampleOffer = {

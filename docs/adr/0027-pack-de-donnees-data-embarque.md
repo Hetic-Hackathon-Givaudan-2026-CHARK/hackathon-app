@@ -30,14 +30,14 @@ Nous choisissons l'option 1.
 
 **Le fichier :** `docs/contrats/chark_data_pack.json`, copie à l'octet près du fichier de l'équipe Data.
 
-- Version **1.1**, empreinte SHA-256 `61a8988464c8cdf28a8667178b41c607d534b737e1973cc3b9c9e215bd5e5cd7`, calculée sur le fichier tel que GitHub le sert (fins de ligne LF). Une copie Windows en CRLF donne une autre empreinte : seule celle-ci fait foi.
+- Version **1.3** (#108, 2026-12-03), empreinte SHA-256 `8a33770a99bf430d6970bffbdd4ec677fb5a64482d9fd9ef0b3156e334f1bd46`, calculée sur le fichier tel que GitHub le sert (fins de ligne LF). Une copie Windows en CRLF donne une autre empreinte : seule celle-ci fait foi. La version 1.1 (`61a89884…`) a servi du 2 au 3 décembre.
 - Il est exclu de Prettier (`.prettierignore`), qui le reformaterait.
 - `api/test/pack.test.ts` vérifie l'empreinte et la version : un fichier modifié ou reformaté fait échouer la CI.
 - Il remplace `docs/contrats/data-search-cache.json`, la copie allégée de #80.
 
 **Le chargement :** `api/src/pack.ts` lit le pack une seule fois, au démarrage de l'API (environ 0,3 s et 36 Mo de mémoire), avec un type TypeScript.
 
-- Le journal affiche « Pack de données Data 1.1 : 362 recherches précalculées ».
+- Le journal affiche « Pack de données Data 1.3 : 362 recherches précalculées ».
 - Un pack absent ou illisible n'arrête pas l'API : on retombe sur le classement par les mots du brief.
 - `DATA_PACK_FILE` change le chemin du fichier.
 

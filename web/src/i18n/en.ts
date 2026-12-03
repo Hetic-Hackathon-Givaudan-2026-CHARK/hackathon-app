@@ -603,4 +603,10 @@ export const EN: Record<string, string> = {
   'Cache Data · service hors ligne': 'Data cache · service offline',
   'Mots du brief · service Data hors ligne':
     'Brief keywords · Data service offline',
+  'Votre brief répond déjà à une question : {answer}.':
+    'Your brief already answers one question: {answer}.',
+  'Votre brief répond déjà à {count} questions : {list}.':
+    'Your brief already answers {count} questions: {list}.',
+  'Brief qualifié': 'Qualified brief',
+  'Brief à préciser': 'Brief to be clarified',
 };

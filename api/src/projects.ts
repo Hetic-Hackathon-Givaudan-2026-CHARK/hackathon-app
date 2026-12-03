@@ -1,6 +1,7 @@
 // Routes des projets (écrans 1 à 5). Chaque requête SQL filtre par client_id :
 // un projet d'un autre client est introuvable, donc 404 (ADR 0011).
 import { Router, type Response } from 'express';
+import { briefAnswers } from './brief-cues.js';
 import {
   glossaryOf,
   type Product,
@@ -16,7 +17,13 @@ import {
   projectCompatibility,
 } from './compatibility.js';
 import { config } from './config.js';
-import { type ConversationOutcome, outcomeOf, replay } from './conversation.js';
+import {
+  type ConversationOutcome,
+  markBriefSteps,
+  outcomeOf,
+  replay,
+  withoutBriefConflicts,
+} from './conversation.js';
 import { db } from './db.js';
 import { recordEvent, recordUnmet } from './events.js';
 import { type Lang, langOf } from './i18n.js';
@@ -93,8 +100,13 @@ const needOf = (row: ProjectRow): Need => ({
 });
 
 // ADR 0030 : le produit fini de la conversation du pack est la famille de
-// l'application, donnée dans la conversation ou déduite du brief
-const familyOf = (need: Need) => applicationOf(need)?.family?.label;
+// l'application, donnée dans la conversation ou déduite du brief. ADR 0034 :
+// sans famille, le produit lui-même (« chips »), que le pack peut connaître
+// hors des familles.
+const familyOf = (need: Need) => {
+  const application = applicationOf(need);
+  return application?.family?.label ?? application?.label;
+};
 
 // L'issue de la conversation du pack pour ce besoin, si elle est atteinte
 const outcomeFor = (need: Need, lang: Lang = 'fr') =>
@@ -224,6 +236,7 @@ async function toProject(
     row.qualification,
     lang,
   );
+  const fromBrief = briefAnswers(row.brief, row.universe);
   return {
     id: row.id,
     name: row.name,
@@ -234,12 +247,20 @@ async function toProject(
     propositions,
     ...(application && { application: application.label }),
     compatibility: summary,
+    // Une issue atteinte sans question (un seul produit possible) compte
+    // aussi : ses preuves et son état « Brief qualifié » s'affichent
     ...(conversation &&
-      conversation.steps.length > 0 && {
+      (conversation.steps.length > 0 ||
+        conversation.node.type !== 'question') && {
         conversation: {
-          steps: conversation.steps,
+          // ADR 0033 : les réponses que le brief donnait déjà, signalées
+          steps: markBriefSteps(conversation.steps, fromBrief),
           ...(conversation.node.type !== 'question' && {
-            outcome: conversation.node,
+            outcome: withoutBriefConflicts(
+              conversation.node,
+              conversation.steps,
+              fromBrief,
+            ),
           }),
         },
       }),

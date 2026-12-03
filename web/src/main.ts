@@ -20,8 +20,10 @@ import {
   type CatalogueItem,
   type Client,
   type Compatibility,
+  type ConversationNext,
   type ConversationNode,
   type ConversationQuestion,
+  type ConversationStep,
   type DataOrigin,
   type Order,
   type Project,
@@ -130,7 +132,11 @@ type Chat = {
   messages: Message[];
   stage: number;
   brief: string;
+  // Le produit fini : une famille (« Boisson protéinée »), « Autre », ou un
+  // produit précis du pack (`autre:chips`, ADR 0034) avec son libellé dans
+  // chaque langue
   productType: string;
+  productLabel: Record<Lang, string> | null;
   answers: Qualification;
   // ADR 0030 : l'étape du pack en cours (question ou issue), dans les trois
   // langues, et les réponses déjà données, par clé de question
@@ -148,6 +154,7 @@ const newChat = (projectId: string | null = null): Chat => ({
   stage: 0,
   brief: '',
   productType: '',
+  productLabel: null,
   answers: {},
   pack: null,
   packAnswers: {},
@@ -1136,12 +1143,27 @@ function transcript(project: Project): Message[] {
     }
   };
   exchange(1, project.application);
+  // ADR 0033 : les réponses que le brief donnait déjà sont redites en une
+  // phrase, juste avant la question suivante
+  let read: ConversationStep[] = [];
+  const noted = () => {
+    if (read.length === 0) return;
+    const answers = read.map(({ answer }) => answer);
+    messages.push({ from: 'ai', text: () => briefNoted(answers) });
+    read = [];
+  };
   for (const step of project.conversation?.steps ?? []) {
+    if (step.fromBrief) {
+      read.push(step);
+      continue;
+    }
+    noted();
     messages.push(
       { from: 'ai', text: step.question, why: () => step.why },
       { from: 'user', text: step.answer },
     );
   }
+  noted();
   const outcome = project.conversation?.outcome;
   if (outcome) messages.push({ from: 'ai', text: outcomeText(outcome) });
   QUALIFICATION_ORDER.forEach((key, index) => {
@@ -1191,24 +1213,36 @@ function outcomeText(node: ConversationNode): string {
 // ADR 0030 : l'étape suivante des questions du pack, demandée à l'API. Sans
 // conversation pour ce produit, ou sans réponse de l'API, la conversation
 // passe au marché, au volume et au lancement.
-async function askPack(prefix: () => string = () => '') {
+async function askPack(greeting: () => string = () => '') {
   const chat = state.chat;
-  let node: Record<Lang, ConversationNode> | null;
+  let next: ConversationNext;
   try {
-    ({ node } = await api<{ node: Record<Lang, ConversationNode> | null }>(
-      'POST',
-      '/conversation',
-      {
-        universe: universe(),
-        application: chat.productType,
-        answers: chat.packAnswers,
-      },
-    ));
+    // ADR 0033 : le brief part avec la demande ; ce qu'il dit déjà n'est
+    // pas redemandé
+    next = await api<ConversationNext>('POST', '/conversation', {
+      universe: universe(),
+      application: chat.productType,
+      answers: chat.packAnswers,
+      brief: chat.brief,
+    });
   } catch {
-    node = null;
+    next = { node: null, fromBrief: [] };
   }
   // Le client a recommencé une conversation entre-temps
   if (state.chat !== chat) return;
+  const { node } = next;
+  // Les réponses lues dans le brief s'ajoutent à celles du client, sans les
+  // écraser, et lui sont redites
+  const read = next.fromBrief.filter(
+    ({ key }) => chat.packAnswers[key] === undefined,
+  );
+  for (const { key, value } of read) {
+    chat.packAnswers = { ...chat.packAnswers, [key]: value };
+  }
+  const prefix = () => {
+    const noted = briefNoted(read.map(({ answer }) => answer[lang()]));
+    return `${greeting()}${noted ? `${noted} ` : ''}`;
+  };
   chat.pack = node;
   if (node?.fr.type === 'question') {
     const asked = node;
@@ -1233,6 +1267,23 @@ async function askPack(prefix: () => string = () => '') {
     }
   }
   renderIdee();
+}
+
+// ADR 0033 : les réponses aux questions du pack que le brief donnait déjà,
+// redites en une phrase
+function briefNoted(answers: string[]): string {
+  if (answers.length === 0) return '';
+  const shown = answers.map((answer) =>
+    lang() === 'de' ? answer : answer.charAt(0).toLowerCase() + answer.slice(1),
+  );
+  return answers.length === 1
+    ? t('Votre brief répond déjà à une question : {answer}.', {
+        answer: shown[0],
+      })
+    : t('Votre brief répond déjà à {count} questions : {list}.', {
+        count: answers.length,
+        list: shown.join(lang() === 'fr' ? ' ; ' : '; '),
+      });
 }
 
 // Le nombre de références qu'une réponse du pack laisse (ADR 0030)
@@ -1339,7 +1390,23 @@ function chatAnswer(value: string, label: string) {
         : undefined;
     };
     chat.messages.push({ from: 'user', text: () => shown() ?? label });
-    chat.packAnswers = { ...chat.packAnswers, [question.key]: value };
+    if (question.key === 'application') {
+      // ADR 0034 : le produit précis (« chips ») remplace « Autre », et sa
+      // conversation commence
+      chat.productType = value;
+      chat.productLabel = Object.fromEntries(
+        LANGUAGES.map(({ code }) => {
+          const node = asked[code];
+          const option =
+            node.type === 'question'
+              ? node.options.find((item) => item.value === value)
+              : undefined;
+          return [code, option?.label ?? label];
+        }),
+      ) as Record<Lang, string>;
+    } else {
+      chat.packAnswers = { ...chat.packAnswers, [question.key]: value };
+    }
     chat.pack = null;
     renderIdee();
     void askPack();
@@ -1412,12 +1479,19 @@ function chatSend(text: string) {
   }
 }
 
+// Le produit fini dans la langue du client : un produit précis du pack
+// garde le libellé de sa question (ADR 0034)
+function productName(chat: Chat): string {
+  if (!chat.productType.startsWith('autre:')) return t(chat.productType);
+  return chat.productLabel?.[lang()] ?? chat.productType.slice('autre:'.length);
+}
+
 // Le brief envoyé au classement : la phrase du client et son produit, dans
 // la langue du client (ADR 0025)
 function composedBrief(chat: Chat): string {
   // Le produit n'est ajouté que si la phrase ne le dit pas déjà
   const type = chat.productType;
-  const shown = lower(t(type));
+  const shown = lower(productName(chat));
   const said = chat.brief.toLowerCase();
   const product =
     type &&
@@ -1433,9 +1507,11 @@ function finishChat(event: Event) {
   const chat = state.chat;
   run(clicked(event), t('Analyse de votre besoin…'), async () => {
     // Le produit de la conversation sert au critère « application » (ADR 0020)
+    // ADR 0034 : un produit précis du pack s'enregistre sans son préfixe
+    // (« chips ») : c'est le mot des applications du catalogue
     const application =
       chat.productType && chat.productType !== 'Autre'
-        ? chat.productType
+        ? chat.productType.replace(/^autre:/, '')
         : undefined;
     // Les réponses partent avec le brief : la compatibilité, le radar et le
     // résultat du pack (ADR 0030) les connaissent dès la création
@@ -1984,6 +2060,29 @@ function proofsBlock(proposition: Proposition) {
   );
 }
 
+// #108 (C2) : le brief couvre-t-il les causes de retouche observées sur les
+// échantillons ? L'état vient du résultat de la conversation du pack, et se
+// voit avant la commande d'échantillon, comme les alertes.
+function qualifiedBox(project: Project | null) {
+  const outcome = project?.conversation?.outcome;
+  if (outcome?.type !== 'result' || !outcome.qualification) return null;
+  const { qualified, message } = outcome.qualification;
+  // « Brief qualifié : un échantillon de 1 à 2 kg… » : le titre le dit déjà
+  const advice = outcome.sampleAdvice ?? '';
+  const colon = advice.indexOf(':');
+  const rest =
+    qualified && colon > 0 && colon < 40
+      ? advice.slice(colon + 1).trim()
+      : advice;
+  return h(
+    'div',
+    { class: qualified ? 'qualified-box is-qualified' : 'qualified-box' },
+    h('strong', {}, qualified ? t('Brief qualifié') : t('Brief à préciser')),
+    rest ? h('p', {}, rest.charAt(0).toUpperCase() + rest.slice(1)) : null,
+    message ? h('p', { class: 'muted small' }, message) : null,
+  );
+}
+
 function warningsBox(proposition: Proposition | undefined) {
   const warnings = proposition?.proofs?.warnings ?? [];
   if (warnings.length === 0) return null;
@@ -2526,6 +2625,7 @@ function renderAffinage() {
               ),
               compatibilityList(proposition.compatibility),
               proofsBlock(proposition),
+              qualifiedBox(project),
             )
           : null,
       ),
@@ -2953,7 +3053,8 @@ function renderEchantillon() {
         )
       : null,
     // ADR 0031 : les alertes de la référence, visibles avant la commande
-    // d'échantillon (condition de l'équipe Data)
+    // d'échantillon (condition de l'équipe Data), avec l'état du brief
+    qualifiedBox(project),
     warningsBox(proposition),
     h(
       'p',

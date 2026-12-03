@@ -2910,6 +2910,32 @@ input[type='range']:disabled {
   font-size: 14px;
 }
 
+/* #108 : l'état « Brief qualifié » du résultat du pack, avant l'échantillon */
+.qualified-box {
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-left-width: 4px;
+  border-radius: 4px;
+  background: var(--tag-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.qualified-box.is-qualified {
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.qualified-box.is-qualified strong {
+  color: var(--ok);
+}
+
+.qualified-box p {
+  margin: 0;
+}
+
 /* Envoi d'une demande échoué (#78) : le message et « Réessayer » */
 .error-box {
   padding: 12px 16px;

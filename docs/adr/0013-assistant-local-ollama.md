@@ -1,6 +1,6 @@
 # 0013. L'assistant tourne en local avec Ollama : la recherche Data classe les références, le LLM les explique
 
-- Statut : acceptée pour le classement ; partie LLM remplacée par [0023](0023-pas-de-llm-cote-tech.md)
+- Statut : acceptée pour le classement ; partie LLM remplacée par [0023](0023-pas-de-llm-cote-tech.md) ; ordre d'un résultat quand le brief cite une référence précisé par [0035](0035-un-produit-cite-passe-en-tete.md)
 - Date : 2026-11-12
 - Décideurs : Bryan (tech)
 
