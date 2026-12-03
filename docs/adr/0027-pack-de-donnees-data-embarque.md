@@ -1,6 +1,6 @@
 # 0027. Le pack de données de l'équipe Data est embarqué dans l'API, en repli de sa recherche
 
-- Statut : acceptée
+- Statut : acceptée ; ordre du repli précisé par [0037](0037-en-repli-les-contraintes-du-client-tiennent-la-tete.md)
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), équipe Data
 

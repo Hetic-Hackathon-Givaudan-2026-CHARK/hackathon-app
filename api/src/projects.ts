@@ -474,6 +474,7 @@ projects.post('/', async (req, res) => {
     universe,
     langOf(res),
     resultIds(outcome),
+    { application: parsed.application, qualification },
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });
@@ -662,6 +663,7 @@ projects.post('/:id/propositions', async (req, res) => {
     universe,
     langOf(res),
     resultIds(outcome),
+    { application, qualification },
   );
   if (propositions.length === 0) {
     return res.status(502).json({ error: 'Aucune proposition exploitable' });

@@ -271,3 +271,21 @@ describe('PATCH des réglages (ADR 0036)', () => {
     }
   });
 });
+
+describe('ADR 0037 : en repli, une contrainte du client est tenue en tête', () => {
+  test('vanille, yaourt bio sans lactose : Pêche Abricot en tête, jamais Vanille Bourbon Crème', async () => {
+    const project = await create({
+      brief: 'Je cherche un arôme vanille pour un yaourt bio sans lactose',
+      universe: 'flavor',
+      application: 'Produit laitier',
+      qualification: {
+        profil: 'Gourmand',
+        procede: 'peu_importe',
+        allergenes: 'lait',
+      },
+    });
+    // Le service Data est coupé dans ce test : la recherche vient du pack
+    assert.notEqual(references(project)[0], 'FLV-203');
+    assert.equal(references(project)[0], 'FLV-208');
+  });
+});

@@ -376,7 +376,11 @@ type PackCodes = {
 // Une référence tient-elle une contrainte du brief ? Seules la certification
 // et les allergènes se vérifient sur les codes de la fiche ; une autre clé
 // (procédé, marché…) ne fait rien écarter.
-function holds(productId: string, key: string, value: string): boolean {
+export function holdsConstraint(
+  productId: string,
+  key: string,
+  value: string,
+): boolean {
   const codes = dataPack()?.catalogue[productId] as PackCodes | undefined;
   if (!codes || value === 'peu_importe') return true;
   if (key === 'certification') {
@@ -410,7 +414,8 @@ export function withoutBriefConflicts(
     ...node,
     alternatives: node.alternatives.filter(({ productId, without }) =>
       pending.every(
-        ([key, value]) => key === without || holds(productId, key, value),
+        ([key, value]) =>
+          key === without || holdsConstraint(productId, key, value),
       ),
     ),
   };
