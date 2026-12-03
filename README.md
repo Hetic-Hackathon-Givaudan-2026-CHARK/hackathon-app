@@ -106,7 +106,7 @@ L'interface suit le prototype haute fidélité de l'équipe produit ([ADR 0018](
 - au milieu : les conversations, une par projet. Un clic rouvre le projet à son étape, et « Votre idée » retrace l'échange ;
 - en bas : Mode sombre (par défaut, le thème du système), Réglages, et le profil.
 
-Elle se replie en rail d'icônes ; sur téléphone, elle s'ouvre en tiroir depuis la barre du haut.
+Elle se replie en rail d'icônes. Après le choix du compte, le client arrive avec la barre repliée (#102) : le logo la déplie. Sur téléphone, elle s'ouvre en tiroir depuis la barre du haut.
 
 **Langues** (#64) : français par défaut, anglais et allemand, à choisir dans **Réglages**. Le choix est gardé dans le navigateur, et changer de langue ne fait pas quitter l'étape en cours.
 

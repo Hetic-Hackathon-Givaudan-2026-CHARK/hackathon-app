@@ -566,6 +566,12 @@ function renderLogin() {
   const login = (account: string) =>
     run(null, '', async () => {
       await api('POST', '/session', { account });
+      // #102 : le client arrive sur son compte avec la barre repliée en rail
+      // d'icônes, pour choisir son univers sur tout l'écran. S'il la déplie,
+      // son choix tient jusqu'à la prochaine connexion, rechargement compris
+      // (ADR 0025).
+      state.menu.rail = true;
+      store(SIDEBAR_KEY, 'rail');
       await enter();
       state.project = null;
       state.universe = null;
