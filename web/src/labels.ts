@@ -6,6 +6,7 @@ import type {
   Adjustments,
   OrderStatus,
   Qualification,
+  Sensory,
   Status,
   Universe,
   UnmetReason,
@@ -400,6 +401,27 @@ export const DEFAULT_ADJUSTMENTS: Required<Adjustments> = {
   sweetness: 'moderate',
   naturalness: 'moderate',
 };
+
+// ADR 0032 : sans réglage enregistré, chaque curseur part du niveau de la
+// référence choisie, que l'API calcule (start)
+export function startingAdjustments(sensory?: Sensory): Adjustments {
+  const start: Record<string, string> = {};
+  for (const axis of sensory?.axes ?? []) {
+    if (axis.slider && axis.start) start[axis.slider] = axis.start;
+  }
+  return start as Adjustments;
+}
+
+// Les réglages d'un projet : ceux que le client a enregistrés, sinon le
+// départ de la référence, sinon le milieu
+export const adjustmentsOf = (project: {
+  sensory?: Sensory;
+  adjustments?: Adjustments;
+}): Required<Adjustments> => ({
+  ...DEFAULT_ADJUSTMENTS,
+  ...startingAdjustments(project.sensory),
+  ...project.adjustments,
+});
 
 export const levelIndex = (setting: Setting, value: string): number =>
   Math.max(

@@ -218,6 +218,8 @@ export type SensoryAxis = {
   referenceCues: string[];
   custom: number;
   slider?: keyof Adjustments;
+  // ADR 0032 : le niveau d'où part le curseur sans réglage enregistré
+  start?: string;
   levels?: SensoryLevel[];
   weight: number;
   contribution: number;
