@@ -303,7 +303,9 @@ const backIcon = (step: Step) =>
   );
 
 // Une icône ⓘ qui explique une règle (#77) : au survol, au focus clavier, et
-// au toucher ; un deuxième toucher, ou un toucher ailleurs, la referme
+// au toucher ; un deuxième toucher, ou un toucher ailleurs, la referme. Échap
+// la masque aussi quand le survol ou le focus l'affiche (WCAG 1.4.13), jusqu'au
+// survol ou au focus suivant.
 let infoTips = 0;
 function infoTip(label: string, text: string) {
   const id = `info-tip-${++infoTips}`;
@@ -315,10 +317,12 @@ function infoTip(label: string, text: string) {
       'aria-label': label,
       'aria-describedby': id,
       'aria-expanded': 'false',
-      click: () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'),
-      keydown: (event: KeyboardEvent) => {
-        if (event.key === 'Escape') setOpen(false);
+      click: () => {
+        wrap.classList.remove('is-dismissed');
+        setOpen(toggle.getAttribute('aria-expanded') !== 'true');
       },
+      focus: () => wrap.classList.remove('is-dismissed'),
+      keydown: onEscape,
     },
     icon('info', 16),
   );
@@ -330,12 +334,27 @@ function infoTip(label: string, text: string) {
     if (open) document.addEventListener('pointerdown', outside, true);
     else document.removeEventListener('pointerdown', outside, true);
   }
-  return h(
+  // Le focus peut être ailleurs pendant le survol : Échap s'écoute alors sur
+  // toute la page, le temps du survol
+  function onEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    setOpen(false);
+    wrap.classList.add('is-dismissed');
+  }
+  const wrap = h(
     'span',
-    { class: 'info-wrap' },
+    {
+      class: 'info-wrap',
+      mouseenter: () => {
+        wrap.classList.remove('is-dismissed');
+        document.addEventListener('keydown', onEscape);
+      },
+      mouseleave: () => document.removeEventListener('keydown', onEscape),
+    },
     toggle,
     h('span', { id, role: 'tooltip', class: 'info-bubble' }, text),
   );
+  return wrap;
 }
 
 // Bouton d'envoi d'une conversation : une flèche vers le haut, sans texte,

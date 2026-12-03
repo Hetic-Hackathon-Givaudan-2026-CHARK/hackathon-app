@@ -1615,6 +1615,14 @@ html.has-modal {
   }
 }
 
+/* Échap masque l'info-bulle affichée au survol ou au focus, jusqu'au survol
+   ou au focus suivant (WCAG 1.4.13). Après les règles qui l'affichent : à
+   spécificité égale, la dernière l'emporte. */
+.info-wrap.is-dismissed .info-bubble {
+  opacity: 0;
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .info-bubble {
     transition: none;
