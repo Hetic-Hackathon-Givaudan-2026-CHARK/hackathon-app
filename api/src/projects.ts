@@ -402,7 +402,7 @@ projects.post('/', async (req, res) => {
     application: parsed.application,
     qualification,
   });
-  const { propositions } = await buildPropositions(
+  const { propositions, search } = await buildPropositions(
     clientOf(res),
     parsed.brief,
     universe,
@@ -433,7 +433,11 @@ projects.post('/', async (req, res) => {
     application: applicationOf(needOf(created))?.label ?? null,
   });
   await recordShown(created);
-  res.status(201).json(await toProject(created, langOf(res)));
+  // La source de la recherche n'est pas enregistrée : elle accompagne la
+  // réponse de la requête qui l'a lancée, pour que le chat la précise
+  res
+    .status(201)
+    .json({ ...(await toProject(created, langOf(res))), dataSearch: search });
 });
 
 projects.get('/:id', async (req, res) => {
@@ -584,7 +588,7 @@ projects.post('/:id/propositions', async (req, res) => {
     application,
     qualification,
   });
-  const { propositions } = await buildPropositions(
+  const { propositions, search } = await buildPropositions(
     clientOf(res),
     parsed.brief,
     universe,
@@ -622,7 +626,7 @@ projects.post('/:id/propositions', async (req, res) => {
   );
   if (rows.length === 0) return badRequest(res, 'Le brief est déjà validé');
   await recordShown(rows[0]);
-  res.json(await toProject(rows[0], langOf(res)));
+  res.json({ ...(await toProject(rows[0], langOf(res))), dataSearch: search });
 });
 
 // ADR 0020 : le client confirme que la recommandation correspond à son

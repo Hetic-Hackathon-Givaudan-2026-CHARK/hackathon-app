@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.14.0
+  version: 0.15.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
@@ -1151,6 +1151,17 @@ components:
               type: string
               description: Produit du client (conversation, sinon déduit du brief)
               example: Boisson protéinée
+            dataSearch:
+              type: string
+              enum: [live, cache, none]
+              description: >
+                D'où vient la recherche qui a classé les propositions : le
+                service Data en direct (live), son cache, le pack de données
+                quand le service ne répond pas (cache, ADR 0027), ou aucun des
+                deux (none : le classement suit les mots du brief). Présent
+                seulement dans la réponse de la requête qui a lancé la
+                recherche : création du projet ou relance des propositions.
+              example: live
             compatibility: { $ref: '#/components/schemas/ProjectCompatibility' }
             recommendationConfirmedAt:
               type: string

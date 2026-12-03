@@ -1796,6 +1796,63 @@ html.has-modal {
   color: var(--on-accent);
 }
 
+/* D'où vient la recherche des références : le service Data en direct (point
+   vert), son cache ou les mots du brief (point orange). Une étiquette
+   discrète sous le message de l'assistant, qui apparaît en fondu une fois. */
+.source-tag {
+  --dot: var(--accent);
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.source-tag.is-live {
+  --dot: var(--ok);
+}
+
+.source-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.source-tag.is-new {
+  animation: source-in 400ms ease-out both;
+}
+
+.source-tag.is-new .source-dot {
+  animation: source-pulse 1200ms ease-out 300ms;
+}
+
+@keyframes source-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes source-pulse {
+  from {
+    box-shadow: 0 0 0 0 var(--dot);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-tag.is-new,
+  .source-tag.is-new .source-dot {
+    animation: none;
+  }
+}
+
 .side-form {
   display: flex;
   gap: 6px;
