@@ -8,6 +8,7 @@ import type {
   Qualification,
   Sensory,
   Status,
+  StyleKey,
   Universe,
   UnmetReason,
 } from './api';
@@ -264,39 +265,54 @@ export function sceneNotes(profile: string): SceneNote[] {
     });
 }
 
-type Level = { value: string; label: string; line: string };
+type Level = { value: number; label: string; line: string };
 export type Setting = {
-  key: keyof Adjustments;
+  key: StyleKey;
   title: string;
   ends: [string, string];
-  levels: [Level, Level, Level];
+  levels: Level[];
 };
 
-// Les 3 réglages de l'écran 3, 3 niveaux chacun (schéma Adjustments). Ils sont
+// Les 3 réglages de style de l'affinage, sur cinq crans (ADR 0036). Ils sont
 // indépendants : ce sont des orientations pour l'aromaticien ou le parfumeur,
-// pas des dosages, donc rien à répartir ni de total à atteindre (ADR 0016).
-// Les clés sont communes ; les mots changent avec l'univers (ADR 0010).
+// pas des dosages, donc rien à répartir entre eux (ADR 0016). Les clés sont
+// communes ; les mots changent avec l'univers (ADR 0010).
+const levels = (labels: string[], lines: string[]): Level[] =>
+  labels.map((label, index) => ({
+    value: index + 1,
+    label,
+    line: lines[index],
+  }));
+
+// Les cinq crans d'une note ou d'une intensité (#106)
+export const intensityLabels = (): string[] => [
+  t('Très discrète'),
+  t('Discrète'),
+  t('Modérée'),
+  t('Prononcée'),
+  t('Intense'),
+];
+
 const naturalness = (): Setting => ({
   key: 'naturalness',
   title: t('Naturalité'),
   ends: [t('Sans préférence'), t('Prioritaire')],
-  levels: [
-    {
-      value: 'none',
-      label: t('Sans préférence'),
-      line: t('Pas de préférence sur la naturalité'),
-    },
-    {
-      value: 'moderate',
-      label: t('Modérée'),
-      line: t('Une préférence modérée pour la naturalité'),
-    },
-    {
-      value: 'high',
-      label: t('Élevée'),
-      line: t('Une forte préférence pour la naturalité'),
-    },
-  ],
+  levels: levels(
+    [
+      t('Sans préférence'),
+      t('Légère'),
+      t('Modérée'),
+      t('Forte'),
+      t('Prioritaire'),
+    ],
+    [
+      t('Pas de préférence sur la naturalité'),
+      t('Une légère préférence pour la naturalité'),
+      t('Une préférence modérée pour la naturalité'),
+      t('Une forte préférence pour la naturalité'),
+      t('La naturalité en priorité'),
+    ],
+  ),
 });
 
 export const settingsFor = (universe: Universe): Setting[] =>
@@ -306,45 +322,34 @@ export const settingsFor = (universe: Universe): Setting[] =>
           key: 'temperature',
           title: t('Frais / Gourmand'),
           ends: [t('Frais'), t('Gourmand')],
-          levels: [
-            {
-              value: 'fresh',
-              label: t('Plutôt frais'),
-              line: t('Un goût plutôt frais et désaltérant'),
-            },
-            {
-              value: 'balanced',
-              label: t('Équilibré'),
-              line: t('Un goût équilibré'),
-            },
-            {
-              value: 'warm',
-              label: t('Plutôt gourmand'),
-              line: t('Un goût plutôt gourmand (vanille, caramel, biscuit)'),
-            },
-          ],
+          levels: levels(
+            [
+              t('Très frais'),
+              t('Plutôt frais'),
+              t('Équilibré'),
+              t('Plutôt gourmand'),
+              t('Très gourmand'),
+            ],
+            [
+              t('Un goût très frais et désaltérant'),
+              t('Un goût plutôt frais et désaltérant'),
+              t('Un goût équilibré'),
+              t('Un goût plutôt gourmand (vanille, caramel, biscuit)'),
+              t('Un goût très gourmand (vanille, caramel, biscuit)'),
+            ],
+          ),
         },
         {
           key: 'sweetness',
           title: t('Sucrosité perçue'),
           ends: [t('Discrète'), t('Prononcée')],
-          levels: [
-            {
-              value: 'discreet',
-              label: t('Discrète'),
-              line: t('Une sucrosité perçue discrète'),
-            },
-            {
-              value: 'moderate',
-              label: t('Modérée'),
-              line: t('Une sucrosité perçue modérée'),
-            },
-            {
-              value: 'pronounced',
-              label: t('Prononcée'),
-              line: t('Une sucrosité perçue prononcée'),
-            },
-          ],
+          levels: levels(intensityLabels(), [
+            t('Une sucrosité perçue très discrète'),
+            t('Une sucrosité perçue discrète'),
+            t('Une sucrosité perçue modérée'),
+            t('Une sucrosité perçue prononcée'),
+            t('Une sucrosité perçue intense'),
+          ]),
         },
         naturalness(),
       ]
@@ -353,63 +358,65 @@ export const settingsFor = (universe: Universe): Setting[] =>
           key: 'temperature',
           title: t('Frais / Chaud'),
           ends: [t('Frais'), t('Chaud')],
-          levels: [
-            {
-              value: 'fresh',
-              label: t('Plutôt frais'),
-              line: t('Une senteur plutôt fraîche'),
-            },
-            {
-              value: 'balanced',
-              label: t('Équilibré'),
-              line: t('Une senteur équilibrée'),
-            },
-            {
-              value: 'warm',
-              label: t('Plutôt chaud'),
-              line: t('Une senteur plutôt chaude (bois, ambre, vanille)'),
-            },
-          ],
+          levels: levels(
+            [
+              t('Très frais'),
+              t('Plutôt frais'),
+              t('Équilibré'),
+              t('Plutôt chaud'),
+              t('Très chaud'),
+            ],
+            [
+              t('Une senteur très fraîche'),
+              t('Une senteur plutôt fraîche'),
+              t('Une senteur équilibrée'),
+              t('Une senteur plutôt chaude (bois, ambre, vanille)'),
+              t('Une senteur très chaude (bois, ambre, vanille)'),
+            ],
+          ),
         },
         {
           key: 'sweetness',
           title: t('Intensité'),
           ends: [t('Discrète'), t('Prononcée')],
-          levels: [
-            {
-              value: 'discreet',
-              label: t('Discrète'),
-              line: t('Un parfum discret, proche de la peau'),
-            },
-            {
-              value: 'moderate',
-              label: t('Modérée'),
-              line: t('Un parfum modéré'),
-            },
-            {
-              value: 'pronounced',
-              label: t('Prononcée'),
-              line: t('Un parfum prononcé, qui se remarque'),
-            },
-          ],
+          levels: levels(intensityLabels(), [
+            t('Un parfum très discret, à peine perceptible'),
+            t('Un parfum discret, proche de la peau'),
+            t('Un parfum modéré'),
+            t('Un parfum prononcé, qui se remarque'),
+            t('Un parfum intense, qui porte loin'),
+          ]),
         },
         naturalness(),
       ];
 
-export const DEFAULT_ADJUSTMENTS: Required<Adjustments> = {
-  temperature: 'balanced',
-  sweetness: 'moderate',
-  naturalness: 'moderate',
+// Tous les réglages : les trois curseurs de style et les notes
+export type AllAdjustments = Required<Pick<Adjustments, StyleKey>> & {
+  notes: Record<string, number>;
 };
 
-// ADR 0032 : sans réglage enregistré, chaque curseur part du niveau de la
-// référence choisie, que l'API calcule (start)
+// Le milieu : le cran 3 de chaque curseur
+export const DEFAULT_ADJUSTMENTS: AllAdjustments = {
+  temperature: 3,
+  sweetness: 3,
+  naturalness: 3,
+  notes: {},
+};
+
+// ADR 0032 : sans réglage enregistré, chaque curseur part du cran de la
+// référence choisie, que l'API calcule (start) ; chaque note, du cran que
+// l'API donne (3, « comme dans la référence »)
 export function startingAdjustments(sensory?: Sensory): Adjustments {
-  const start: Record<string, string> = {};
+  const start: Adjustments = {};
   for (const axis of sensory?.axes ?? []) {
     if (axis.slider && axis.start) start[axis.slider] = axis.start;
   }
-  return start as Adjustments;
+  if (sensory?.notes?.length) {
+    start.notes = Object.fromEntries(
+      sensory.notes.map(({ name, level }) => [name, level]),
+    );
+  }
+  return start;
 }
 
 // Les réglages d'un projet : ceux que le client a enregistrés, sinon le
@@ -417,17 +424,30 @@ export function startingAdjustments(sensory?: Sensory): Adjustments {
 export const adjustmentsOf = (project: {
   sensory?: Sensory;
   adjustments?: Adjustments;
-}): Required<Adjustments> => ({
-  ...DEFAULT_ADJUSTMENTS,
-  ...startingAdjustments(project.sensory),
-  ...project.adjustments,
-});
+}): AllAdjustments => {
+  const start = startingAdjustments(project.sensory);
+  return {
+    ...DEFAULT_ADJUSTMENTS,
+    ...start,
+    ...project.adjustments,
+    notes: { ...start.notes, ...project.adjustments?.notes },
+  };
+};
 
-export const levelIndex = (setting: Setting, value: string): number =>
-  Math.max(
-    0,
-    setting.levels.findIndex((level) => level.value === value),
+// L'indice du cran (0 à 4) d'une valeur de 1 à 5
+export const levelIndex = (setting: Setting, value: number): number =>
+  Math.min(setting.levels.length - 1, Math.max(0, Math.round(value) - 1));
+
+// ADR 0036 : la taille d'une sphère suit le poids relatif perçu de sa note,
+// la part de son cran dans la somme des crans. Une note à la moyenne garde sa
+// taille ; l'aire suit le poids.
+export function noteScales(levels: number[]): number[] {
+  const total = levels.reduce((sum, level) => sum + level, 0);
+  if (total === 0) return levels.map(() => 1);
+  return levels.map((level) =>
+    Math.min(1.6, Math.max(0.6, Math.sqrt((level * levels.length) / total))),
   );
+}
 
 // Les questions de l'ADR 0016 encore posées. Elles décident de l'offre
 // d'échantillon : marché autorisé, volume et échéance du projet. Les valeurs
@@ -650,13 +670,14 @@ export function qualificationLabel(
 // appel réseau
 export const synthesisLines = (
   universe: Universe,
-  adjustments: Required<Adjustments>,
+  adjustments: AllAdjustments,
   qualification: Qualification,
 ): string[] => [
   ...settingsFor(universe).map(
     (setting) =>
       setting.levels[levelIndex(setting, adjustments[setting.key])].line,
   ),
+  ...notesLine(adjustments.notes),
   ...questionsFor(universe).flatMap((question) => {
     const answer = question.options.find(
       (option) => option.value === qualification[question.key],
@@ -666,6 +687,24 @@ export const synthesisLines = (
       : [];
   }),
 ];
+
+// ADR 0036 : l'équilibre des notes, dit seulement s'il s'écarte de la
+// référence (une note qui n'est plus au cran 3)
+function notesLine(notes: Record<string, number>): string[] {
+  const entries = Object.entries(notes);
+  if (entries.every(([, level]) => level === 3)) return [];
+  const labels = intensityLabels();
+  return [
+    t('Équilibre des notes : {list}', {
+      list: entries
+        .map(
+          ([name, level]) =>
+            `${name} (${labels[Math.min(4, Math.max(0, level - 1))].toLowerCase()})`,
+        )
+        .join(', '),
+    }),
+  ];
+}
 
 // Dates et montants dans la langue choisie
 export const formatDate = (iso: string): string => {

@@ -200,7 +200,7 @@ describe('parcours 1 : succès autonome', () => {
     });
     const neutral = project.sensory.score;
     project = await send('PATCH', `/projects/${project.id}`, lea, {
-      adjustments: { temperature: 'warm', sweetness: 'discreet' },
+      adjustments: { temperature: 5, sweetness: 1 },
     });
     // Le radar suit les curseurs, dans la réponse du PATCH
     assert.ok(project.sensory.score > neutral);
@@ -222,7 +222,7 @@ describe('parcours 1 : succès autonome', () => {
     const frozen = await fetch(`${base}/projects/${project.id}`, {
       method: 'PATCH',
       headers: { cookie: lea, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ adjustments: { temperature: 'fresh' } }),
+      body: JSON.stringify({ adjustments: { temperature: 1 } }),
     });
     assert.equal(frozen.status, 400);
 
@@ -272,11 +272,13 @@ describe('parcours 2 : besoin non couvert', () => {
     // #78 : la demande a sa date, et reste modifiable tant qu'aucun expert
     // ne l'a reprise
     assert.ok(Date.parse(project.expertRequestedAt) > 0);
+    // Un ancien niveau (ADR 0019) est encore accepté : il devient le cran 5
+    // (ADR 0036)
     project = await send('PATCH', `/projects/${project.id}`, marc, {
       adjustments: { sweetness: 'pronounced' },
       qualification: { constraint: 'allergens' },
     });
-    assert.equal(project.adjustments.sweetness, 'pronounced');
+    assert.equal(project.adjustments.sweetness, 5);
     assert.equal(project.status, 'expert_requested');
 
     const { rows } = await query(

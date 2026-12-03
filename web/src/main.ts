@@ -12,11 +12,16 @@ import {
 } from './alerts';
 import { emblem, fillBrandSlots, logotype } from './brand';
 import { icon, type IconName } from './icons';
-import { type SensoryPanel, sensoryPanel } from './radar';
+import {
+  dosageStart,
+  percent,
+  perUnit,
+  type SensoryPanel,
+  sensoryPanel,
+} from './radar';
 import {
   api,
   ApiError,
-  type Adjustments,
   type CatalogueItem,
   type Client,
   type Compatibility,
@@ -31,12 +36,14 @@ import {
   type Proposition,
   type Qualification,
   type Quote,
+  type SensoryNote,
   type Status,
   type Universe,
 } from './api';
 import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
   adjustmentsOf,
+  type AllAdjustments,
   DEFAULT_ADJUSTMENTS,
   divisionOf,
   examples,
@@ -45,7 +52,9 @@ import {
   formatEuros,
   formatKg,
   FREE_VERSIONS,
+  intensityLabels,
   levelIndex,
+  noteScales,
   orderStatusLabel,
   productStatusTag,
   productTypes,
@@ -2548,7 +2557,7 @@ function sideAssistant() {
 
 // --- 4. Affinage ---
 
-let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
+let adjustments: AllAdjustments = { ...DEFAULT_ADJUSTMENTS };
 // ADR 0032 : les réglages ne s'enregistrent qu'une fois un curseur touché ;
 // d'ici là, les curseurs suivent la référence choisie
 let touched = false;
@@ -2687,10 +2696,10 @@ function renderAffinage() {
             t('Règles des réglages'),
             flavor
               ? t(
-                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour l’aromaticien, pas des dosages',
+                  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour l’aromaticien, pas des dosages',
                 )
               : t(
-                  'Réglages indépendants · trois niveaux chacun · rien à répartir, aucun total à atteindre · des orientations pour le parfumeur, pas des dosages',
+                  'Réglages indépendants · cinq crans chacun · rien à répartir entre eux · des orientations pour le parfumeur, pas des dosages',
                 ),
           ),
         ),
@@ -2701,6 +2710,34 @@ function renderAffinage() {
             slider(setting, editable),
           ),
         ),
+        // ADR 0036 (#106) : un curseur par note du profil, dès deux notes.
+        // Les notes s'équilibrent entre elles : leurs poids sont relatifs.
+        (project.sensory?.notes.length ?? 0) > 1
+          ? h(
+              'div',
+              { class: 'section-head' },
+              h('h2', {}, t('Vos notes')),
+              infoTip(
+                t('Équilibre des notes'),
+                flavor
+                  ? t(
+                      'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour l’aromaticien, pas une composition',
+                    )
+                  : t(
+                      'Les notes s’équilibrent entre elles : en monter une fait paraître les autres plus discrètes · un ressenti pour le parfumeur, pas une composition',
+                    ),
+              ),
+            )
+          : null,
+        (project.sensory?.notes.length ?? 0) > 1
+          ? h(
+              'div',
+              { class: 'sliders notes-sliders' },
+              ...project.sensory!.notes.map((note) =>
+                noteSlider(note, editable),
+              ),
+            )
+          : null,
         h(
           'div',
           { class: 'card soft profile', 'aria-live': 'polite' },
@@ -2748,9 +2785,20 @@ function renderAffinage() {
 function syncTuning() {
   const stage = view('affinage').querySelector<HTMLElement>('.stage');
   for (const setting of settingsFor(universe())) {
-    const level = levelIndex(setting, adjustments[setting.key]) / 2;
+    const level = levelIndex(setting, adjustments[setting.key]) / 4;
     stage?.style.setProperty(`--tune-${setting.key}`, String(level));
   }
+  // ADR 0036 : la taille de chaque sphère suit le poids relatif perçu de sa
+  // note. La scène montre les mêmes notes, dans le même ordre.
+  const notes = state.project?.sensory?.notes ?? [];
+  const scales = noteScales(
+    notes.map((note) => adjustments.notes[note.name] ?? note.level),
+  );
+  stage
+    ?.querySelectorAll<HTMLElement>('.scene-item')
+    .forEach((item, index) =>
+      item.style.setProperty('--note-scale', String(scales[index] ?? 1)),
+    );
   if (sensory && state.project?.sensory) {
     sensory.update(state.project.sensory, adjustments);
   }
@@ -2765,49 +2813,95 @@ function renderSynthesis() {
   $('#synthesis').replaceChildren(...synthesisItems());
 }
 
-function slider(setting: Setting, editable: boolean) {
-  const index = levelIndex(setting, adjustments[setting.key]);
-  const id = `slider-${setting.key}`;
-  const output = h('output', { for: id }, setting.levels[index].label);
+// Un curseur à cinq crans (ADR 0036) : son titre, le libellé du cran choisi,
+// les crans numérotés et les deux pôles
+function rangeControl(options: {
+  id: string;
+  title: string;
+  labels: string[];
+  ends: [string, string];
+  value: number;
+  editable: boolean;
+  change: (value: number) => void;
+}) {
+  const { id, title, labels, ends, editable, change } = options;
+  const shown = (value: number) => labels[Math.min(4, Math.max(0, value - 1))];
+  const output = h('output', { for: id }, shown(options.value));
   const input = h('input', {
     type: 'range',
     id,
-    min: '0',
-    max: '2',
+    min: '1',
+    max: '5',
     step: '1',
-    value: String(index),
+    value: String(options.value),
     disabled: !editable,
-    'aria-valuetext': setting.levels[index].label,
-    style: `--fill: ${index * 50}%`,
+    'aria-valuetext': shown(options.value),
+    style: `--fill: ${(options.value - 1) * 25}%`,
     input: () => {
-      const level = setting.levels[Number(input.value)];
-      adjustments = { ...adjustments, [setting.key]: level.value };
-      touched = true;
-      input.setAttribute('aria-valuetext', level.label);
-      input.style.setProperty('--fill', `${Number(input.value) * 50}%`);
-      output.textContent = level.label;
-      renderSynthesis();
-      syncTuning();
-      scheduleSave();
+      const value = Number(input.value);
+      input.setAttribute('aria-valuetext', shown(value));
+      input.style.setProperty('--fill', `${(value - 1) * 25}%`);
+      output.textContent = shown(value);
+      change(value);
     },
   });
   return h(
     'div',
     { class: 'slider' },
-    h(
-      'div',
-      { class: 'slider-head' },
-      h('label', { for: id }, setting.title),
-      output,
-    ),
+    h('div', { class: 'slider-head' }, h('label', { for: id }, title), output),
     input,
     h(
       'div',
+      { class: 'slider-ticks', 'aria-hidden': 'true' },
+      ...[1, 2, 3, 4, 5].map((step) => h('span', {}, String(step))),
+    ),
+    h(
+      'div',
       { class: 'slider-ends', 'aria-hidden': 'true' },
-      h('span', {}, setting.ends[0]),
-      h('span', {}, setting.ends[1]),
+      h('span', {}, ends[0]),
+      h('span', {}, ends[1]),
     ),
   );
+}
+
+// Un réglage modifié : la synthèse, la scène, le radar, le score et le dosage
+// suivent, puis l'enregistrement
+function tunedBy(next: AllAdjustments) {
+  adjustments = next;
+  touched = true;
+  renderSynthesis();
+  syncTuning();
+  scheduleSave();
+}
+
+function slider(setting: Setting, editable: boolean) {
+  return rangeControl({
+    id: `slider-${setting.key}`,
+    title: setting.title,
+    labels: setting.levels.map((level) => level.label),
+    ends: setting.ends,
+    value: setting.levels[levelIndex(setting, adjustments[setting.key])].value,
+    editable,
+    change: (value) => tunedBy({ ...adjustments, [setting.key]: value }),
+  });
+}
+
+// ADR 0036 : le cran d'une note du profil, de « Très discrète » à « Intense »
+function noteSlider(note: SensoryNote, editable: boolean) {
+  const labels = intensityLabels();
+  return rangeControl({
+    id: `note-${note.name.replace(/[^\p{L}\p{N}]+/gu, '-')}`,
+    title: note.name.charAt(0).toUpperCase() + note.name.slice(1),
+    labels,
+    ends: [labels[0], labels[4]],
+    value: adjustments.notes[note.name] ?? note.level,
+    editable,
+    change: (value) =>
+      tunedBy({
+        ...adjustments,
+        notes: { ...adjustments.notes, [note.name]: value },
+      }),
+  });
 }
 
 // Une question de qualification : des réponses en pastilles (boutons radio)
@@ -2963,6 +3057,8 @@ function summaryCard(project: Project) {
     [t('Projet'), project.name],
     [t('Référence choisie'), proposition ? productLabel(proposition) : null],
     [t('Vos orientations'), orientations],
+    // ADR 0036 : le dosage conseillé et la mention, sans composition
+    [t('Dosage conseillé'), dosageLine(project)],
     [t('Contrainte prioritaire'), answerLabel('constraint')],
     [t('Premier marché'), answerLabel('market')],
     [t('Volume annuel'), answerLabel('volume')],
@@ -2982,6 +3078,25 @@ function summaryCard(project: Project) {
     ),
     adjustable() ? back(t('Modifier'), 'affinage') : null,
   );
+}
+
+// ADR 0036 : « 0,25 % (2,5 g/kg) · fiche : 0,20 à 0,30 % · Arôme »
+function dosageLine(project: Project): string | null {
+  const dosage = project.sensory?.dosage;
+  const start = project.sensory
+    ? dosageStart(project.sensory, adjustmentsOf(project))
+    : undefined;
+  if (!dosage || start === undefined) return null;
+  return [
+    `${percent(start)} (${perUnit(start)} ${dosage.unit})`,
+    `${t('Fiche : {min} à {max}', {
+      min: percent(dosage.min),
+      max: percent(dosage.max),
+    })}${dosage.context ? ` ${dosage.context}` : ''}`,
+    project.sensory?.mention,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function offerCopy(project: Project) {

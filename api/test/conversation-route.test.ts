@@ -54,7 +54,12 @@ type Proposition = { product: { reference: string }; reason: string };
 type ProjectBody = {
   id: string;
   application?: string;
-  propositions: Proposition[];
+  adjustments?: { temperature?: number; notes?: Record<string, number> };
+  sensory?: {
+    notes: { name: string; level: number; weight: number }[];
+    dosage?: { unit: string; start: number };
+  };
+  propositions: (Proposition & { product: { id: string; profile: string } })[];
   conversation: {
     steps: { key: string; fromBrief?: boolean }[];
     outcome: {
@@ -229,5 +234,40 @@ describe('POST /api/projects', () => {
       ['masquant (brief)', 'procede (brief)', 'allergenes'],
     );
     assert.equal(references(data)[0], 'FLV-201');
+  });
+});
+
+describe('PATCH des réglages (ADR 0036)', () => {
+  test('des crans de 1 à 5, un cran par note ; le reste est refusé', async () => {
+    const project = await create({
+      brief: 'Un arôme vanille pour un biscuit',
+      universe: 'flavor',
+      application: 'Biscuit ou confiserie',
+    });
+    const [first] = project.propositions;
+    await send('PATCH', `/projects/${project.id}`, {
+      selectedProductId: first.product.id,
+    });
+    const note = first.product.profile.split(',')[0].trim();
+    const { status, data } = await send('PATCH', `/projects/${project.id}`, {
+      adjustments: { temperature: 4, notes: { [note]: 5 } },
+    });
+    assert.equal(status, 200);
+    assert.equal(data.adjustments?.temperature, 4);
+    const tuned = data.sensory?.notes.find(({ name }) => name === note);
+    assert.equal(tuned?.level, 5);
+    assert.equal(data.sensory?.dosage?.unit, 'g/kg');
+    for (const adjustments of [
+      { temperature: 6 },
+      { temperature: 2.5 },
+      { couleur: 2 },
+      { notes: { [note]: 9 } },
+      { notes: 'fort' },
+    ]) {
+      const refused = await send('PATCH', `/projects/${project.id}`, {
+        adjustments,
+      });
+      assert.equal(refused.status, 400, JSON.stringify(adjustments));
+    }
   });
 });

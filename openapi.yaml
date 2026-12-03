@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de commande conversationnelle Givaudan
-  version: 0.16.0
+  version: 0.17.0
   description: >
     Contrat d'API du prototype (thématique 2) : le parcours client en 6
     étapes (ADR 0018), le radar sensoriel (ADR 0019) et le tableau de bord
@@ -721,11 +721,16 @@ components:
           enum: [no_match, allergen, certification, application, status]
     SensoryLevel:
       type: object
-      description: Un niveau de curseur et ce qu'il vaudrait dans le score
+      description: Un cran de curseur et ce qu'il vaudrait dans le score
       required: [value, position, contribution]
       properties:
-        value: { type: string, example: warm }
-        position: { type: number, minimum: 0, maximum: 100, example: 100 }
+        value:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Le cran (ADR 0036), de 1 à 5
+          example: 4
+        position: { type: number, minimum: 0, maximum: 100, example: 75 }
         contribution:
           type: number
           description: Points de l'axe si le curseur était à ce niveau
@@ -788,24 +793,26 @@ components:
           minimum: 0
           maximum: 100
           description: >
-            Position du profil personnalisé : le niveau enregistré du curseur,
-            sinon son niveau de départ (start) ; un axe sans curseur prend la
+            Position du profil personnalisé : le cran enregistré du curseur,
+            sinon son cran de départ (start) ; un axe sans curseur prend la
             position de la référence
         slider:
           type: string
           description: Curseur qui règle cet axe ; absent si aucun ne le règle
           enum: [temperature, sweetness, naturalness]
         start:
-          type: string
+          type: integer
+          minimum: 1
+          maximum: 5
           description: >
-            Niveau de départ du curseur (ADR 0032) : le plus proche de la
-            position de la référence sur l'axe, le milieu à égalité. Le
-            curseur en part tant qu'aucun réglage n'est enregistré. Absent si
-            aucun curseur ne règle l'axe.
-          example: warm
+            Cran de départ du curseur (ADR 0032 et 0036) : le plus proche de la
+            position de la référence sur l'axe, le plus proche du milieu à
+            égalité. Le curseur en part tant qu'aucun réglage n'est
+            enregistré. Absent si aucun curseur ne règle l'axe.
+          example: 5
         levels:
           type: array
-          description: Les 3 niveaux du curseur, pour mettre le score à jour sans attendre l'API
+          description: Les 5 crans du curseur, pour mettre le score à jour sans attendre l'API
           items: { $ref: '#/components/schemas/SensoryLevel' }
         weight:
           type: number
@@ -822,7 +829,7 @@ components:
         Radar et score sensoriels (ADR 0019). Le score mesure la similarité
         pondérée entre le profil personnalisé et le besoin initial ; il ne
         change pas l'ordre des références.
-      required: [score, axes, notice]
+      required: [score, axes, notice, notes]
       properties:
         score: { type: integer, minimum: 0, maximum: 100, example: 74 }
         axes:
@@ -833,13 +840,75 @@ components:
         notice:
           type: string
           example: Indicateur d'aide à la décision, sans validation scientifique
+        notes:
+          type: array
+          description: >
+            ADR 0036 : les notes du profil de la référence (4 au plus), leur
+            cran (3 au départ) et leur poids relatif perçu, la part de leur
+            cran dans la somme des crans. Un ressenti réglé par le client, pas
+            une part de la formule. Il règle la taille des sphères ; il ne
+            change ni le radar ni le score.
+          items:
+            type: object
+            required: [name, level, weight]
+            properties:
+              name: { type: string, example: amande }
+              level: { type: integer, minimum: 1, maximum: 5, example: 5 }
+              weight: { type: number, minimum: 0, maximum: 1, example: 0.455 }
+        dosage:
+          type: object
+          description: >
+            ADR 0036 : le dosage conseillé, absent si la fiche n'a pas de
+            fourchette lisible. La fourchette vient de la fiche, en %
+            massique, convertie en g/kg, ou en mL/L pour une boisson (densité
+            prise à 1). Le point de départ s'y déplace avec l'intensité
+            demandée (hypothèse à étalonner) : le curseur Intensité en
+            parfums, la moyenne des crans des notes en arômes.
+          required: [min, max, unit, driver, points, start]
+          properties:
+            min: { type: number, example: 0.2 }
+            max: { type: number, example: 0.3 }
+            unit: { type: string, enum: [mL/L, g/kg] }
+            context:
+              type: string
+              description: La précision de la fiche, dans la langue de la requête
+              example: en parfum fin
+            driver: { type: string, enum: [intensity, notes] }
+            points:
+              type: array
+              description: Le point de départ (%) pour une intensité de 1 à 5
+              minItems: 5
+              maxItems: 5
+              items: { type: number }
+              example: [0.2, 0.225, 0.25, 0.275, 0.3]
+            start:
+              type: number
+              description: Le point de départ (%) pour les réglages enregistrés
+              example: 0.25
+        mention:
+          type: string
+          description: >
+            ADR 0036 : la mention d'étiquetage déduite de la naturalité de la
+            fiche, pour un arôme (« Arôme naturel », « Arôme »). Indicative.
+          example: Arôme naturel
     Adjustments:
       type: object
-      description: Les trois réglages de l'écran 3, trois niveaux chacun
+      description: >
+        Les réglages de l'affinage (ADR 0036) : trois curseurs de style et un
+        cran par note du profil, de 1 à 5 chacun. En écriture, un ancien
+        niveau de l'ADR 0019 (fresh, balanced, warm ; discreet, moderate,
+        pronounced ; none, moderate, high) est encore accepté et devient le
+        cran 1, 3 ou 5.
       properties:
-        temperature: { type: string, enum: [fresh, balanced, warm] }
-        sweetness: { type: string, enum: [discreet, moderate, pronounced] }
-        naturalness: { type: string, enum: [none, moderate, high] }
+        temperature: { type: integer, minimum: 1, maximum: 5, example: 4 }
+        sweetness: { type: integer, minimum: 1, maximum: 5, example: 3 }
+        naturalness: { type: integer, minimum: 1, maximum: 5, example: 3 }
+        notes:
+          type: object
+          description: Le cran de chaque note, par nom de note (8 au plus)
+          maxProperties: 8
+          additionalProperties: { type: integer, minimum: 1, maximum: 5 }
+          example: { 'vanille crémeuse': 3, amande: 5, biscuit: 2 }
     Qualification:
       type: object
       description: >

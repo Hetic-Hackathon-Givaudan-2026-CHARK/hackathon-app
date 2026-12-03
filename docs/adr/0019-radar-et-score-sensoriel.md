@@ -1,6 +1,6 @@
 # 0019. Un radar sensoriel et un score expliqué accompagnent l'affinage, sans toucher au classement
 
-- Statut : acceptée ; position de départ des curseurs précisée par [0032](0032-curseurs-au-depart-de-la-reference.md)
+- Statut : acceptée ; position de départ des curseurs précisée par [0032](0032-curseurs-au-depart-de-la-reference.md) ; trois niveaux des curseurs remplacés par cinq crans, [0036](0036-curseurs-a-cinq-crans-notes-et-dosage.md)
 - Date : 2026-11-30
 - Décideurs : équipes Tech et Data (décisions transmises par Bryan le 2026-11-30)
 

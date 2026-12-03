@@ -75,11 +75,16 @@ export type Proposition = {
   };
 };
 
+// ADR 0036 : trois curseurs de style et un cran par note du profil, de 1 à 5
 export type Adjustments = {
-  temperature?: 'fresh' | 'balanced' | 'warm';
-  sweetness?: 'discreet' | 'moderate' | 'pronounced';
-  naturalness?: 'none' | 'moderate' | 'high';
+  temperature?: number;
+  sweetness?: number;
+  naturalness?: number;
+  notes?: Record<string, number>;
 };
+
+// Un curseur de style
+export type StyleKey = 'temperature' | 'sweetness' | 'naturalness';
 
 // Les réponses du client : premier marché, volume et lancement (ADR 0016),
 // et celles des questions du pack Data, sous la clé de leur question
@@ -222,7 +227,7 @@ export type ProjectSummary = {
 
 // Radar et score sensoriels (ADR 0019), calculés par l'API
 export type SensoryLevel = {
-  value: string;
+  value: number;
   position: number;
   contribution: number;
 };
@@ -237,16 +242,39 @@ export type SensoryAxis = {
   reference: number;
   referenceCues: string[];
   custom: number;
-  slider?: keyof Adjustments;
-  // ADR 0032 : le niveau d'où part le curseur sans réglage enregistré
-  start?: string;
+  slider?: StyleKey;
+  // ADR 0032 : le cran d'où part le curseur sans réglage enregistré
+  start?: number;
   levels?: SensoryLevel[];
   weight: number;
   contribution: number;
   maxContribution: number;
 };
 
-export type Sensory = { score: number; axes: SensoryAxis[]; notice: string };
+// ADR 0036 : une note du profil, son cran et son poids relatif perçu (part
+// de son cran dans la somme des crans), qui règle la taille de sa sphère
+export type SensoryNote = { name: string; level: number; weight: number };
+
+// ADR 0036 : le dosage conseillé (fourchette de la fiche, en %, et point de
+// départ pour une intensité de 1 à 5)
+export type Dosage = {
+  min: number;
+  max: number;
+  unit: 'mL/L' | 'g/kg';
+  context?: string;
+  driver: 'intensity' | 'notes';
+  points: number[];
+  start: number;
+};
+
+export type Sensory = {
+  score: number;
+  axes: SensoryAxis[];
+  notice: string;
+  notes: SensoryNote[];
+  dosage?: Dosage;
+  mention?: string;
+};
 
 // D'où vient la recherche qui a classé les propositions : le service Data en
 // direct, son cache quand il ne répond pas (ADR 0027), ou aucun des deux (le

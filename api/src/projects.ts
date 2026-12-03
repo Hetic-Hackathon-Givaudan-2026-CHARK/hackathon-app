@@ -38,7 +38,7 @@ import {
   parseQualification,
   type Qualification,
 } from './qualification.js';
-import { sensoryProfile } from './sensory.js';
+import { levelIndexOf, type SliderKey, sensoryProfile } from './sensory.js';
 import { clientOf } from './session.js';
 import {
   feeFor,
@@ -47,13 +47,36 @@ import {
   RECTIFICATION_DAYS,
 } from './versions.js';
 
-const ADJUSTMENTS = {
-  temperature: ['fresh', 'balanced', 'warm'],
-  sweetness: ['discreet', 'moderate', 'pronounced'],
-  naturalness: ['none', 'moderate', 'high'],
-} as const;
+// ADR 0036 : trois curseurs de style, de 1 à 5, et un cran de 1 à 5 par note
+// du profil. Un réglage enregistré avant, sur trois niveaux, se lit sur les
+// crans 1, 3 et 5.
+const SLIDERS: SliderKey[] = ['temperature', 'sweetness', 'naturalness'];
 
-type Adjustments = Partial<Record<keyof typeof ADJUSTMENTS, string>>;
+type Adjustments = Partial<Record<SliderKey, number>> & {
+  notes?: Record<string, number>;
+};
+
+const isLevel = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 5;
+
+// Les réglages enregistrés, en crans de 1 à 5
+function adjustmentsIn(
+  stored: Record<string, unknown> | null,
+): Adjustments | undefined {
+  if (!stored) return undefined;
+  const result: Adjustments = {};
+  for (const slider of SLIDERS) {
+    const index = levelIndexOf(slider, stored[slider]);
+    if (index !== undefined) result[slider] = index + 1;
+  }
+  const notes = stored.notes;
+  if (typeof notes === 'object' && notes !== null) {
+    result.notes = Object.fromEntries(
+      Object.entries(notes).filter(([, level]) => isLevel(level)),
+    );
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
 
 type ProjectRow = {
   id: string;
@@ -63,7 +86,7 @@ type ProjectRow = {
   brief: string;
   propositions: StoredProposition[];
   selected_product_id: string | null;
-  adjustments: Adjustments | null;
+  adjustments: Record<string, unknown> | null;
   qualification: Qualification | null;
   sample_terms: 'free' | 'paid' | null;
   status: string;
@@ -273,7 +296,9 @@ async function toProject(
     ...(row.selected_product_id && {
       selectedProductId: row.selected_product_id,
     }),
-    ...(row.adjustments && { adjustments: row.adjustments }),
+    ...(adjustmentsIn(row.adjustments) && {
+      adjustments: adjustmentsIn(row.adjustments),
+    }),
     ...(row.qualification && { qualification: row.qualification }),
     ...(await offerOf(row, lang).then(
       (sampleOffer) => sampleOffer && { sampleOffer },
@@ -293,7 +318,9 @@ async function toProject(
         brief: row.brief,
         qualification: row.qualification,
         product: chosen,
-        adjustments: row.adjustments,
+        adjustments: adjustmentsIn(row.adjustments),
+        // ADR 0036 : l'unité du dosage suit le produit fini
+        application: application?.family?.label ?? application?.label,
         lang,
       }),
     }),
@@ -348,14 +375,32 @@ function parseBrief(body: unknown):
   };
 }
 
+// Un cran de 1 à 5 par curseur (un ancien niveau est encore accepté), et
+// au plus 8 notes nommées, de 1 à 5 chacune
 function parseAdjustments(value: unknown): Adjustments | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
+  const result: Adjustments = {};
   for (const [key, level] of Object.entries(value)) {
-    const levels: readonly string[] | undefined =
-      ADJUSTMENTS[key as keyof typeof ADJUSTMENTS];
-    if (!levels || !levels.includes(level)) return undefined;
+    if (key === 'notes') {
+      if (typeof level !== 'object' || level === null) return undefined;
+      const entries = Object.entries(level);
+      if (
+        entries.length > 8 ||
+        entries.some(
+          ([name, cran]) => !name.trim() || name.length > 80 || !isLevel(cran),
+        )
+      ) {
+        return undefined;
+      }
+      result.notes = Object.fromEntries(entries) as Record<string, number>;
+      continue;
+    }
+    if (!SLIDERS.includes(key as SliderKey)) return undefined;
+    const index = levelIndexOf(key as SliderKey, level);
+    if (index === undefined) return undefined;
+    result[key as SliderKey] = index + 1;
   }
-  return value;
+  return result;
 }
 
 // Nom par défaut d'un projet : le début du brief, coupé sur un mot
@@ -521,9 +566,11 @@ projects.patch('/:id', async (req, res) => {
         "Les réglages sont figés une fois l'étape suivante choisie",
       );
     }
+    // Les anciens niveaux enregistrés passent en crans ; les notes envoyées
+    // remplacent les précédentes
     set(
       'adjustments',
-      JSON.stringify({ ...project.adjustments, ...adjustments }),
+      JSON.stringify({ ...adjustmentsIn(project.adjustments), ...adjustments }),
       '::jsonb',
     );
   }
