@@ -719,18 +719,26 @@ button:disabled {
   font-size: 16px;
 }
 
-.brand-dot {
+/* Le logo Givaudan (#99), à l'encre du thème (brand.ts). Tailles fixes, au
+   rapport des tracés (logotype : 580 × 117) : le logo ne se déforme pas, et
+   son emplacement dans le HTML a déjà sa taille avant qu'il soit dessiné. */
+.brand-emblem {
   display: inline-block;
   flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--accent);
+  width: 28px;
+  height: 28px;
 }
 
-.brand-dot.big {
+.brand-emblem.big {
   width: 48px;
   height: 48px;
+}
+
+.brand-logotype {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 90px;
+  height: 18px;
 }
 
 .progress {

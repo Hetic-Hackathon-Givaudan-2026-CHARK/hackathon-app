@@ -4,6 +4,7 @@
 // SVG (charts.ts). Session interne Givaudan obligatoire.
 import './style.css';
 import './intelligence.css';
+import { fillBrandSlots } from './brand';
 import { bars, groupedBars, heatmap, UNIVERSE_COLORS } from './charts';
 import {
   applyFilters,
@@ -205,6 +206,9 @@ async function enter() {
     }
   }
 }
+
+// #99 : l'emblème Givaudan à la place du rond provisoire
+fillBrandSlots();
 
 $('#staff-login').addEventListener('click', async () => {
   try {
