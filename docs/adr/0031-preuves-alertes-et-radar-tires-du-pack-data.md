@@ -1,6 +1,6 @@
 # 0031. Les preuves, les alertes et les positions du radar viennent du pack Data
 
-- Statut : acceptée
+- Statut : acceptée ; « les curseurs ne changent pas » remplacé par [0032](0032-curseurs-au-depart-de-la-reference.md)
 - Date : 2026-12-02
 - Décideurs : Bryan (tech), équipe Data
 

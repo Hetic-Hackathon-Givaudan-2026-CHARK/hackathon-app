@@ -33,6 +33,7 @@ import {
 } from './api';
 import { type Lang, lang, LANGUAGES, setLang, t } from './i18n';
 import {
+  adjustmentsOf,
   DEFAULT_ADJUSTMENTS,
   divisionOf,
   examples,
@@ -2375,6 +2376,9 @@ function sideAssistant() {
 // --- 4. Affinage ---
 
 let adjustments: Required<Adjustments> = { ...DEFAULT_ADJUSTMENTS };
+// ADR 0032 : les réglages ne s'enregistrent qu'une fois un curseur touché ;
+// d'ici là, les curseurs suivent la référence choisie
+let touched = false;
 let answers: Qualification = {};
 let saveTimer: number | undefined;
 // Radar et score de l'affinage (ADR 0019) : ils suivent le même état que les
@@ -2385,7 +2389,8 @@ function renderAffinage() {
   const project = state.project!;
   const proposition = selected()!;
   const editable = adjustable();
-  adjustments = { ...DEFAULT_ADJUSTMENTS, ...project.adjustments };
+  adjustments = adjustmentsOf(project);
+  touched = Boolean(project.adjustments);
   answers = { ...project.qualification };
   const flavor = project.universe === 'flavor';
   const missing = questionsFor(project.universe).filter(
@@ -2603,6 +2608,7 @@ function slider(setting: Setting, editable: boolean) {
     input: () => {
       const level = setting.levels[Number(input.value)];
       adjustments = { ...adjustments, [setting.key]: level.value };
+      touched = true;
       input.setAttribute('aria-valuetext', level.label);
       input.style.setProperty('--fill', `${Number(input.value) * 50}%`);
       output.textContent = level.label;
@@ -2680,7 +2686,7 @@ async function saveAdjustments() {
   state.project = await api<Project>(
     'PATCH',
     `/projects/${state.project!.id}`,
-    { adjustments, qualification: answers },
+    { ...(touched && { adjustments }), qualification: answers },
   );
   // La réponse porte le calcul de l'API : une réponse aux questions peut
   // avoir déplacé le besoin initial
@@ -2776,7 +2782,7 @@ function summaryCard(project: Project) {
   const proposition = selected();
   const orientations = synthesisLines(
     project.universe,
-    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    adjustmentsOf(project),
     {},
   ).join(' · ');
   const facts: [string, string | null][] = [
@@ -3277,7 +3283,7 @@ function requestSummary(project: Project, editable: boolean) {
   const proposition = selected();
   const orientations = synthesisLines(
     project.universe,
-    { ...DEFAULT_ADJUSTMENTS, ...project.adjustments },
+    adjustmentsOf(project),
     {},
   );
   const facts: [string, string | null][] = [

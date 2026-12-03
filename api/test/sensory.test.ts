@@ -8,6 +8,7 @@ import {
   INFERRED_WEIGHT,
   type SensoryInput,
   sensoryProfile,
+  startLevel,
 } from '../src/sensory.ts';
 
 const MASQUANT = {
@@ -217,5 +218,90 @@ describe('positions mesurées du pack', () => {
     assert.equal(measured.warmth.reference, deduced.warmth.reference);
     assert.equal(measured.sweetness.reference, deduced.sweetness.reference);
     assert.equal(measured.intensity.reference, 0);
+  });
+});
+
+// ADR 0032 : sans réglage enregistré, chaque curseur part du niveau le plus
+// proche de la position de la référence ; un réglage enregistré l'emporte
+describe('curseurs au départ de la référence', () => {
+  const CHOCOLATE = {
+    id: 'PR-006',
+    family: 'Gourmand',
+    profile: 'cacao torréfié, noisette grillée, praliné',
+    intensity: 'forte',
+    naturalness: 'naturel',
+  };
+  const axes = (input: SensoryInput) =>
+    Object.fromEntries(sensoryProfile(input).axes.map((a) => [a.key, a]));
+  const brief = 'Un arôme pour ma boisson protéinée';
+
+  test('Chocolat Noisette : les curseurs partent de ses positions mesurées', () => {
+    const by = axes({ universe: 'flavor', brief, product: CHOCOLATE });
+    assert.equal(by.warmth.start, 'warm');
+    assert.equal(by.sweetness.start, 'pronounced');
+    assert.equal(by.naturalness.start, 'moderate');
+    // En arômes, aucun curseur ne règle l'intensité
+    assert.equal(by.intensity.start, undefined);
+    // Au départ, le profil personnalisé se confond avec la référence
+    for (const axis of Object.values(by)) {
+      assert.equal(axis.custom, axis.reference, axis.key);
+    }
+  });
+
+  test('un réglage enregistré l’emporte sur le départ', () => {
+    const by = axes({
+      universe: 'flavor',
+      brief,
+      product: CHOCOLATE,
+      adjustments: { temperature: 'fresh' },
+    });
+    assert.equal(by.warmth.custom, 0);
+    assert.equal(by.warmth.start, 'warm');
+    assert.equal(by.sweetness.custom, 100);
+  });
+
+  test('en parfums, le curseur « Intensité » part de l’intensité mesurée', () => {
+    const by = axes({
+      universe: 'fragrance',
+      brief: 'Un parfum pour notre gel douche',
+      product: {
+        id: 'PR-019',
+        family: 'Hespéridé',
+        profile: 'bergamote, citron, mandarine',
+        intensity: 'forte',
+        naturalness: '60 % d’origine naturelle',
+      },
+    });
+    assert.equal(by.warmth.start, 'fresh');
+    assert.equal(by.intensity.start, 'pronounced');
+    // 60 % d'origine naturelle : le niveau le plus proche est le milieu
+    assert.equal(by.naturalness.start, 'moderate');
+    assert.equal(by.naturalness.custom, 50);
+  });
+
+  test('le masquant, sans mesure, part de la position déduite', () => {
+    const by = axes({
+      universe: 'flavor',
+      brief,
+      product: { id: 'PR-014', ...MASQUANT },
+    });
+    for (const key of ['warmth', 'sweetness'] as const) {
+      const levels = by[key].levels!;
+      assert.equal(
+        by[key].start,
+        levels[startLevel(by[key].reference)].value,
+        key,
+      );
+    }
+  });
+
+  test('le niveau le plus proche ; à égalité, le milieu', () => {
+    assert.equal(startLevel(0), 0);
+    assert.equal(startLevel(10), 0);
+    assert.equal(startLevel(25), 1);
+    assert.equal(startLevel(50), 1);
+    assert.equal(startLevel(75), 1);
+    assert.equal(startLevel(80), 2);
+    assert.equal(startLevel(100), 2);
   });
 });
