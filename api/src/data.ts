@@ -87,18 +87,27 @@ export function keepForClient(
   return undefined;
 }
 
+// D'où viennent les sources d'une recherche : le service Data en direct, son
+// cache, le pack de données (ADR 0027), ou aucun des deux (le classement suit
+// alors les seuls mots du brief). Le chat l'affiche au client.
+export type DataOrigin = 'live' | 'cache' | 'none';
+
+export type DataSearch = { origin: DataOrigin; sources: DataSource[] };
+
 // Sources utiles au brief, dans l'univers du projet, déjà filtrées pour le
 // client : celles du service Data, ou à défaut celles du cache
 export async function searchData(
   question: string,
   clientId: string,
   universe: Universe,
-): Promise<DataSource[]> {
+): Promise<DataSearch> {
   const domain = DATA_DOMAINS[universe];
-  const sources =
-    (await liveSearch(question, clientId, domain)) ??
-    fromCache(question, domain);
-  return sources.flatMap((source) => keepForClient(source, clientId) ?? []);
+  const live = await liveSearch(question, clientId, domain);
+  const sources = live ?? fromCache(question, domain);
+  return {
+    origin: live ? 'live' : sources.length > 0 ? 'cache' : 'none',
+    sources: sources.flatMap((source) => keepForClient(source, clientId) ?? []),
+  };
 }
 
 // La réponse brute de POST /search, ou undefined si le service ne répond pas

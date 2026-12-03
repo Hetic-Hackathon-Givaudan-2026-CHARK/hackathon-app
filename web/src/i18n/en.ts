@@ -599,4 +599,8 @@ export const EN: Record<string, string> = {
   'Le catalogue ne répond pas.': 'The catalogue is not responding.',
   'Ouvrir le catalogue': 'Open the catalogue',
   'Vous n’avez pas encore de référence': 'You don’t have any reference yet',
+  'Service Data en direct': 'Data service, live',
+  'Cache Data · service hors ligne': 'Data cache · service offline',
+  'Mots du brief · service Data hors ligne':
+    'Brief keywords · Data service offline',
 };

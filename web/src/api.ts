@@ -228,6 +228,11 @@ export type SensoryAxis = {
 
 export type Sensory = { score: number; axes: SensoryAxis[]; notice: string };
 
+// D'où vient la recherche qui a classé les propositions : le service Data en
+// direct, son cache quand il ne répond pas (ADR 0027), ou aucun des deux (le
+// classement suit alors les mots du brief)
+export type DataOrigin = 'live' | 'cache' | 'none';
+
 export type Project = ProjectSummary & {
   brief: string;
   universe: Universe;
@@ -241,6 +246,9 @@ export type Project = ProjectSummary & {
   estimatedDelivery?: string;
   sensory?: Sensory;
   application?: string;
+  // Seulement dans la réponse de la création ou de la relance des
+  // propositions : le chat le précise
+  dataSearch?: DataOrigin;
   compatibility?: ProjectCompatibility;
   recommendationConfirmedAt?: string;
   // #78 : date de la demande à un expert
