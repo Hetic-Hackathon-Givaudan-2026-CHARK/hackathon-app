@@ -1,12 +1,7 @@
 # Rétrospective : l'IA
 
 Équipe : CHARK (thématique 2, plateforme de commande BtoB conversationnelle)
-Auteurs : [À toi : prénoms des tech-leads]
-
-> **Mode d'emploi, à supprimer avant le tag `m3` :**
->
-> - Les faits et les exemples sont relevés dans le dépôt : ADR, PR, tickets, `AGENTS.md`. Les parties `[À toi : …]` sont ton avis argumenté : ni enthousiasme, ni rejet en bloc.
-> - Un exemple précis vaut mieux qu'un paragraphe général.
+Auteurs : Bryan
 
 ## Ce que j'ai appris
 
@@ -24,7 +19,7 @@ Auteurs : [À toi : prénoms des tech-leads]
 3. Le 2 déc., les résultats de l'IA Data sont précalculés et embarqués (pack, [0027](../adr/0027-pack-de-donnees-data-embarque.md)) : la démo garde l'IA même service coupé.
 4. Le 3 déc., la compréhension du brief passe par des règles livrées en données (`brief_cues`, [0033](../adr/0033-le-brief-pre-remplit-les-questions-du-pack.md)), pas par un modèle.
 
-[À toi : ce que tu retiens de cette trajectoire. Un modèle de 1 milliard de paramètres comprenait-il un brief (spike #7) ? Qu'est-ce que l'évaluation de la Data t'a appris sur la façon de juger une IA ?]
+Ce que je retiens de cette trajectoire : j'ai commencé par chercher le bon modèle, alors que la vraie question était de savoir si on avait besoin d'un modèle. Un LLM d'un milliard de paramètres, en local, était lent et ses réponses parfois inexploitables (ADR 0023). Le jour où l'explication a été tirée du classement, elle est devenue instantanée et toujours juste. L'équipe Data m'a aussi montré comment juger une IA : avec des cas de référence écrits à l'avance et une mesure (le MRR), pas avec une impression pendant une démo. C'est ce qu'on a fait ensuite avec la recette du #108.
 
 ## Ce que j'ai construit pour la Data/IA, ou avec elle
 
@@ -35,15 +30,20 @@ Auteurs : [À toi : prénoms des tech-leads]
 - **Dans le chat :** une étiquette dit d'où vient la recherche, service en direct ou cache (#104). La règle « jamais en tête » de la recherche V2.4 est reproduite en repli (ADR [0037](../adr/0037-en-repli-les-contraintes-du-client-tiennent-la-tete.md), #114).
 - **L'export des faits projet** vers le pipeline Data, pour les KPI de CHARK Intelligence (ADR [0021](../adr/0021-pipeline-pandas-et-actualisation-des-kpi.md)).
 
-[À toi : ce qui a le plus servi, ce qui était de trop.]
+Ce qui a le plus servi, c'est le pack embarqué et le test du contrat : le premier a sauvé la démo, le second nous a prévenus à chaque changement de version côté Data. Ce qui était de trop, c'est le temps passé sur l'hébergement Modal, abandonné le jour même.
 
 ## Mes nouvelles compétences en IA
 
-[À toi : ce que tu ne savais pas faire il y a deux semaines. Pistes : évaluer une recherche (MRR) ; prévoir le repli d'un service d'IA ; cloisonner les données d'un RAG multi-clients ; dire non à un LLM quand des règles suffisent.]
+Il y a deux semaines, je ne savais pas :
+
+- lire l'évaluation d'une recherche (MRR, cas de référence, cas inédits) ;
+- prévoir le repli d'un service d'IA qui peut tomber ;
+- cloisonner les données d'un RAG partagé entre plusieurs clients ;
+- reconnaître quand des règles suffisent et qu'un LLM n'apporte rien.
 
 ## L'IA dans de futurs projets
 
-[À toi : ton avis argumenté. Quand l'IA apporte-t-elle de la valeur, quand ne vaut-elle pas son coût ? Appuie-toi sur un cas de ce projet, par exemple l'ADR 0023 : l'explication tirée du classement a remplacé un LLM local lent et parfois inexploitable.]
+Je pense que l'IA apporte de la valeur quand la tâche est floue et qu'on peut mesurer le résultat : retrouver la bonne référence à partir d'un brief écrit librement, par exemple, ce que la recherche de la Data fait bien. Elle ne vaut pas son coût quand la réponse peut se calculer : expliquer pourquoi une référence est proposée, alors qu'on connaît déjà le classement. Dans ce cas, le LLM était plus lent, moins fiable et plus lourd à déployer (ADR 0023). Dans un futur projet, je commencerais par écrire la version sans IA, puis j'ajouterais un modèle seulement là où les cas de test montrent qu'il fait mieux.
 
 ## L'IA pour coder
 
@@ -53,33 +53,30 @@ Auteurs : [À toi : prénoms des tech-leads]
 - un fichier `AGENTS.md`, avec ses règles : ADR avant tout changement de composant, « propose un nouvel ADR, puis arrête-toi », pas de `--no-verify`, pas de données clients vers une IA externe ;
 - des garde-fous qui ne dépendent pas de l'agent : hook pre-commit, CI (`qualite`, `image`), `main` et `develop` protégées.
 
-**Ce qui a marché, avec des exemples :**
+**Ce qui a marché :**
 
-- Les décisions qui contredisent un ADR ont été remontées au tech-lead au lieu d'être codées : ADR 0032, 0036 et 0037, le 3 déc.
+- Les décisions qui contredisent un ADR m'ont été remontées au lieu d'être codées : ADR 0032, 0036 et 0037, le 3 déc.
 - Les vérifications dans un navigateur ont trouvé des défauts que les tests ne voyaient pas :
   - « null » affiché dans le bloc dosage d'un parfum (#112) ;
   - le nom d'une note masqué par sa sphère agrandie ;
   - le chevron mal placé dans l'accordéon (#115).
 - La recette du #108 a été rejouée par script, en direct, en repli, puis en production : 10 scénarios sur 10.
 
-**Ce qui a échoué ou coûté :** [À toi, avec des exemples. Pistes :]
+**Ce qui a échoué ou coûté :**
 
-- [ ] develop cassé par deux fusions invalides (blocs en double), le 12 nov. (#19) ;
-- [ ] les PR de l'agent sont longues : relis-tu vraiment chaque ligne ?
-- [ ] une demande de l'agent refusée par son mode automatique : création de tickets non demandés ;
-- [ ] des commandes de l'agent qui se sont interrompues elles-mêmes (`pkill` sur son propre shell).
+- develop a été cassé par deux fusions invalides (blocs en double), le 12 nov. (#19) ;
+- les PR de l'agent sont longues, et je n'ai pas relu chaque ligne avec la même attention, surtout le 3 déc. ;
+- l'agent a voulu créer des tickets que je n'avais pas demandés : son mode automatique l'en a empêché ;
+- certaines de ses commandes se sont interrompues elles-mêmes (`pkill` sur son propre shell).
 
-[À toi : ton bilan. Qu'est-ce que tu ne délèguerais plus, ou délèguerais davantage ?]
+Mon bilan : je déléguerais encore la mise en œuvre, les tests et les vérifications dans le navigateur. Je ne déléguerais plus la décision de fusionner : la vitesse de l'agent m'a poussé à fusionner plus vite que je ne relisais.
 
 ## Les risques à surveiller, en tech-lead
 
-| Risque                      | Ce que j'ai observé ici                                                                                                                                                                                                                          | Ce que je mettrais en place |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| Charge de relecture         | Le 3 déc., quatre PR fusionnées en 47 secondes (#109 à #112, 13 h 57), puis trois en deux minutes (#114 à #116)                                                                                                                                  | [À toi]                     |
-| Fuite de données            | Règle d'`AGENTS.md` : aucune donnée client réelle vers une IA externe ; le service Data, public et sans authentification, ne reçoit que des données synthétiques ou pseudonymisées (ADR [0020](../adr/0020-chark-intelligence-et-north-star.md)) | [À toi]                     |
-| Code non expliqué           | [À toi : un passage que tu ne saurais pas réexpliquer ?]                                                                                                                                                                                         | [À toi]                     |
-| Dépendances inventées       | Aucune dépendance ajoutée sans ADR ; le pack Data est copié et vérifié par empreinte, pas téléchargé                                                                                                                                             | [À toi]                     |
-| Dépendance à un fournisseur | Modal coupé le 1er déc. ; tunnel ngrok lié au poste d'un membre de l'équipe Data                                                                                                                                                                 | [À toi]                     |
-| Érosion des compétences     | [À toi]                                                                                                                                                                                                                                          | [À toi]                     |
-
-[À toi : coche, retire ou ajoute des risques selon ce que tu as réellement vu. Ne recopie pas la liste du cours.]
+| Risque                      | Ce que j'ai observé ici                                                                                                                                                                                                                          | Ce que je mettrais en place                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Charge de relecture         | Le 3 déc., quatre PR fusionnées en 47 secondes (#109 à #112, 13 h 57), puis trois en deux minutes (#114 à #116)                                                                                                                                  | Une PR par ticket, de taille limitée, et une relecture par une deuxième personne avant fusion         |
+| Fuite de données            | Règle d'`AGENTS.md` : aucune donnée client réelle vers une IA externe ; le service Data, public et sans authentification, ne reçoit que des données synthétiques ou pseudonymisées (ADR [0020](../adr/0020-chark-intelligence-et-north-star.md)) | Garder la règle, et ajouter une authentification au service Data dès qu'il reçoit des données réelles |
+| Dépendances inventées       | Aucune dépendance ajoutée sans ADR ; le pack Data est copié et vérifié par empreinte, pas téléchargé                                                                                                                                             | Garder l'ADR obligatoire et vérifier chaque nouveau paquet sur npm avant de l'installer               |
+| Dépendance à un fournisseur | Modal coupé le 1er déc. ; tunnel ngrok lié au poste d'un membre de l'équipe Data                                                                                                                                                                 | Un repli testé pour chaque service externe, livré avec sa première intégration                        |
+| Érosion des compétences     | Les deux derniers jours, l'agent a écrit presque tout le code ; je relisais plus que je n'écrivais                                                                                                                                               | Écrire moi-même une partie des tickets, et savoir réexpliquer chaque PR avant de la fusionner         |
